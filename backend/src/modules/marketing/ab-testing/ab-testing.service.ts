@@ -63,20 +63,32 @@ export class AbTestingService {
     private readonly experimentModel: Model<AbExperimentDocument>,
   ) {}
 
-  async create(dto: CreateAbExperimentDto, userId?: string): Promise<AbExperimentDocument> {
-    const existing = await this.experimentModel.findOne({ key: dto.key.toLowerCase().trim() });
+  async create(
+    dto: CreateAbExperimentDto,
+    userId?: string,
+  ): Promise<AbExperimentDocument> {
+    const existing = await this.experimentModel.findOne({
+      key: dto.key.toLowerCase().trim(),
+    });
     if (existing) {
-      throw new ConflictException(`Thử nghiệm với key "${dto.key}" đã tồn tại.`);
+      throw new ConflictException(
+        `Thử nghiệm với key "${dto.key}" đã tồn tại.`,
+      );
     }
 
     if (!dto.variants || dto.variants.length < 2) {
-      throw new BadRequestException('Thử nghiệm A/B phải có ít nhất 2 biến thể (Control và Variant).');
+      throw new BadRequestException(
+        'Thử nghiệm A/B phải có ít nhất 2 biến thể (Control và Variant).',
+      );
     }
 
     const created = new this.experimentModel({
       ...dto,
       key: dto.key.toLowerCase().trim(),
-      createdBy: userId && Types.ObjectId.isValid(userId) ? new Types.ObjectId(userId) : null,
+      createdBy:
+        userId && Types.ObjectId.isValid(userId)
+          ? new Types.ObjectId(userId)
+          : null,
       metrics: {
         impressions: {},
         conversions: {},
@@ -94,21 +106,30 @@ export class AbTestingService {
   async findById(id: string): Promise<AbExperimentDocument> {
     const experiment = await this.experimentModel.findById(id).exec();
     if (!experiment) {
-      throw new NotFoundException(`Không tìm thấy thử nghiệm A/B với ID: ${id}`);
+      throw new NotFoundException(
+        `Không tìm thấy thử nghiệm A/B với ID: ${id}`,
+      );
     }
     return experiment;
   }
 
   async findByKey(key: string): Promise<AbExperimentDocument | null> {
-    return this.experimentModel.findOne({ key: key.toLowerCase().trim() }).exec();
+    return this.experimentModel
+      .findOne({ key: key.toLowerCase().trim() })
+      .exec();
   }
 
-  async update(id: string, dto: UpdateAbExperimentDto): Promise<AbExperimentDocument> {
+  async update(
+    id: string,
+    dto: UpdateAbExperimentDto,
+  ): Promise<AbExperimentDocument> {
     const updated = await this.experimentModel
       .findByIdAndUpdate(id, { $set: dto }, { new: true })
       .exec();
     if (!updated) {
-      throw new NotFoundException(`Không tìm thấy thử nghiệm A/B với ID: ${id}`);
+      throw new NotFoundException(
+        `Không tìm thấy thử nghiệm A/B với ID: ${id}`,
+      );
     }
     return updated;
   }
@@ -116,7 +137,9 @@ export class AbTestingService {
   async delete(id: string): Promise<{ deleted: boolean }> {
     const res = await this.experimentModel.findByIdAndDelete(id).exec();
     if (!res) {
-      throw new NotFoundException(`Không tìm thấy thử nghiệm A/B với ID: ${id}`);
+      throw new NotFoundException(
+        `Không tìm thấy thử nghiệm A/B với ID: ${id}`,
+      );
     }
     return { deleted: true };
   }
@@ -125,9 +148,16 @@ export class AbTestingService {
    * Deterministic user-variant bucketing based on hash.
    * Ensures the same distinctId always receives the exact same variant across sessions.
    */
-  async assignVariant(experimentKey: string, distinctId: string): Promise<VariantAssignmentResult | null> {
+  async assignVariant(
+    experimentKey: string,
+    distinctId: string,
+  ): Promise<VariantAssignmentResult | null> {
     const experiment = await this.findByKey(experimentKey);
-    if (!experiment || !experiment.variants || experiment.variants.length === 0) {
+    if (
+      !experiment ||
+      !experiment.variants ||
+      experiment.variants.length === 0
+    ) {
       return null;
     }
 
@@ -136,7 +166,9 @@ export class AbTestingService {
     // If experiment is not RUNNING, return control or winning variant
     if (experiment.status !== ExperimentStatus.RUNNING) {
       const activeVariant = experiment.winningVariantKey
-        ? experiment.variants.find((v) => v.key === experiment.winningVariantKey) || controlVariant
+        ? experiment.variants.find(
+            (v) => v.key === experiment.winningVariantKey,
+          ) || controlVariant
         : controlVariant;
 
       return {
@@ -150,7 +182,10 @@ export class AbTestingService {
     }
 
     // Calculate total weight
-    const totalWeight = experiment.variants.reduce((sum, v) => sum + (v.weight || 0), 0);
+    const totalWeight = experiment.variants.reduce(
+      (sum, v) => sum + (v.weight || 0),
+      0,
+    );
     if (totalWeight <= 0) {
       return {
         experimentKey: experiment.key,
@@ -188,7 +223,9 @@ export class AbTestingService {
     };
   }
 
-  async recordImpression(dto: RecordAbImpressionDto): Promise<{ success: boolean }> {
+  async recordImpression(
+    dto: RecordAbImpressionDto,
+  ): Promise<{ success: boolean }> {
     const key = dto.experimentKey.toLowerCase().trim();
     const field = `metrics.impressions.${dto.variantKey}`;
 
@@ -201,7 +238,9 @@ export class AbTestingService {
     return { success: !!updated };
   }
 
-  async recordConversion(dto: RecordAbConversionDto): Promise<{ success: boolean }> {
+  async recordConversion(
+    dto: RecordAbConversionDto,
+  ): Promise<{ success: boolean }> {
     const key = dto.experimentKey.toLowerCase().trim();
     const convField = `metrics.conversions.${dto.variantKey}`;
     const revField = `metrics.revenue.${dto.variantKey}`;
@@ -225,67 +264,78 @@ export class AbTestingService {
     return { success: !!updated };
   }
 
-  async getExperimentResults(idOrKey: string): Promise<ExperimentAnalyticsResult> {
+  async getExperimentResults(
+    idOrKey: string,
+  ): Promise<ExperimentAnalyticsResult> {
     const isObjectId = Types.ObjectId.isValid(idOrKey);
     const experiment = isObjectId
       ? await this.experimentModel.findById(idOrKey).exec()
       : await this.findByKey(idOrKey);
 
     if (!experiment) {
-      throw new NotFoundException(`Không tìm thấy thử nghiệm với ID/Key: ${idOrKey}`);
+      throw new NotFoundException(
+        `Không tìm thấy thử nghiệm với ID/Key: ${idOrKey}`,
+      );
     }
 
-    const impressionsMap = experiment.metrics?.impressions instanceof Map
-      ? Object.fromEntries(experiment.metrics.impressions)
-      : (experiment.metrics?.impressions || {});
+    const impressionsMap =
+      experiment.metrics?.impressions instanceof Map
+        ? Object.fromEntries(experiment.metrics.impressions)
+        : experiment.metrics?.impressions || {};
 
-    const conversionsMap = experiment.metrics?.conversions instanceof Map
-      ? Object.fromEntries(experiment.metrics.conversions)
-      : (experiment.metrics?.conversions || {});
+    const conversionsMap =
+      experiment.metrics?.conversions instanceof Map
+        ? Object.fromEntries(experiment.metrics.conversions)
+        : experiment.metrics?.conversions || {};
 
-    const revenueMap = experiment.metrics?.revenue instanceof Map
-      ? Object.fromEntries(experiment.metrics.revenue)
-      : (experiment.metrics?.revenue || {});
+    const revenueMap =
+      experiment.metrics?.revenue instanceof Map
+        ? Object.fromEntries(experiment.metrics.revenue)
+        : experiment.metrics?.revenue || {};
 
     const controlVariant = experiment.variants[0];
     const controlImpressions = Number(impressionsMap[controlVariant?.key] || 0);
     const controlConversions = Number(conversionsMap[controlVariant?.key] || 0);
-    const controlCr = controlImpressions > 0 ? (controlConversions / controlImpressions) * 100 : 0;
+    const controlCr =
+      controlImpressions > 0
+        ? (controlConversions / controlImpressions) * 100
+        : 0;
 
     let totalImpressions = 0;
     let totalConversions = 0;
     let totalRevenue = 0;
 
-    const variantResults: ExperimentAnalyticsVariantResult[] = experiment.variants.map((v) => {
-      const imp = Number(impressionsMap[v.key] || 0);
-      const conv = Number(conversionsMap[v.key] || 0);
-      const rev = Number(revenueMap[v.key] || 0);
+    const variantResults: ExperimentAnalyticsVariantResult[] =
+      experiment.variants.map((v) => {
+        const imp = Number(impressionsMap[v.key] || 0);
+        const conv = Number(conversionsMap[v.key] || 0);
+        const rev = Number(revenueMap[v.key] || 0);
 
-      totalImpressions += imp;
-      totalConversions += conv;
-      totalRevenue += rev;
+        totalImpressions += imp;
+        totalConversions += conv;
+        totalRevenue += rev;
 
-      const cr = imp > 0 ? (conv / imp) * 100 : 0;
-      const arpu = imp > 0 ? rev / imp : 0;
+        const cr = imp > 0 ? (conv / imp) * 100 : 0;
+        const arpu = imp > 0 ? rev / imp : 0;
 
-      // Uplift calculation vs control
-      let uplift = 0;
-      if (controlCr > 0 && v.key !== controlVariant.key) {
-        uplift = ((cr - controlCr) / controlCr) * 100;
-      }
+        // Uplift calculation vs control
+        let uplift = 0;
+        if (controlCr > 0 && v.key !== controlVariant.key) {
+          uplift = ((cr - controlCr) / controlCr) * 100;
+        }
 
-      return {
-        key: v.key,
-        name: v.name,
-        weight: v.weight,
-        impressions: imp,
-        conversions: conv,
-        conversionRate: Math.round(cr * 100) / 100,
-        revenue: rev,
-        averageRevenuePerVisitor: Math.round(arpu),
-        upliftVsControl: Math.round(uplift * 100) / 100,
-      };
-    });
+        return {
+          key: v.key,
+          name: v.name,
+          weight: v.weight,
+          impressions: imp,
+          conversions: conv,
+          conversionRate: Math.round(cr * 100) / 100,
+          revenue: rev,
+          averageRevenuePerVisitor: Math.round(arpu),
+          upliftVsControl: Math.round(uplift * 100) / 100,
+        };
+      });
 
     return {
       experimentId: (experiment as any)._id.toString(),

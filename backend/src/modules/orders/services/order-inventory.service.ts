@@ -49,7 +49,8 @@ export class OrderInventoryService {
             const componentId = bundleItem.product?._id
               ? bundleItem.product._id.toString()
               : bundleItem.product?.toString();
-            const componentQuantity = (bundleItem.quantity || 1) * item.quantity;
+            const componentQuantity =
+              (bundleItem.quantity || 1) * item.quantity;
 
             if (componentId) {
               if (session) {
@@ -64,8 +65,14 @@ export class OrderInventoryService {
                   session,
                 );
               } else {
-                await this.productsService.deductStock(componentId, componentQuantity);
-                await this.productsService.incrementSold(componentId, componentQuantity);
+                await this.productsService.deductStock(
+                  componentId,
+                  componentQuantity,
+                );
+                await this.productsService.incrementSold(
+                  componentId,
+                  componentQuantity,
+                );
               }
 
               if (this.inventoryService && orderCode) {
@@ -88,7 +95,10 @@ export class OrderInventoryService {
               session,
             );
           } else {
-            await this.productsService.incrementSold(item.product, item.quantity);
+            await this.productsService.incrementSold(
+              item.product,
+              item.quantity,
+            );
           }
         } else {
           if (session) {
@@ -104,7 +114,10 @@ export class OrderInventoryService {
             );
           } else {
             await this.productsService.deductStock(item.product, item.quantity);
-            await this.productsService.incrementSold(item.product, item.quantity);
+            await this.productsService.incrementSold(
+              item.product,
+              item.quantity,
+            );
           }
 
           if (this.inventoryService && orderCode) {
@@ -216,7 +229,8 @@ export class OrderInventoryService {
             const componentId = bundleItem.product?._id
               ? bundleItem.product._id.toString()
               : bundleItem.product?.toString();
-            const componentQuantity = (bundleItem.quantity || 1) * item.quantity;
+            const componentQuantity =
+              (bundleItem.quantity || 1) * item.quantity;
 
             if (componentId) {
               if (session) {
@@ -231,8 +245,14 @@ export class OrderInventoryService {
                   session,
                 );
               } else {
-                await this.productsService.updateStock(componentId, componentQuantity);
-                await this.productsService.incrementSold(componentId, -componentQuantity);
+                await this.productsService.updateStock(
+                  componentId,
+                  componentQuantity,
+                );
+                await this.productsService.incrementSold(
+                  componentId,
+                  -componentQuantity,
+                );
               }
 
               if (this.inventoryService) {
@@ -241,14 +261,20 @@ export class OrderInventoryService {
                   InventoryTransactionType.RETURN,
                   componentQuantity,
                   reference,
-                  orderId && Types.ObjectId.isValid(orderId) ? orderId : undefined,
+                  orderId && Types.ObjectId.isValid(orderId)
+                    ? orderId
+                    : undefined,
                   session,
                 );
               }
             }
           }
           if (session) {
-            await this.productsService.incrementSold(productId, -item.quantity, session);
+            await this.productsService.incrementSold(
+              productId,
+              -item.quantity,
+              session,
+            );
           } else {
             await this.productsService.incrementSold(productId, -item.quantity);
           }

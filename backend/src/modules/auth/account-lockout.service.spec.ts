@@ -85,7 +85,9 @@ describe('AccountLockoutService (SEC-044)', () => {
       } catch (err: any) {
         expect(err.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
         const response = err.getResponse();
-        expect(response.errorCode).toBe(ErrorCode.ERR_ACCOUNT_TEMPORARILY_LOCKED);
+        expect(response.errorCode).toBe(
+          ErrorCode.ERR_ACCOUNT_TEMPORARILY_LOCKED,
+        );
         expect(response.message).toContain('Tài khoản tạm thời bị khóa');
       }
     });

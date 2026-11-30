@@ -1,7 +1,10 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { Product, ProductDocument } from '../../products/schemas/product.schema';
+import {
+  Product,
+  ProductDocument,
+} from '../../products/schemas/product.schema';
 import { Order, OrderDocument } from '../../orders/schemas/order.schema';
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import { OrderStatus, ProductStatus } from '../../../common/enums';
@@ -67,7 +70,7 @@ export class RecommendationsService {
     // 2. Đếm tần suất xuất hiện của các sản phẩm mua kèm
     const frequencyMap = new Map<string, number>();
 
-    for (const order of (recentOrders as any[])) {
+    for (const order of recentOrders as any[]) {
       if (!order.items || !Array.isArray(order.items)) continue;
       for (const item of order.items) {
         const itemProdId = item.product?.toString();
@@ -93,7 +96,9 @@ export class RecommendationsService {
           status: ProductStatus.ACTIVE,
           stock: { $gt: 0 },
         } as any)
-        .select('name slug sku price discountPrice stock images rating sold category')
+        .select(
+          'name slug sku price discountPrice stock images rating sold category',
+        )
         .populate('category', 'name slug')
         .lean()
         .exec();
@@ -112,7 +117,9 @@ export class RecommendationsService {
         } as any)
         .sort({ sold: -1, rating: -1 })
         .limit(limit - recommendations.length)
-        .select('name slug sku price discountPrice stock images rating sold category')
+        .select(
+          'name slug sku price discountPrice stock images rating sold category',
+        )
         .populate('category', 'name slug')
         .lean()
         .exec();
@@ -141,7 +148,10 @@ export class RecommendationsService {
   /**
    * Gợi ý sản phẩm tương tự (Related Products)
    */
-  async getRelatedProducts(productId: string, limit = 4): Promise<ProductRecommendationCard[]> {
+  async getRelatedProducts(
+    productId: string,
+    limit = 4,
+  ): Promise<ProductRecommendationCard[]> {
     if (!Types.ObjectId.isValid(productId)) {
       return [];
     }
@@ -167,7 +177,9 @@ export class RecommendationsService {
       .find(query)
       .sort({ rating: -1, sold: -1 })
       .limit(limit)
-      .select('name slug sku price discountPrice stock images rating sold category')
+      .select(
+        'name slug sku price discountPrice stock images rating sold category',
+      )
       .populate('category', 'name slug')
       .lean()
       .exec();
@@ -191,11 +203,18 @@ export class RecommendationsService {
   /**
    * Gợi ý cá nhân hóa cho người dùng (Personalized For You)
    */
-  async getPersonalized(userId?: string, limit = 8): Promise<ProductRecommendationCard[]> {
+  async getPersonalized(
+    userId?: string,
+    limit = 8,
+  ): Promise<ProductRecommendationCard[]> {
     let preferredCategories: Types.ObjectId[] = [];
 
     if (userId && Types.ObjectId.isValid(userId)) {
-      const user = await this.userModel.findById(userId).select('wishlist').lean().exec();
+      const user = await this.userModel
+        .findById(userId)
+        .select('wishlist')
+        .lean()
+        .exec();
       if (user?.wishlist?.length) {
         const wishlistedProducts = await this.productModel
           .find({ _id: { $in: user.wishlist } } as any)
@@ -223,7 +242,9 @@ export class RecommendationsService {
       .find(query)
       .sort({ sold: -1, rating: -1 })
       .limit(limit)
-      .select('name slug sku price discountPrice stock images rating sold category')
+      .select(
+        'name slug sku price discountPrice stock images rating sold category',
+      )
       .populate('category', 'name slug')
       .lean()
       .exec();
@@ -241,7 +262,9 @@ export class RecommendationsService {
         .find(fallbackQuery)
         .sort({ isFeatured: -1, sold: -1, rating: -1 })
         .limit(limit - items.length)
-        .select('name slug sku price discountPrice stock images rating sold category')
+        .select(
+          'name slug sku price discountPrice stock images rating sold category',
+        )
         .populate('category', 'name slug')
         .lean()
         .exec();
@@ -261,9 +284,10 @@ export class RecommendationsService {
       rating: item.rating || 0,
       sold: item.sold || 0,
       category: item.category,
-      recommendationReason: preferredCategories.length > 0
-        ? 'Dành riêng cho bạn dựa trên sở thích'
-        : 'Sản phẩm nổi bật thịnh hành',
+      recommendationReason:
+        preferredCategories.length > 0
+          ? 'Dành riêng cho bạn dựa trên sở thích'
+          : 'Sản phẩm nổi bật thịnh hành',
     }));
   }
 }

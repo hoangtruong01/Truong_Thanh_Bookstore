@@ -141,10 +141,18 @@ describe('AuthService (auth.service.spec.ts)', () => {
 
     accountLockoutService = {
       checkLockout: jest.fn().mockReturnValue(undefined),
-      recordFailure: jest.fn().mockResolvedValue({ isLocked: false, remainingSeconds: 0, attempts: 1 }),
+      recordFailure: jest.fn().mockResolvedValue({
+        isLocked: false,
+        remainingSeconds: 0,
+        attempts: 1,
+      }),
       recordSuccess: jest.fn().mockResolvedValue(undefined),
       reset: jest.fn().mockResolvedValue(undefined),
-      isLocked: jest.fn().mockResolvedValue({ isLocked: false, remainingSeconds: 0, attempts: 0 }),
+      isLocked: jest.fn().mockResolvedValue({
+        isLocked: false,
+        remainingSeconds: 0,
+        attempts: 0,
+      }),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -1049,10 +1057,15 @@ describe('AuthService (auth.service.spec.ts)', () => {
       usersService.findByEmail.mockResolvedValue(null);
 
       await expect(
-        authService.login({ email: 'unknown@truongthanh.vn', password: 'Password@123' }),
+        authService.login({
+          email: 'unknown@truongthanh.vn',
+          password: 'Password@123',
+        }),
       ).rejects.toThrow(UnauthorizedException);
 
-      expect(accountLockoutService.recordFailure).toHaveBeenCalledWith('unknown@truongthanh.vn');
+      expect(accountLockoutService.recordFailure).toHaveBeenCalledWith(
+        'unknown@truongthanh.vn',
+      );
     });
 
     it('records failure in accountLockoutService when password is incorrect', async () => {
@@ -1062,20 +1075,30 @@ describe('AuthService (auth.service.spec.ts)', () => {
         authService.login({ email: mockUser.email, password: 'WrongPassword' }),
       ).rejects.toThrow(UnauthorizedException);
 
-      expect(accountLockoutService.recordFailure).toHaveBeenCalledWith(mockUser.email);
+      expect(accountLockoutService.recordFailure).toHaveBeenCalledWith(
+        mockUser.email,
+      );
     });
 
     it('records success in accountLockoutService when login succeeds', async () => {
       usersService.findByEmail.mockResolvedValue(mockUser);
-      jest.spyOn(bcrypt, 'compare').mockImplementation(async () => true);
+      const compareSpy = jest
+        .spyOn(bcrypt, 'compare')
+        .mockResolvedValue(true as never);
 
-      const result = await authService.login({
-        email: mockUser.email,
-        password: 'ValidPassword@123',
-      });
+      try {
+        const result = await authService.login({
+          email: mockUser.email,
+          password: 'ValidPassword@123',
+        });
 
-      expect(result).toBeDefined();
-      expect(accountLockoutService.recordSuccess).toHaveBeenCalledWith(mockUser.email);
+        expect(result).toBeDefined();
+        expect(accountLockoutService.recordSuccess).toHaveBeenCalledWith(
+          mockUser.email,
+        );
+      } finally {
+        compareSpy.mockRestore();
+      }
     });
 
     it('checks lockout on forgotPassword and records failure on invalid verifyOtp', async () => {
@@ -1083,13 +1106,17 @@ describe('AuthService (auth.service.spec.ts)', () => {
 
       // forgotPassword checks lockout
       await authService.forgotPassword('nonexistent@truongthanh.vn');
-      expect(accountLockoutService.checkLockout).toHaveBeenCalledWith('nonexistent@truongthanh.vn');
+      expect(accountLockoutService.checkLockout).toHaveBeenCalledWith(
+        'nonexistent@truongthanh.vn',
+      );
 
       // verifyOtp on non-existent email records failure and throws
       await expect(
         authService.verifyOtp('nonexistent@truongthanh.vn', '123456'),
       ).rejects.toThrow('Mã OTP không hợp lệ hoặc đã hết hạn');
-      expect(accountLockoutService.recordFailure).toHaveBeenCalledWith('nonexistent@truongthanh.vn');
+      expect(accountLockoutService.recordFailure).toHaveBeenCalledWith(
+        'nonexistent@truongthanh.vn',
+      );
     });
   });
 });

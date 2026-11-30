@@ -1,6 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { AbTestingService } from './ab-testing.service';
 import { AbExperiment, ExperimentStatus } from './schemas/ab-experiment.schema';
 
@@ -14,8 +18,18 @@ describe('AbTestingService (Release R4 - OPT-01)', () => {
     key: 'checkout_cta_btn',
     status: ExperimentStatus.RUNNING,
     variants: [
-      { key: 'control', name: 'Mặc định', weight: 50, payload: { color: 'blue' } },
-      { key: 'variant_b', name: 'Nổi bật', weight: 50, payload: { color: 'green' } },
+      {
+        key: 'control',
+        name: 'Mặc định',
+        weight: 50,
+        payload: { color: 'blue' },
+      },
+      {
+        key: 'variant_b',
+        name: 'Nổi bật',
+        weight: 50,
+        payload: { color: 'green' },
+      },
     ],
     metrics: {
       impressions: { control: 100, variant_b: 100 },
@@ -64,9 +78,11 @@ describe('AbTestingService (Release R4 - OPT-01)', () => {
         ],
       };
 
-      const result = await service.create(dto as any, 'user_123');
+      const result = await service.create(dto, 'user_123');
       expect(result).toBeDefined();
-      expect(mockExperimentModel.findOne).toHaveBeenCalledWith({ key: 'test_btn' });
+      expect(mockExperimentModel.findOne).toHaveBeenCalledWith({
+        key: 'test_btn',
+      });
     });
 
     it('should throw ConflictException if key already exists', async () => {
@@ -103,8 +119,14 @@ describe('AbTestingService (Release R4 - OPT-01)', () => {
         exec: jest.fn().mockResolvedValue(mockExperiment),
       });
 
-      const res1 = await service.assignVariant('checkout_cta_btn', 'session_user_abc_123');
-      const res2 = await service.assignVariant('checkout_cta_btn', 'session_user_abc_123');
+      const res1 = await service.assignVariant(
+        'checkout_cta_btn',
+        'session_user_abc_123',
+      );
+      const res2 = await service.assignVariant(
+        'checkout_cta_btn',
+        'session_user_abc_123',
+      );
 
       expect(res1).toBeDefined();
       expect(res2).toBeDefined();

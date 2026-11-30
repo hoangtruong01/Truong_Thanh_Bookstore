@@ -12,7 +12,12 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiBearerAuth,
+  ApiQuery,
+} from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { Roles } from '../../../common/decorators/roles.decorator';
@@ -33,9 +38,19 @@ export class AbTestingController {
   // ── Public Routes (Storefront & Mobile clients) ──
 
   @Get('variant')
-  @ApiOperation({ summary: 'Lấy biến thể được gán cho client (A/B testing assignment)' })
-  @ApiQuery({ name: 'key', required: true, description: 'Mã thử nghiệm, vd: pdp_cta_button' })
-  @ApiQuery({ name: 'distinctId', required: true, description: 'ID định danh người dùng hoặc sessionId' })
+  @ApiOperation({
+    summary: 'Lấy biến thể được gán cho client (A/B testing assignment)',
+  })
+  @ApiQuery({
+    name: 'key',
+    required: true,
+    description: 'Mã thử nghiệm, vd: pdp_cta_button',
+  })
+  @ApiQuery({
+    name: 'distinctId',
+    required: true,
+    description: 'ID định danh người dùng hoặc sessionId',
+  })
   async getAssignedVariant(
     @Query('key') key: string,
     @Query('distinctId') distinctId: string,
@@ -46,14 +61,18 @@ export class AbTestingController {
 
   @Post('impression')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Ghi nhận lượt hiển thị biến thể (Impression tracking)' })
+  @ApiOperation({
+    summary: 'Ghi nhận lượt hiển thị biến thể (Impression tracking)',
+  })
   async recordImpression(@Body() dto: RecordAbImpressionDto) {
     return this.abTestingService.recordImpression(dto);
   }
 
   @Post('conversion')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Ghi nhận lượt chuyển đổi của biến thể (Conversion tracking)' })
+  @ApiOperation({
+    summary: 'Ghi nhận lượt chuyển đổi của biến thể (Conversion tracking)',
+  })
   async recordConversion(@Body() dto: RecordAbConversionDto) {
     return this.abTestingService.recordConversion(dto);
   }
@@ -92,7 +111,9 @@ export class AbTestingController {
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Báo cáo thống kê hiệu quả & Uplift của thử nghiệm (Admin)' })
+  @ApiOperation({
+    summary: 'Báo cáo thống kê hiệu quả & Uplift của thử nghiệm (Admin)',
+  })
   async getResults(@Param('id') id: string) {
     return this.abTestingService.getExperimentResults(id);
   }
@@ -101,7 +122,9 @@ export class AbTestingController {
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Cập nhật cấu hình / trạng thái thử nghiệm A/B (Admin)' })
+  @ApiOperation({
+    summary: 'Cập nhật cấu hình / trạng thái thử nghiệm A/B (Admin)',
+  })
   async update(@Param('id') id: string, @Body() dto: UpdateAbExperimentDto) {
     return this.abTestingService.update(id, dto);
   }

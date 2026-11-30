@@ -25,7 +25,11 @@ export interface ConversionFunnelMetrics {
 
 export interface MarketingDashboardOverview {
   funnel: ConversionFunnelMetrics;
-  trafficBySource: Array<{ source: string; visitors: number; percentage: number }>;
+  trafficBySource: Array<{
+    source: string;
+    visitors: number;
+    percentage: number;
+  }>;
   campaigns: Array<{ campaign: string; orders: number; revenue: number }>;
   totalEvents: number;
 }
@@ -198,7 +202,10 @@ export class TrackingService {
       },
     ]);
 
-    const statsMap = new Map<string, { count: number; gross: number; net: number }>();
+    const statsMap = new Map<
+      string,
+      { count: number; gross: number; net: number }
+    >();
     for (const item of aggregated) {
       statsMap.set(item._id, {
         count: item.count,
@@ -208,22 +215,36 @@ export class TrackingService {
     }
 
     const pageViews = statsMap.get(MarketingEventType.PAGE_VIEW)?.count || 0;
-    const productViews = statsMap.get(MarketingEventType.PRODUCT_VIEW)?.count || 0;
+    const productViews =
+      statsMap.get(MarketingEventType.PRODUCT_VIEW)?.count || 0;
     const addToCart = statsMap.get(MarketingEventType.ADD_TO_CART)?.count || 0;
-    const initiateCheckout = statsMap.get(MarketingEventType.INITIATE_CHECKOUT)?.count || 0;
+    const initiateCheckout =
+      statsMap.get(MarketingEventType.INITIATE_CHECKOUT)?.count || 0;
 
     // Placed orders: support ORDER_PLACED or legacy PURCHASE
-    const placedStat = statsMap.get(MarketingEventType.ORDER_PLACED) || statsMap.get(MarketingEventType.PURCHASE) || { count: 0, gross: 0, net: 0 };
-    const realizedStat = statsMap.get(MarketingEventType.ORDER_REALIZED) || { count: 0, gross: 0, net: 0 };
+    const placedStat = statsMap.get(MarketingEventType.ORDER_PLACED) ||
+      statsMap.get(MarketingEventType.PURCHASE) || {
+        count: 0,
+        gross: 0,
+        net: 0,
+      };
+    const realizedStat = statsMap.get(MarketingEventType.ORDER_REALIZED) || {
+      count: 0,
+      gross: 0,
+      net: 0,
+    };
 
     const ordersPlaced = placedStat.count;
     const grossRevenuePlaced = placedStat.gross;
     const ordersRealized = realizedStat.count;
     const netRevenueRealized = realizedStat.net;
 
-    const visitorToOrderRate = pageViews > 0 ? (ordersPlaced / pageViews) * 100 : 0;
-    const checkoutToOrderRate = initiateCheckout > 0 ? (ordersPlaced / initiateCheckout) * 100 : 0;
-    const realizationRate = ordersPlaced > 0 ? (ordersRealized / ordersPlaced) * 100 : 0;
+    const visitorToOrderRate =
+      pageViews > 0 ? (ordersPlaced / pageViews) * 100 : 0;
+    const checkoutToOrderRate =
+      initiateCheckout > 0 ? (ordersPlaced / initiateCheckout) * 100 : 0;
+    const realizationRate =
+      ordersPlaced > 0 ? (ordersRealized / ordersPlaced) * 100 : 0;
 
     return {
       pageViews,
@@ -264,7 +285,8 @@ export class TrackingService {
       { $limit: 10 },
     ]);
 
-    const totalTraffic = trafficAgg.reduce((sum, item) => sum + item.count, 0) || 1;
+    const totalTraffic =
+      trafficAgg.reduce((sum, item) => sum + item.count, 0) || 1;
     const trafficBySource = trafficAgg.map((item) => ({
       source: item._id || 'direct',
       visitors: item.count,
@@ -277,7 +299,9 @@ export class TrackingService {
         $match: {
           ...filter,
           utmCampaign: { $exists: true, $ne: '' },
-          eventType: { $in: [MarketingEventType.ORDER_PLACED, MarketingEventType.PURCHASE] },
+          eventType: {
+            $in: [MarketingEventType.ORDER_PLACED, MarketingEventType.PURCHASE],
+          },
         },
       },
       {
@@ -307,4 +331,3 @@ export class TrackingService {
     };
   }
 }
-

@@ -25,7 +25,8 @@ export class ExperimentVariant {
   payload?: Record<string, any>;
 }
 
-export const ExperimentVariantSchema = SchemaFactory.createForClass(ExperimentVariant);
+export const ExperimentVariantSchema =
+  SchemaFactory.createForClass(ExperimentVariant);
 
 @Schema({ timestamps: true })
 export class AbExperiment {

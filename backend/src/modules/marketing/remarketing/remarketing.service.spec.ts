@@ -2,7 +2,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 import { RemarketingService } from './remarketing.service';
-import { RemarketingLog, RemarketingType } from './schemas/remarketing-log.schema';
+import {
+  RemarketingLog,
+  RemarketingType,
+} from './schemas/remarketing-log.schema';
 import { Product } from '../../products/schemas/product.schema';
 import { User } from '../../users/schemas/user.schema';
 import { Cart } from '../../cart/schemas/cart.schema';
@@ -164,7 +167,11 @@ describe('RemarketingService (Release R4 - OPT-02)', () => {
 
       mockLogModel.findOne.mockResolvedValue(null);
 
-      const res = await service.triggerPriceDropAlert(productId.toString(), 350000, 290000);
+      const res = await service.triggerPriceDropAlert(
+        productId.toString(),
+        350000,
+        290000,
+      );
 
       expect(res.success).toBe(true);
       expect(res.notifiedCount).toBe(1);
@@ -178,7 +185,11 @@ describe('RemarketingService (Release R4 - OPT-02)', () => {
     });
 
     it('should not dispatch if newPrice is not lower than oldPrice', async () => {
-      const res = await service.triggerPriceDropAlert(productId.toString(), 350000, 350000);
+      const res = await service.triggerPriceDropAlert(
+        productId.toString(),
+        350000,
+        350000,
+      );
       expect(res.notifiedCount).toBe(0);
       expect(mockNotificationsService.create).not.toHaveBeenCalled();
     });
@@ -217,9 +228,9 @@ describe('RemarketingService (Release R4 - OPT-02)', () => {
     it('should return aggregated counts and conversion rate', async () => {
       mockLogModel.countDocuments
         .mockResolvedValueOnce(100) // total
-        .mockResolvedValueOnce(40)  // restock
-        .mockResolvedValueOnce(30)  // price drop
-        .mockResolvedValueOnce(30)  // abandoned cart
+        .mockResolvedValueOnce(40) // restock
+        .mockResolvedValueOnce(30) // price drop
+        .mockResolvedValueOnce(30) // abandoned cart
         .mockResolvedValueOnce(15); // converted
 
       const stats = await service.getRemarketingAnalytics();

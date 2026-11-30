@@ -63,7 +63,11 @@ export class TrackingController {
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {
-    return this.trackingService.getConversionFunnel({ campaign, startDate, endDate });
+    return this.trackingService.getConversionFunnel({
+      campaign,
+      startDate,
+      endDate,
+    });
   }
 
   @Get('dashboard')

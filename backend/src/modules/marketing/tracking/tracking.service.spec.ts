@@ -134,15 +134,18 @@ describe('TrackingService (TRK-01)', () => {
   describe('MKT-03: Marketing Dashboard Overview', () => {
     it('aggregates funnel, traffic by source, and campaign performance', async () => {
       mockEventModel.aggregate
-        .mockResolvedValueOnce([ // Funnel
+        .mockResolvedValueOnce([
+          // Funnel
           { _id: 'PAGE_VIEW', count: 500, grossTotal: 0, netTotal: 0 },
           { _id: 'ORDER_PLACED', count: 25, grossTotal: 10000000, netTotal: 0 },
         ])
-        .mockResolvedValueOnce([ // Traffic sources
+        .mockResolvedValueOnce([
+          // Traffic sources
           { _id: 'facebook', count: 300 },
           { _id: 'google', count: 200 },
         ])
-        .mockResolvedValueOnce([ // Campaigns
+        .mockResolvedValueOnce([
+          // Campaigns
           { _id: 'CAMP_A', orders: 15, revenue: 6000000 },
           { _id: 'CAMP_B', orders: 10, revenue: 4000000 },
         ]);

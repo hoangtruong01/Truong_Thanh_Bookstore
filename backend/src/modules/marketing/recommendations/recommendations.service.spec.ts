@@ -89,17 +89,19 @@ describe('RecommendationsService (Release R4 - OPT-01)', () => {
 
       const mockOrders = [
         {
-          items: [
-            { product: targetProductId },
-            { product: relatedProductId },
-          ],
+          items: [{ product: targetProductId }, { product: relatedProductId }],
         },
       ];
 
       mockOrderModel.find.mockReturnValue(createQueryMock(mockOrders));
-      mockProductModel.find.mockReturnValue(createQueryMock([mockRelatedProduct]));
+      mockProductModel.find.mockReturnValue(
+        createQueryMock([mockRelatedProduct]),
+      );
 
-      const results = await service.getFrequentlyBoughtTogether(targetProductId.toString(), 1);
+      const results = await service.getFrequentlyBoughtTogether(
+        targetProductId.toString(),
+        1,
+      );
 
       expect(results).toHaveLength(1);
       expect(results[0].name).toBe('Bút Bi Thiên Long Gel');
@@ -111,7 +113,9 @@ describe('RecommendationsService (Release R4 - OPT-01)', () => {
         exec: jest.fn().mockResolvedValue(null),
       });
 
-      const results = await service.getFrequentlyBoughtTogether(targetProductId.toString());
+      const results = await service.getFrequentlyBoughtTogether(
+        targetProductId.toString(),
+      );
       expect(results).toEqual([]);
     });
   });
@@ -122,9 +126,14 @@ describe('RecommendationsService (Release R4 - OPT-01)', () => {
         exec: jest.fn().mockResolvedValue(mockTargetProduct),
       });
 
-      mockProductModel.find.mockReturnValue(createQueryMock([mockRelatedProduct]));
+      mockProductModel.find.mockReturnValue(
+        createQueryMock([mockRelatedProduct]),
+      );
 
-      const results = await service.getRelatedProducts(targetProductId.toString(), 4);
+      const results = await service.getRelatedProducts(
+        targetProductId.toString(),
+        4,
+      );
 
       expect(results).toHaveLength(1);
       expect(results[0]._id).toBe(relatedProductId.toString());
@@ -153,7 +162,11 @@ describe('RecommendationsService (Release R4 - OPT-01)', () => {
           return {
             select: jest.fn().mockReturnThis(),
             lean: jest.fn().mockReturnThis(),
-            exec: jest.fn().mockResolvedValue([{ _id: targetProductId, category: categoryId }]),
+            exec: jest
+              .fn()
+              .mockResolvedValue([
+                { _id: targetProductId, category: categoryId },
+              ]),
           };
         }
         return createQueryMock([mockRelatedProduct]);
@@ -166,7 +179,9 @@ describe('RecommendationsService (Release R4 - OPT-01)', () => {
     });
 
     it('should fallback to trending products if no user or wishlist empty', async () => {
-      mockProductModel.find.mockReturnValue(createQueryMock([mockRelatedProduct]));
+      mockProductModel.find.mockReturnValue(
+        createQueryMock([mockRelatedProduct]),
+      );
 
       const results = await service.getPersonalized(undefined, 1);
 

@@ -1,4 +1,10 @@
-import { IsString, IsNotEmpty, IsOptional, IsNumber, Min } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsNumber,
+  Min,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class TriggerRestockAlertDto {
@@ -32,13 +38,19 @@ export class TriggerPriceDropAlertDto {
 }
 
 export class TriggerAbandonedCartDto {
-  @ApiPropertyOptional({ description: 'Thời gian giỏ hàng bị bỏ quên tối thiểu (phút)', default: 120 })
+  @ApiPropertyOptional({
+    description: 'Thời gian giỏ hàng bị bỏ quên tối thiểu (phút)',
+    default: 120,
+  })
   @IsOptional()
   @IsNumber()
   @Min(30)
   minInactiveMinutes?: number;
 
-  @ApiPropertyOptional({ description: 'Thời gian giỏ hàng tối đa (giờ)', default: 48 })
+  @ApiPropertyOptional({
+    description: 'Thời gian giỏ hàng tối đa (giờ)',
+    default: 48,
+  })
   @IsOptional()
   @IsNumber()
   maxInactiveHours?: number;

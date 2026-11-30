@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -7,7 +12,10 @@ import {
   RemarketingType,
   RemarketingChannel,
 } from './schemas/remarketing-log.schema';
-import { Product, ProductDocument } from '../../products/schemas/product.schema';
+import {
+  Product,
+  ProductDocument,
+} from '../../products/schemas/product.schema';
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import { Cart, CartDocument } from '../../cart/schemas/cart.schema';
 import { NotificationsService } from '../../notifications/notifications.service';
@@ -58,7 +66,9 @@ export class RemarketingService {
     const prodId = new Types.ObjectId(productId);
     const product = await this.productModel.findById(prodId).exec();
     if (!product) {
-      throw new NotFoundException(`Không tìm thấy sản phẩm với ID: ${productId}`);
+      throw new NotFoundException(
+        `Không tìm thấy sản phẩm với ID: ${productId}`,
+      );
     }
 
     const currentStock = newStock ?? product.stock;
@@ -83,7 +93,7 @@ export class RemarketingService {
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
     let notifiedCount = 0;
 
-    for (const user of (usersWithWishlist as any[])) {
+    for (const user of usersWithWishlist as any[]) {
       // 2. Kiểm tra tần suất (Frequency cap): Không gửi thông báo restock cùng 1 sản phẩm quá 1 lần trong 24h
       const recentLog = await this.logModel.findOne({
         userId: user._id,
@@ -101,18 +111,24 @@ export class RemarketingService {
 
       // 3. Tạo thông báo in-app
       if (this.notificationsService) {
-        await this.notificationsService.create({
-          userId: user._id.toString(),
-          title,
-          message,
-          type: 'promotion',
-          meta: {
-            productId: product._id.toString(),
-            productSlug: product.slug,
-            type: 'restock',
-            stock: currentStock,
-          },
-        }).catch((err) => this.logger.warn(`Failed to dispatch notification to user ${user._id}: ${err.message}`));
+        await this.notificationsService
+          .create({
+            userId: user._id.toString(),
+            title,
+            message,
+            type: 'promotion',
+            meta: {
+              productId: product._id.toString(),
+              productSlug: product.slug,
+              type: 'restock',
+              stock: currentStock,
+            },
+          })
+          .catch((err) =>
+            this.logger.warn(
+              `Failed to dispatch notification to user ${user._id}: ${err.message}`,
+            ),
+          );
       }
 
       // 4. Ghi nhận log remarketing
@@ -130,13 +146,20 @@ export class RemarketingService {
     }
 
     if (this.outboxService && notifiedCount > 0) {
-      await this.outboxService.recordEvent(
-        OutboxEventType.STOCK_ALERT,
-        { productId, notifiedCount, stock: currentStock },
-      ).catch((err: any) => this.logger.error('Failed to create outbox event', err));
+      await this.outboxService
+        .recordEvent(OutboxEventType.STOCK_ALERT, {
+          productId,
+          notifiedCount,
+          stock: currentStock,
+        })
+        .catch((err: any) =>
+          this.logger.error('Failed to create outbox event', err),
+        );
     }
 
-    this.logger.log(`Dispatched restock alert for product ${product.name} to ${notifiedCount} customers`);
+    this.logger.log(
+      `Dispatched restock alert for product ${product.name} to ${notifiedCount} customers`,
+    );
     return { success: true, notifiedCount };
   }
 
@@ -159,7 +182,9 @@ export class RemarketingService {
     const prodId = new Types.ObjectId(productId);
     const product = await this.productModel.findById(prodId).exec();
     if (!product) {
-      throw new NotFoundException(`Không tìm thấy sản phẩm với ID: ${productId}`);
+      throw new NotFoundException(
+        `Không tìm thấy sản phẩm với ID: ${productId}`,
+      );
     }
 
     const usersWithWishlist = await this.userModel
@@ -178,7 +203,7 @@ export class RemarketingService {
     const twoDaysAgo = new Date(Date.now() - 48 * 60 * 60 * 1000);
     let notifiedCount = 0;
 
-    for (const user of (usersWithWishlist as any[])) {
+    for (const user of usersWithWishlist as any[]) {
       const recentLog = await this.logModel.findOne({
         userId: user._id,
         type: RemarketingType.PRICE_DROP,
@@ -195,19 +220,25 @@ export class RemarketingService {
       const message = `Sản phẩm "${product.name}" vừa giảm giá sốc chỉ còn ${formattedNewPrice} đ! Đặt ngay hôm nay!`;
 
       if (this.notificationsService) {
-        await this.notificationsService.create({
-          userId: user._id.toString(),
-          title,
-          message,
-          type: 'promotion',
-          meta: {
-            productId: product._id.toString(),
-            productSlug: product.slug,
-            type: 'price_drop',
-            oldPrice,
-            newPrice,
-          },
-        }).catch((err) => this.logger.warn(`Failed to dispatch price drop alert: ${err.message}`));
+        await this.notificationsService
+          .create({
+            userId: user._id.toString(),
+            title,
+            message,
+            type: 'promotion',
+            meta: {
+              productId: product._id.toString(),
+              productSlug: product.slug,
+              type: 'price_drop',
+              oldPrice,
+              newPrice,
+            },
+          })
+          .catch((err) =>
+            this.logger.warn(
+              `Failed to dispatch price drop alert: ${err.message}`,
+            ),
+          );
       }
 
       await this.logModel.create({
@@ -232,7 +263,11 @@ export class RemarketingService {
   async triggerAbandonedCartRemarketing(
     minInactiveMinutes = 120,
     maxInactiveHours = 48,
-  ): Promise<{ success: boolean; cartsScanned: number; notifiedCount: number }> {
+  ): Promise<{
+    success: boolean;
+    cartsScanned: number;
+    notifiedCount: number;
+  }> {
     const minDate = new Date(Date.now() - minInactiveMinutes * 60 * 1000);
     const maxDate = new Date(Date.now() - maxInactiveHours * 60 * 60 * 1000);
 
@@ -249,7 +284,7 @@ export class RemarketingService {
     let notifiedCount = 0;
     const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-    for (const cart of (abandonedCarts as any[])) {
+    for (const cart of abandonedCarts as any[]) {
       const userId = cart.userId?.toString();
       if (!userId) continue;
 
@@ -269,17 +304,23 @@ export class RemarketingService {
       const message = `Có ${itemCount} sản phẩm trong giỏ hàng đang chờ bạn. Hãy hoàn tất đơn hàng để nhận ưu đãi vận chuyển tốt nhất!`;
 
       if (this.notificationsService) {
-        await this.notificationsService.create({
-          userId,
-          title,
-          message,
-          type: 'promotion',
-          meta: {
-            cartId: cart._id.toString(),
-            type: 'abandoned_cart',
-            itemCount,
-          },
-        }).catch((err) => this.logger.warn(`Failed to dispatch abandoned cart notice: ${err.message}`));
+        await this.notificationsService
+          .create({
+            userId,
+            title,
+            message,
+            type: 'promotion',
+            meta: {
+              cartId: cart._id.toString(),
+              type: 'abandoned_cart',
+              itemCount,
+            },
+          })
+          .catch((err) =>
+            this.logger.warn(
+              `Failed to dispatch abandoned cart notice: ${err.message}`,
+            ),
+          );
       }
 
       await this.logModel.create({
@@ -303,7 +344,13 @@ export class RemarketingService {
   }
 
   async getRemarketingAnalytics(): Promise<RemarketingAnalyticsSummary> {
-    const [totalDispatched, restockCount, priceDropCount, abandonedCartCount, totalConverted] = await Promise.all([
+    const [
+      totalDispatched,
+      restockCount,
+      priceDropCount,
+      abandonedCartCount,
+      totalConverted,
+    ] = await Promise.all([
       this.logModel.countDocuments(),
       this.logModel.countDocuments({ type: RemarketingType.RESTOCK }),
       this.logModel.countDocuments({ type: RemarketingType.PRICE_DROP }),
@@ -311,7 +358,8 @@ export class RemarketingService {
       this.logModel.countDocuments({ converted: true }),
     ]);
 
-    const cr = totalDispatched > 0 ? (totalConverted / totalDispatched) * 100 : 0;
+    const cr =
+      totalDispatched > 0 ? (totalConverted / totalDispatched) * 100 : 0;
 
     return {
       totalDispatched,

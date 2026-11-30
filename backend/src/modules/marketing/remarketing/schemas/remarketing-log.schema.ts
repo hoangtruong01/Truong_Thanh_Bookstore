@@ -17,7 +17,12 @@ export enum RemarketingChannel {
 
 @Schema({ timestamps: true })
 export class RemarketingLog {
-  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true, index: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'User',
+    required: true,
+    index: true,
+  })
   userId: Types.ObjectId;
 
   @Prop({
@@ -57,6 +62,7 @@ export class RemarketingLog {
   updatedAt: Date;
 }
 
-export const RemarketingLogSchema = SchemaFactory.createForClass(RemarketingLog);
+export const RemarketingLogSchema =
+  SchemaFactory.createForClass(RemarketingLog);
 RemarketingLogSchema.index({ userId: 1, type: 1, targetId: 1, createdAt: -1 });
 RemarketingLogSchema.index({ userId: 1, createdAt: -1 });
