@@ -10,6 +10,7 @@ import { Response, Request } from 'express';
 import { ErrorCode } from '../enums/error-code.enum';
 import { SentryService } from '../sentry/sentry.service';
 import { sanitizeForLogging } from '../logger/log-sanitizer';
+import { isProductionRuntime } from '../../config/runtime-env';
 
 export { sanitizeForLogging } from '../logger/log-sanitizer';
 
@@ -79,7 +80,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<RequestWithContext>();
 
-    const isProduction = process.env.NODE_ENV === 'production';
+    const isProduction = isProductionRuntime();
     const requestPath = request?.url ? request.url.split('?')[0] : '/';
     const requestMethod = request?.method || 'UNKNOWN';
 
@@ -167,9 +168,29 @@ export class HttpExceptionFilter implements ExceptionFilter {
     else if (isRecord(exception)) {
       const err = exception;
       const errName = stringField(err, 'name');
+      const errType = stringField(err, 'type');
       const errMsg = stringField(err, 'message') || '';
+      const errStatus =
+        typeof err.status === 'number'
+          ? err.status
+          : typeof err.statusCode === 'number'
+            ? err.statusCode
+            : undefined;
 
       if (
+        errName === 'PayloadTooLargeError' ||
+        errType === 'entity.too.large' ||
+        errStatus === 413
+      ) {
+        status = HttpStatus.PAYLOAD_TOO_LARGE;
+        errorCode = ErrorCode.ERR_PAYLOAD_TOO_LARGE;
+        message =
+          'Dung lượng dữ liệu gửi lên vượt quá giới hạn cho phép (1MB). Vui lòng giảm kích thước yêu cầu.';
+      } else if (errMsg === 'Not allowed by CORS') {
+        status = HttpStatus.FORBIDDEN;
+        errorCode = ErrorCode.ERR_FORBIDDEN;
+        message = 'Origin không được phép truy cập (CORS)';
+      } else if (
         errName === 'RangeError' ||
         (errName === 'MongoServerError' && errMsg.includes('too large')) ||
         errMsg.includes('OUT_OF_RANGE')

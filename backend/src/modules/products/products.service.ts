@@ -730,7 +730,13 @@ export class ProductsService {
   }
 
   async findByIds(ids: string[]): Promise<ProductDocument[]> {
-    const objectIds = ids.map((id) => new Types.ObjectId(id));
+    const validIds = [
+      ...new Set(ids.filter((id) => Types.ObjectId.isValid(id))),
+    ];
+    if (validIds.length === 0) {
+      return [];
+    }
+    const objectIds = validIds.map((id) => new Types.ObjectId(id));
     return this.productModel
       .find({ _id: { $in: objectIds }, isDeleted: false })
       .populate('category', 'name')
@@ -1739,18 +1745,18 @@ export class ProductsService {
 
       const row = sheet.addRow({
         stt: idx + 1,
-        sku: prod.sku || '',
-        name: prod.name || '',
-        category: categoryName,
+        sku: this.sanitizeCellValue(prod.sku || ''),
+        name: this.sanitizeCellValue(prod.name || ''),
+        category: this.sanitizeCellValue(categoryName),
         price: prod.price || 0,
         discountPrice: prod.discountPrice || 0,
         stock: prod.stock || 0,
         sold: prod.sold || 0,
-        unit: prod.unit || 'cái',
-        brand: prod.brand || '',
+        unit: this.sanitizeCellValue(prod.unit || 'cái'),
+        brand: this.sanitizeCellValue(prod.brand || ''),
         status: statusText,
         isFeatured: isFeaturedText,
-        images: imagesText,
+        images: this.sanitizeCellValue(imagesText),
         createdAt: createdDateText,
       });
 
@@ -2211,7 +2217,7 @@ export class ProductsService {
         continue;
       }
 
-      // Xử lý giá bán
+      // Xử lý giá bán & giá khuyến mãi (ADMCAT-B9)
       const cleanPriceStr = priceRaw.replace(/[^0-9.-]+/g, '');
       const price = Number(cleanPriceStr);
       if (isNaN(price) || price < 0) {
@@ -2222,6 +2228,32 @@ export class ProductsService {
           reason: `Giá bán không hợp lệ: "${priceRaw}" (Phải là số >= 0).`,
         });
         continue;
+      }
+
+      let discountPrice = 0;
+      if (discountPriceRaw && discountPriceRaw.trim() !== '') {
+        const cleanDiscountStr = discountPriceRaw.replace(/[^0-9.-]+/g, '');
+        const parsedDiscount =
+          cleanDiscountStr === '' ? NaN : Number(cleanDiscountStr);
+        if (isNaN(parsedDiscount) || parsedDiscount < 0) {
+          errors.push({
+            row: r,
+            sku,
+            name,
+            reason: `Giá khuyến mãi không hợp lệ: "${discountPriceRaw}" (Phải là số >= 0).`,
+          });
+          continue;
+        }
+        if (parsedDiscount > price) {
+          errors.push({
+            row: r,
+            sku,
+            name,
+            reason: `Giá khuyến mãi (${parsedDiscount.toLocaleString('vi-VN')}đ) không được lớn hơn giá bán gốc (${price.toLocaleString('vi-VN')}đ).`,
+          });
+          continue;
+        }
+        discountPrice = parsedDiscount;
       }
 
       // 2. KIỂM TRA TRÙNG LẶP SẢN PHẨM (DUPLICATE DETECTION)
@@ -2316,11 +2348,6 @@ export class ProductsService {
       }
 
       // Xử lý các trường phụ
-      const cleanDiscountStr = discountPriceRaw
-        ? discountPriceRaw.replace(/[^0-9.-]+/g, '')
-        : '0';
-      const discountPrice = Math.max(0, Number(cleanDiscountStr) || 0);
-
       const cleanStockStr = stockRaw ? stockRaw.replace(/[^0-9.-]+/g, '') : '0';
       const stock = Math.max(0, Math.floor(Number(cleanStockStr) || 0));
 

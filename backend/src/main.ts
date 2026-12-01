@@ -1,6 +1,11 @@
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { ValidationPipe, Logger, BadRequestException } from '@nestjs/common';
+import {
+  ValidationPipe,
+  Logger,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from 'helmet';
@@ -8,6 +13,10 @@ import * as cookieParser from 'cookie-parser';
 import { randomUUID } from 'crypto';
 import { AppModule } from './app.module';
 import { applyTrustProxy } from './config/trust-proxy';
+import {
+  isCloudHostedRuntime,
+  isProductionRuntime,
+} from './config/runtime-env';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
@@ -20,15 +29,17 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const configService = app.get(ConfigService);
   const nodeEnv = configService.get<string>('NODE_ENV') || 'development';
-  const isCloudHosted = Boolean(
-    configService.get('RENDER') ||
-    process.env.RENDER ||
-    configService.get('RENDER_SERVICE_ID') ||
-    process.env.RENDER_SERVICE_ID ||
-    configService.get('VERCEL') ||
-    process.env.VERCEL,
-  );
-  const isProduction = nodeEnv === 'production' || isCloudHosted;
+  const envSnapshot: NodeJS.ProcessEnv = {
+    ...process.env,
+    NODE_ENV: nodeEnv,
+    RENDER: configService.get<string>('RENDER') || process.env.RENDER,
+    RENDER_SERVICE_ID:
+      configService.get<string>('RENDER_SERVICE_ID') ||
+      process.env.RENDER_SERVICE_ID,
+    VERCEL: configService.get<string>('VERCEL') || process.env.VERCEL,
+  };
+  const isCloudHosted = isCloudHostedRuntime(envSnapshot);
+  const isProduction = isProductionRuntime(envSnapshot);
 
   // Trust exactly the platform proxy hop so req.ip (the throttler tracker) is
   // the real client IP instead of Render's load balancer (BUG-011).
@@ -100,7 +111,9 @@ async function bootstrap() {
       ) {
         callback(null, true);
       } else {
-        callback(new Error('Not allowed by CORS'));
+        callback(
+          new ForbiddenException('Origin không được phép truy cập (CORS)'),
+        );
       }
     },
     credentials: true,

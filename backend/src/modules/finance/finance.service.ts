@@ -50,6 +50,8 @@ import {
   CustomerReceivableQueryDto,
 } from './dto/finance.dto';
 import { PaginatedResult, paginate } from '../../common/dto/pagination.dto';
+import { rethrowIfTransactionUnsupported } from '../../common/utils/transaction.util';
+import { assertValidDateOrder } from '../../common/utils/date-range.util';
 
 @Injectable()
 export class FinanceService {
@@ -411,6 +413,7 @@ export class FinanceService {
           return existing;
         }
       }
+      rethrowIfTransactionUnsupported(err, 'Ghi sổ quỹ');
       throw err;
     } finally {
       if (isTransactionActive && session) {
@@ -705,6 +708,7 @@ export class FinanceService {
         );
       }
 
+      rethrowIfTransactionUnsupported(err, 'Hoàn đảo phiếu thu/chi');
       throw err;
     } finally {
       if (isTransactionActive && session) {
@@ -753,12 +757,24 @@ export class FinanceService {
 
     if (query.startDate || query.endDate) {
       filter.postedAt = {};
-      if (query.startDate) filter.postedAt.$gte = new Date(query.startDate);
+      let start: Date | undefined;
+      let end: Date | undefined;
+      if (query.startDate) {
+        start = new Date(query.startDate);
+        if (!Number.isFinite(start.getTime())) {
+          throw new BadRequestException('Ngày bắt đầu không hợp lệ');
+        }
+        filter.postedAt.$gte = start;
+      }
       if (query.endDate) {
-        const end = new Date(query.endDate);
+        end = new Date(query.endDate);
+        if (!Number.isFinite(end.getTime())) {
+          throw new BadRequestException('Ngày kết thúc không hợp lệ');
+        }
         end.setHours(23, 59, 59, 999);
         filter.postedAt.$lte = end;
       }
+      assertValidDateOrder(start, end);
     }
 
     return filter;
@@ -1125,6 +1141,7 @@ export class FinanceService {
           return { payable, cashEntry: existingEntry };
         }
       }
+      rethrowIfTransactionUnsupported(err, 'Thanh toán công nợ nhà cung cấp');
       throw err;
     } finally {
       if (isTransactionActive && session) {
@@ -1699,6 +1716,7 @@ export class FinanceService {
           return { receivable, cashEntry: existingEntry };
         }
       }
+      rethrowIfTransactionUnsupported(err, 'Thu nợ khách hàng');
       throw err;
     } finally {
       if (isTransactionActive && session) {

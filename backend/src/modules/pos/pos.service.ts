@@ -4,6 +4,7 @@ import {
   BadRequestException,
   ForbiddenException,
   ConflictException,
+  ServiceUnavailableException,
   Logger,
   Optional,
 } from '@nestjs/common';
@@ -71,6 +72,13 @@ import {
   UserRole,
 } from '../../common/enums';
 import { PaginatedResult } from '../../common/dto/pagination.dto';
+import { rethrowIfTransactionUnsupported } from '../../common/utils/transaction.util';
+import {
+  assertValidDateOrder,
+  parseVnDayEnd,
+  parseVnDayStart,
+} from '../../common/utils/date-range.util';
+import { isProductionRuntime } from '../../config/runtime-env';
 import { POSPaymentMovement } from './schemas/pos-order.schema';
 import { ReconcilePOSQueryDto } from './dto/pos.dto';
 
@@ -729,29 +737,48 @@ export class PosService {
             throw this.approvalDenied(approvalKeys);
           }
         } else if (dto.approvalToken) {
+          const isProd = isProductionRuntime();
+          const boundSecret =
+            process.env.JWT_SECRET ||
+            (isProd ? '' : 'truongthanh-pricing-approval-secret');
+          const legacySecret =
+            process.env.JWT_SECRET || (isProd ? '' : 'pos-override-secret');
+
+          if (!boundSecret) {
+            throw new ServiceUnavailableException(
+              'Thiếu cấu hình JWT_SECRET cho xác thực phê duyệt POS.',
+            );
+          }
+
           // PRC-T11: Xác thực approvalToken gắn với orderPayloadHash để chống replay đơn khác
           const expectedPayloadBound = `approval:${String(approver._id)}:${orderPayloadHash}`;
           const hmacBound = crypto
-            .createHmac(
-              'sha256',
-              process.env.JWT_SECRET || 'truongthanh-pricing-approval-secret',
-            )
+            .createHmac('sha256', boundSecret)
             .update(expectedPayloadBound)
             .digest('hex');
 
           const expectedPayloadLegacy = `approval:${String(approver._id)}:${String(cashierId)}:${Math.round(totalDiscountPercent)}`;
-          const hmacLegacy = crypto
-            .createHmac(
-              'sha256',
-              process.env.JWT_SECRET || 'pos-override-secret',
-            )
-            .update(expectedPayloadLegacy)
-            .digest('hex');
+          const hmacLegacy = legacySecret
+            ? crypto
+                .createHmac('sha256', legacySecret)
+                .update(expectedPayloadLegacy)
+                .digest('hex')
+            : '';
 
-          if (
-            dto.approvalToken !== hmacBound &&
-            dto.approvalToken !== hmacLegacy
-          ) {
+          const tokenMatches = (expectedHex: string): boolean => {
+            if (
+              !expectedHex ||
+              dto.approvalToken!.length !== expectedHex.length
+            ) {
+              return false;
+            }
+            return crypto.timingSafeEqual(
+              Buffer.from(dto.approvalToken!, 'utf8'),
+              Buffer.from(expectedHex, 'utf8'),
+            );
+          };
+
+          if (!tokenMatches(hmacBound) && !tokenMatches(hmacLegacy)) {
             throw this.approvalDenied(approvalKeys);
           }
         }
@@ -1212,6 +1239,7 @@ export class PosService {
         'Failed to create POS Order, transaction aborted:',
         err,
       );
+      rethrowIfTransactionUnsupported(err, 'Tạo đơn hàng POS');
       throw err;
     } finally {
       await session.endSession();
@@ -1600,6 +1628,7 @@ export class PosService {
     } catch (err) {
       await session.abortTransaction();
       this.logger.error('Failed to process POS refund:', err);
+      rethrowIfTransactionUnsupported(err, 'Hoàn trả đơn hàng POS');
       throw err;
     } finally {
       await session.endSession();
@@ -1669,12 +1698,17 @@ export class PosService {
 
     if (query.startDate || query.endDate) {
       const dateFilter: Record<string, Date> = {};
+      let start: Date | undefined;
+      let end: Date | undefined;
       if (query.startDate) {
-        dateFilter.$gte = new Date(`${query.startDate}T00:00:00.000Z`);
+        start = parseVnDayStart(query.startDate);
+        dateFilter.$gte = start;
       }
       if (query.endDate) {
-        dateFilter.$lte = new Date(`${query.endDate}T23:59:59.999Z`);
+        end = parseVnDayEnd(query.endDate);
+        dateFilter.$lte = end;
       }
+      assertValidDateOrder(start, end);
       filter.createdAt = dateFilter;
     }
 

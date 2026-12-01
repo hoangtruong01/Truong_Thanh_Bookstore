@@ -1,7 +1,11 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/unbound-method */
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken, getConnectionToken } from '@nestjs/mongoose';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { Types } from 'mongoose';
 import { PurchaseReturnsService } from './purchase-returns.service';
 import {
@@ -792,6 +796,58 @@ describe('PurchaseReturnsService', () => {
           userId,
         ),
       ).rejects.toThrow(NotFoundException);
+    });
+
+    it('DB-004: checks previousReturns inside transaction session and maps standalone error to 503', async () => {
+      mockReceiptModel.findOne.mockReturnValue({
+        populate: jest.fn().mockReturnValue({
+          exec: jest.fn().mockResolvedValue(mockGRN10),
+        }),
+      });
+
+      const sessionSpy = jest.fn().mockReturnThis();
+      mockReturnModel.find.mockReturnValueOnce({
+        session: sessionSpy,
+        exec: jest.fn().mockResolvedValue([]),
+      });
+
+      const mockSession = {
+        startTransaction: jest.fn(),
+        commitTransaction: jest.fn(),
+        abortTransaction: jest.fn().mockResolvedValue(undefined),
+        endSession: jest.fn().mockResolvedValue(undefined),
+      };
+      mockConnection.startSession.mockResolvedValueOnce(mockSession);
+      mockReturnModel.mockImplementationOnce((dto: any) => ({
+        ...dto,
+        save: jest
+          .fn()
+          .mockRejectedValue(
+            new Error(
+              'Transaction numbers are only allowed on a replica set member or mongos',
+            ),
+          ),
+      }));
+
+      await expect(
+        service.createReturn(
+          {
+            goodsReceiptId: grId,
+            items: [
+              {
+                productId: prodId,
+                unit: 'hộp',
+                returnedQuantity: 1,
+                reason: 'Lỗi',
+              },
+            ],
+          },
+          userId,
+        ),
+      ).rejects.toThrow(ServiceUnavailableException);
+
+      expect(sessionSpy).toHaveBeenCalledWith(mockSession);
+      expect(mockSession.abortTransaction).toHaveBeenCalled();
     });
   });
 });

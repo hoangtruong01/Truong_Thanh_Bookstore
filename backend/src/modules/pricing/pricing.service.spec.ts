@@ -665,5 +665,24 @@ describe('PricingService', () => {
         }),
       ).not.toThrow();
     });
+
+    it('SEC-006: refuses hardcoded HMAC secret fallback in production when JWT_SECRET is missing', () => {
+      const prevNodeEnv = process.env.NODE_ENV;
+      const prevJwtSecret = process.env.JWT_SECRET;
+      try {
+        process.env.NODE_ENV = 'production';
+        delete process.env.JWT_SECRET;
+        expect(() =>
+          service.generateApprovalToken({
+            approverId: new Types.ObjectId().toString(),
+            orderFingerprint: 'hash_prod',
+          }),
+        ).toThrow();
+      } finally {
+        if (prevNodeEnv !== undefined) process.env.NODE_ENV = prevNodeEnv;
+        else delete process.env.NODE_ENV;
+        if (prevJwtSecret !== undefined) process.env.JWT_SECRET = prevJwtSecret;
+      }
+    });
   });
 });

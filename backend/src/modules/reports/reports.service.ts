@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import {
+  assertValidDateOrder,
+  parseVnDayEnd,
+  parseVnDayStart,
+} from '../../common/utils/date-range.util';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import * as ExcelJS from 'exceljs';
@@ -198,28 +203,11 @@ export class ReportsService {
     const dayMs = 24 * 60 * 60 * 1000;
     const vnOffset = 7 * 60 * 60 * 1000;
     const today = new Date(Date.now() + vnOffset).toISOString().slice(0, 10);
-    const parseDay = (value: string): Date => {
-      const utc = new Date(`${value}T00:00:00.000Z`);
-      if (
-        !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
-        !Number.isFinite(utc.getTime()) ||
-        utc.toISOString().slice(0, 10) !== value
-      ) {
-        throw new BadRequestException(
-          'Ngày báo cáo phải hợp lệ theo định dạng YYYY-MM-DD',
-        );
-      }
-      return new Date(utc.getTime() - vnOffset);
-    };
     const start = startDate
-      ? parseDay(startDate)
-      : new Date(parseDay(today).getTime() - 30 * dayMs);
-    const end = new Date(parseDay(endDate || today).getTime() + dayMs - 1);
-    if (start > end) {
-      throw new BadRequestException(
-        'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc',
-      );
-    }
+      ? parseVnDayStart(startDate)
+      : new Date(parseVnDayStart(today).getTime() - 30 * dayMs);
+    const end = parseVnDayEnd(endDate || today);
+    assertValidDateOrder(start, end);
 
     const dateMap = new Map<
       string,
@@ -584,20 +572,9 @@ export class ReportsService {
     endDate?: string,
     channel?: string,
   ): Promise<{ category: string; revenue: number }[]> {
-    const vnOffset = 7 * 60 * 60 * 1000;
-    const parseDay = (value: string): Date => {
-      const utc = new Date(`${value}T00:00:00.000Z`);
-      return new Date(utc.getTime() - vnOffset);
-    };
-
-    let start: Date | undefined;
-    let end: Date | undefined;
-    if (startDate) {
-      start = parseDay(startDate);
-    }
-    if (endDate) {
-      end = new Date(parseDay(endDate).getTime() + 24 * 60 * 60 * 1000 - 1);
-    }
+    const start = startDate ? parseVnDayStart(startDate) : undefined;
+    const end = endDate ? parseVnDayEnd(endDate) : undefined;
+    assertValidDateOrder(start, end);
 
     const categoryMap = new Map<string, number>();
 
@@ -699,8 +676,7 @@ export class ReportsService {
     let endDate: Date;
 
     if (query.startDate) {
-      const utc = new Date(`${query.startDate}T00:00:00.000Z`);
-      startDate = new Date(utc.getTime() - vnOffset);
+      startDate = parseVnDayStart(query.startDate);
     } else {
       // Mặc định đầu tháng hiện tại
       const firstDay = new Date(
@@ -710,11 +686,11 @@ export class ReportsService {
     }
 
     if (query.endDate) {
-      const utc = new Date(`${query.endDate}T23:59:59.999Z`);
-      endDate = new Date(utc.getTime() - vnOffset);
+      endDate = parseVnDayEnd(query.endDate);
     } else {
       endDate = now;
     }
+    assertValidDateOrder(startDate, endDate);
 
     if (
       !this.productModel ||
@@ -1393,15 +1369,12 @@ export class ReportsService {
     );
     const defaultStart = thirtyDaysAgo.toISOString().slice(0, 10);
 
-    const fromDate =
-      startDate && /^\d{4}-\d{2}-\d{2}$/.test(startDate)
-        ? startDate
-        : defaultStart;
-    const toDate =
-      endDate && /^\d{4}-\d{2}-\d{2}$/.test(endDate) ? endDate : defaultEnd;
+    const fromDate = startDate ?? defaultStart;
+    const toDate = endDate ?? defaultEnd;
 
-    const start = new Date(`${fromDate}T00:00:00.000+07:00`);
-    const end = new Date(`${toDate}T23:59:59.999+07:00`);
+    const start = parseVnDayStart(fromDate);
+    const end = parseVnDayEnd(toDate);
+    assertValidDateOrder(start, end);
 
     // 1. Thu thập dữ liệu đơn hàng (POS và Online) tạo trong khoảng thời gian
     const posOrders = this.posOrderModel

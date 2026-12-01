@@ -142,12 +142,21 @@ export class DataExchangeController {
     @Param('type') type: 'products' | 'suppliers' | 'opening_stock',
     @UploadedFile() file: any,
     @Request() req: any,
+    @Query('createCategoryIfMissing') createCategoryQuery?: string,
+    @Body() bodyOptions?: ImportOptionsDto,
   ) {
     this.checkEntityPermission(req.user, type);
     if (!file || !file.buffer) {
       throw new BadRequestException('Vui lòng chọn file Excel để tải lên');
     }
-    return this.dataExchangeService.previewImport(type, file.buffer);
+    const createCategoryIfMissing =
+      createCategoryQuery === 'true' ||
+      createCategoryQuery === '1' ||
+      bodyOptions?.createCategoryIfMissing === true;
+    return this.dataExchangeService.previewImport(type, file.buffer, {
+      ...bodyOptions,
+      createCategoryIfMissing,
+    });
   }
 
   @Post('execute/:type')

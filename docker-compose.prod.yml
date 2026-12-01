@@ -1,0 +1,37 @@
+# Production Docker Compose override (DEVOPS-001)
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Fail-fast: refuses to start if any required secret or production setting is missing.
+
+services:
+  mongodb:
+    ports: !reset []
+    environment:
+      MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE:-truong_thanh_bookstore}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:?MONGO_INITDB_ROOT_USERNAME is required in production}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?MONGO_INITDB_ROOT_PASSWORD is required in production}
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh -u \"$${MONGO_INITDB_ROOT_USERNAME}\" -p \"$${MONGO_INITDB_ROOT_PASSWORD}\" --authenticationDatabase admin --quiet --eval \"try { rs.status() } catch (e) { if (e.code === 94) rs.initiate({_id:'rs0',members:[{_id:0,host:'mongodb:27017'}]}); else throw e; } quit(db.hello().isWritablePrimary ? 0 : 1)\""]
+
+  redis:
+    ports: !reset []
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required in production}"]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$${REDIS_PASSWORD}\" redis-cli ping | grep -q PONG"]
+
+  backend:
+    ports: !reset []
+    environment:
+      NODE_ENV: production
+      MONGODB_URI: ${MONGODB_URI:?MONGODB_URI is required in production}
+      REDIS_URL: ${REDIS_URL:?REDIS_URL is required in production}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required in production}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required in production}
+      JWT_RESET_SECRET: ${JWT_RESET_SECRET:?JWT_RESET_SECRET is required in production}
+      FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL is required in production}
+      COOKIE_SECURE: "true"
+      COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-lax}
+      AUTO_SEED: "false"
+      RESET_DATABASE_ON_SEED: "false"
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      STRUCTURED_LOGGING: "true"

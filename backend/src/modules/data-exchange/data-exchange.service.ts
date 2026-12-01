@@ -909,6 +909,7 @@ export class DataExchangeService {
   async previewImport(
     type: 'products' | 'suppliers' | 'opening_stock',
     fileBuffer: Buffer,
+    options?: ImportOptionsDto,
   ): Promise<PreviewResult> {
     const fileHash = this.computeFileHash(fileBuffer);
     const { rows, headerMap } = await this.parseWorkbook(fileBuffer, type);
@@ -927,6 +928,29 @@ export class DataExchangeService {
       );
     }
 
+    // ADMCAT-B11: Đồng bộ kiểm tra danh mục ở preview với execute khi không tự động tạo danh mục mới
+    let existingCategoryNames: Set<string> | null = null;
+    if (
+      type === 'products' &&
+      !options?.createCategoryIfMissing &&
+      typeof this.categoryModel?.find === 'function'
+    ) {
+      const cats: Array<{ name?: unknown }> = await this.categoryModel
+        .find({}, { name: 1 })
+        .lean()
+        .exec()
+        .catch(() => []);
+      if (Array.isArray(cats)) {
+        existingCategoryNames = new Set(
+          cats
+            .map((c) =>
+              typeof c?.name === 'string' ? c.name.trim().toLowerCase() : '',
+            )
+            .filter(Boolean),
+        );
+      }
+    }
+
     const seenCodes = new Set<string>();
     const allErrors: RowError[] = [];
     const previewData: any[] = [];
@@ -941,6 +965,24 @@ export class DataExchangeService {
         headerMap,
       );
       const validated = this.validateRow(type, norm, { seenCodes });
+
+      if (
+        existingCategoryNames &&
+        type === 'products' &&
+        validated.data.category &&
+        !existingCategoryNames.has(
+          String(validated.data.category).trim().toLowerCase(),
+        )
+      ) {
+        validated.errors.push({
+          rowNumber: validated.rowNumber,
+          column: 'C',
+          field: 'category',
+          value: validated.data.category,
+          message: `Danh mục "${validated.data.category}" chưa tồn tại trong hệ thống. Vui lòng tạo danh mục trước hoặc bật tùy chọn tự động tạo.`,
+        });
+        validated.isValid = false;
+      }
 
       if (validated.isValid) {
         validCount++;
@@ -1376,15 +1418,16 @@ export class DataExchangeService {
     sheet.getRow(1).font = { bold: true };
 
     for (const err of errors) {
+      const rawVal =
+        typeof err.value === 'object'
+          ? JSON.stringify(err.value)
+          : String(err.value ?? '');
       sheet.addRow({
         rowNumber: err.rowNumber,
-        column: err.column,
-        field: err.field,
-        value:
-          typeof err.value === 'object'
-            ? JSON.stringify(err.value)
-            : String(err.value ?? ''),
-        message: err.message,
+        column: this.sanitizeCellValue(err.column),
+        field: this.sanitizeCellValue(err.field),
+        value: this.sanitizeCellValue(rawVal),
+        message: this.sanitizeCellValue(err.message),
       });
     }
 

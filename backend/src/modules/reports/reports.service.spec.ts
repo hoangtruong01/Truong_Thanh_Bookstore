@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { BadRequestException } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { ReportsService } from './reports.service';
 import { OrdersService } from '../orders/orders.service';
@@ -687,6 +688,35 @@ describe('ReportsService', () => {
       // Days until stockout = 5 / 2 = 2.5 => round 3 ngày => CRITICAL
       expect(sug.daysUntilStockout).toBe(3);
       expect(sug.urgency).toBe('CRITICAL');
+    });
+  });
+
+  describe('BE-007 / ADMOPS-B7: Report Date Range Validation', () => {
+    it('rejects startDate > endDate on getCategoryRevenue, getInventoryLedgerAndProfit, and getFinancialReconciliation', async () => {
+      await expect(
+        service.getCategoryRevenue('2026-12-10', '2026-12-01'),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.getInventoryLedgerAndProfit({
+          startDate: '2026-12-10',
+          endDate: '2026-12-01',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.getFinancialReconciliation('2026-12-10', '2026-12-01'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects invalid date format on getCategoryRevenue and getFinancialReconciliation', async () => {
+      await expect(
+        service.getCategoryRevenue('2026-02-30', '2026-03-01'),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.getFinancialReconciliation('invalid-date', '2026-03-01'),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

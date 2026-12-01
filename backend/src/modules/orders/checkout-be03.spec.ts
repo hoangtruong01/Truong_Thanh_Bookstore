@@ -152,4 +152,130 @@ describe('BE-03: Guest Checkout Idempotency & Replay Verification Suite', () => 
       ConflictException,
     );
   });
+
+  it('BE-006 / E2E-B3: Concurrent duplicate idempotency key hitting Mongo 11000 returns created order instead of 409', async () => {
+    const idempotencyKey = '550e8400-e29b-41d4-a716-446655440099';
+    const derivedToken = checkoutService.deriveGuestAccessToken(idempotencyKey);
+    const storedHash = createHash('sha256').update(derivedToken).digest('hex');
+
+    const dto: CreateOrderDto = {
+      items: [
+        {
+          product: '507f1f77bcf86cd799439011',
+          name: 'Book A',
+          price: 50000,
+          quantity: 2,
+        },
+      ],
+      shippingAddress: '123 Le Loi, District 1, HCMC',
+      phone: '0901234567',
+      paymentMethod: PaymentMethod.COD,
+      idempotencyKey,
+    };
+
+    const payloadHash = checkoutService.computeOrderPayloadHash(dto);
+    const createdByWinner = {
+      _id: new Types.ObjectId(),
+      orderCode: 'TT260901RACE',
+      items: [
+        {
+          product: new Types.ObjectId('507f1f77bcf86cd799439011'),
+          quantity: 2,
+        },
+      ],
+      phone: '0901234567',
+      shippingAddress: '123 Le Loi, District 1, HCMC',
+      guestAccessTokenHash: storedHash,
+      idempotencyPayloadHash: payloadHash,
+      toObject: () => ({ orderCode: 'TT260901RACE' }),
+    };
+
+    const raceOrderModel = Object.assign(
+      jest.fn().mockImplementation((doc: Record<string, unknown>) => ({
+        ...doc,
+        save: jest.fn().mockRejectedValue(
+          Object.assign(new Error('E11000 duplicate key error'), {
+            code: 11000,
+            keyPattern: { customer: 1, idempotencyKeyHash: 1 },
+          }),
+        ),
+      })),
+      {
+        findOne: jest
+          .fn()
+          .mockReturnValueOnce({
+            select: jest.fn().mockReturnValue({
+              exec: jest.fn().mockResolvedValue(null),
+            }),
+          })
+          .mockReturnValueOnce({
+            select: jest.fn().mockReturnValue({
+              exec: jest.fn().mockResolvedValue(createdByWinner),
+            }),
+          }),
+        countDocuments: jest
+          .fn()
+          .mockReturnValue({ exec: jest.fn().mockResolvedValue(0) }),
+        distinct: jest
+          .fn()
+          .mockReturnValue({ exec: jest.fn().mockResolvedValue([]) }),
+      },
+    );
+
+    const raceProductsService = {
+      findByIds: jest.fn().mockResolvedValue([
+        {
+          _id: new Types.ObjectId('507f1f77bcf86cd799439011'),
+          name: 'Book A',
+          price: 50000,
+          discountPrice: 0,
+          stock: 10,
+          status: 'ACTIVE',
+          isDeleted: false,
+          images: [],
+        },
+      ]),
+    };
+
+    const raceService = new CheckoutService(
+      raceOrderModel as unknown as ConstructorParameters<
+        typeof CheckoutService
+      >[0],
+      raceProductsService as unknown as ConstructorParameters<
+        typeof CheckoutService
+      >[1],
+      new ConfigService({
+        JWT_SECRET: 'test-jwt-secret-key-at-least-32-chars',
+        ENABLED_PAYMENT_METHODS: 'COD',
+      }),
+      {
+        apply: jest.fn(),
+        releaseUsage: jest.fn(),
+      } as unknown as ConstructorParameters<typeof CheckoutService>[3],
+      { findById: jest.fn() } as unknown as ConstructorParameters<
+        typeof CheckoutService
+      >[4],
+      {
+        deductOrderStock: jest.fn().mockResolvedValue([]),
+        rollbackStock: jest.fn(),
+      } as unknown as ConstructorParameters<typeof CheckoutService>[5],
+      {
+        validateAndSpendPoints: jest.fn(),
+        refundLoyaltyPoints: jest.fn(),
+      } as unknown as ConstructorParameters<typeof CheckoutService>[6],
+      {
+        notifyOrderCreated: jest.fn().mockResolvedValue(undefined),
+        syncToGoogleSheet: jest.fn().mockResolvedValue(undefined),
+      } as unknown as ConstructorParameters<typeof CheckoutService>[7],
+    );
+
+    const result = (await raceService.create(dto)) as {
+      replayed?: boolean;
+      orderCode?: string;
+      guestAccessToken?: string;
+    };
+    expect(result.replayed).toBe(true);
+    expect(result.orderCode).toBe('TT260901RACE');
+    expect(result.guestAccessToken).toBe(derivedToken);
+  });
 });

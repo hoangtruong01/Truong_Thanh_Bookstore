@@ -3,12 +3,14 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  ServiceUnavailableException,
   Logger,
   Optional,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import * as crypto from 'crypto';
+import { isProductionRuntime } from '../../config/runtime-env';
 import {
   PricePolicy,
   PricePolicyDocument,
@@ -595,7 +597,13 @@ export class PricingService {
     orderFingerprint: string;
   }): string {
     const secret =
-      process.env.JWT_SECRET || 'truongthanh-pricing-approval-secret';
+      process.env.JWT_SECRET ||
+      (isProductionRuntime() ? '' : 'truongthanh-pricing-approval-secret');
+    if (!secret) {
+      throw new ServiceUnavailableException(
+        'Thiếu cấu hình JWT_SECRET cho chữ ký phê duyệt giá.',
+      );
+    }
     return crypto
       .createHmac('sha256', secret)
       .update(`approval:${params.approverId}:${params.orderFingerprint}`)

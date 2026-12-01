@@ -351,4 +351,34 @@ describe('CheckoutService security (SEC-001/004/032/013)', () => {
       expect(await validate(okPreview)).toHaveLength(0);
     });
   });
+
+  describe('PERF-001: checkoutPreview batches product lookup', () => {
+    it('calls productsService.findByIds once for multiple cart items instead of N+1 findById calls', async () => {
+      const p1 = { ...product, _id: productId };
+      const p2 = {
+        ...product,
+        _id: otherProductId,
+        name: 'Sách Nhà Giả Kim',
+        price: 120000,
+        discountPrice: 0,
+      };
+      productsService.findByIds.mockResolvedValueOnce([p1, p2]);
+
+      const preview = await service.checkoutPreview({
+        items: [
+          { product: productId.toString(), quantity: 1 },
+          { product: otherProductId.toString(), quantity: 2 },
+        ],
+      });
+
+      expect(productsService.findByIds).toHaveBeenCalledTimes(1);
+      expect(productsService.findByIds).toHaveBeenCalledWith([
+        productId.toString(),
+        otherProductId.toString(),
+      ]);
+      expect(productsService.findById).not.toHaveBeenCalled();
+      expect(preview.items).toHaveLength(2);
+      expect(preview.subtotal).toBe(85000 + 240000);
+    });
+  });
 });

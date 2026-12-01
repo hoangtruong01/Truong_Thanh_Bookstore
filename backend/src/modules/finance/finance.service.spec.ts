@@ -1,7 +1,11 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/unbound-method */
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken, getConnectionToken } from '@nestjs/mongoose';
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { Types } from 'mongoose';
 import * as ExcelJS from 'exceljs';
 import { FinanceService } from './finance.service';
@@ -2004,6 +2008,60 @@ describe('FinanceService', () => {
       expect(sheet!.getCell('D4').value).toContain('500.000'); // Tổng thu
       expect(sheet!.getCell('G4').value).toContain('200.000'); // Tổng chi
       expect(sheet!.getCell('J4').value).toContain('300.000'); // Chênh lệch (500k - 200k)
+    });
+
+    it('ADMOPS-B7: rejects startDate > endDate on findAllEntries', async () => {
+      await expect(
+        service.findAllEntries({
+          startDate: '2026-12-10',
+          endDate: '2026-12-01',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('DB-001 / ADMOPS-B13: maps MongoDB standalone transaction error to 503 ServiceUnavailableException', async () => {
+      const mockSession = {
+        startTransaction: jest.fn(),
+        abortTransaction: jest.fn().mockResolvedValue(undefined),
+        commitTransaction: jest.fn(),
+        endSession: jest.fn().mockResolvedValue(undefined),
+      };
+      mockConnection.startSession.mockResolvedValueOnce(mockSession);
+      mockAccountModel.findOne.mockReturnValueOnce({
+        exec: jest.fn().mockResolvedValue({
+          _id: new Types.ObjectId(),
+          name: 'Quỹ Tiền Mặt',
+          status: CashAccountStatus.ACTIVE,
+          currentBalance: 1000000,
+        }),
+      });
+      mockEntryModel.findOne.mockReturnValueOnce({
+        session: jest.fn().mockReturnThis(),
+        exec: jest.fn().mockResolvedValue(null),
+      });
+      mockEntryModel.mockImplementationOnce((dto: any) => ({
+        ...dto,
+        save: jest
+          .fn()
+          .mockRejectedValue(
+            new Error(
+              'Transaction numbers are only allowed on a replica set member or mongos',
+            ),
+          ),
+      }));
+
+      await expect(
+        service.createEntry(
+          {
+            account: new Types.ObjectId().toString(),
+            direction: CashEntryDirection.IN,
+            category: CashEntryCategory.CAPITAL_INJECTION,
+            amount: 50000,
+            note: 'Test standalone 503',
+          },
+          new Types.ObjectId().toString(),
+        ),
+      ).rejects.toThrow(ServiceUnavailableException);
     });
   });
 });

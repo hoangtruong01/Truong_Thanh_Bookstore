@@ -448,4 +448,67 @@ describe('HttpExceptionFilter', () => {
       ).toBe('UNKNOWN_IP');
     });
   });
+
+  describe('BE-005 / SEC-B5 / SEC-B6 / SEC-R1 hardening', () => {
+    afterEach(() => {
+      delete process.env.RENDER;
+      delete process.env.RENDER_SERVICE_ID;
+      delete process.env.VERCEL;
+    });
+
+    it('masks 5xx error stack and details on cloud hosting even when NODE_ENV is not production (SEC-R1)', () => {
+      process.env.RENDER = 'true';
+      const { mockHost, mockStatus, mockJson } = createMockHost();
+
+      filter.catch(new Error('sensitive db connection error'), mockHost);
+
+      expect(mockStatus).toHaveBeenCalledWith(HttpStatus.INTERNAL_SERVER_ERROR);
+      expect(mockJson).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: false,
+          statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
+          errorCode: ErrorCode.ERR_INTERNAL_SERVER_ERROR,
+          details: {},
+        }),
+      );
+    });
+
+    it('maps Express PayloadTooLargeError to HTTP 413 ERR_PAYLOAD_TOO_LARGE instead of 500 (SEC-B5)', () => {
+      const { mockHost, mockStatus, mockJson } = createMockHost();
+      const payloadError = Object.assign(
+        new Error('request entity too large'),
+        {
+          name: 'PayloadTooLargeError',
+          type: 'entity.too.large',
+          status: 413,
+        },
+      );
+
+      filter.catch(payloadError, mockHost);
+
+      expect(mockStatus).toHaveBeenCalledWith(HttpStatus.PAYLOAD_TOO_LARGE);
+      expect(mockJson).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: false,
+          statusCode: HttpStatus.PAYLOAD_TOO_LARGE,
+          errorCode: ErrorCode.ERR_PAYLOAD_TOO_LARGE,
+        }),
+      );
+    });
+
+    it('maps CORS rejection Error to HTTP 403 ERR_FORBIDDEN instead of 500 (SEC-B6)', () => {
+      const { mockHost, mockStatus, mockJson } = createMockHost();
+
+      filter.catch(new Error('Not allowed by CORS'), mockHost);
+
+      expect(mockStatus).toHaveBeenCalledWith(HttpStatus.FORBIDDEN);
+      expect(mockJson).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: false,
+          statusCode: HttpStatus.FORBIDDEN,
+          errorCode: ErrorCode.ERR_FORBIDDEN,
+        }),
+      );
+    });
+  });
 });

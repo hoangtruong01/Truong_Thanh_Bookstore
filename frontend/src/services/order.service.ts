@@ -23,19 +23,20 @@ export const orderService = {
       responseType: 'blob',
       headers: { 'x-guest-order-token': accessToken },
     }),
-  updateStatus: (id: string, orderStatus: string, note?: string) =>
-    api.patch(`/orders/${id}/status`, { orderStatus, ...(note ? { note } : {}) }),
-  requestReturn: (id: string, reason: string, overrideToken?: string) =>
-    api.post(`/orders/${id}/return-request`, { reason, ...(overrideToken ? { overrideToken } : {}) }),
-  approveReturn: (id: string, note?: string) =>
-    api.post(`/orders/${id}/return-approve`, { note }),
-  confirmReturnReceived: (id: string, note?: string) =>
-    api.post(`/orders/${id}/return-received`, { note }),
-  rejectReturn: (id: string, reason: string) =>
-    api.post(`/orders/${id}/return-reject`, { reason }),
-  cancel: (id: string) => api.delete(`/orders/${id}`),
-  cancelGuest: (id: string, accessToken: string) =>
+  updateStatus: (id: string, orderStatus: string, note?: string, config?: Record<string, any>) =>
+    api.patch(`/orders/${id}/status`, { orderStatus, ...(note ? { note } : {}) }, config),
+  requestReturn: (id: string, reason: string, overrideToken?: string, config?: Record<string, any>) =>
+    api.post(`/orders/${id}/return-request`, { reason, ...(overrideToken ? { overrideToken } : {}) }, config),
+  approveReturn: (id: string, note?: string, config?: Record<string, any>) =>
+    api.post(`/orders/${id}/return-approve`, { note }, config),
+  confirmReturnReceived: (id: string, note?: string, config?: Record<string, any>) =>
+    api.post(`/orders/${id}/return-received`, { note }, config),
+  rejectReturn: (id: string, reason: string, config?: Record<string, any>) =>
+    api.post(`/orders/${id}/return-reject`, { reason }, config),
+  cancel: (id: string, config?: Record<string, any>) => api.delete(`/orders/${id}`, config),
+  cancelGuest: (id: string, accessToken: string, config?: Record<string, any>) =>
     api.delete(`/orders/guest/${id}`, {
-      headers: { 'x-guest-order-token': accessToken },
+      ...config,
+      headers: { 'x-guest-order-token': accessToken, ...(config?.headers || {}) },
     }),
 }

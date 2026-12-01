@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import frontendVercelJson from '../../../vercel.json'
+import nginxConf from '../../../nginx.conf?raw'
 
-describe('FRONT-P2-01: Frontend Security Headers & Content Security Policy', () => {
+describe('FRONT-P2-01 / SEC-008: Frontend Security Headers, CSP & Nginx Proxy Precedence', () => {
   it('frontend/vercel.json defines comprehensive security headers including CSP', () => {
     const config = frontendVercelJson as any
     expect(config.headers).toBeDefined()
@@ -26,5 +27,11 @@ describe('FRONT-P2-01: Frontend Security Headers & Content Security Policy', () 
     expect(csp).toContain("frame-ancestors 'none'")
     expect(csp).toContain("object-src 'none'")
     expect(csp).toContain('fonts.googleapis.com')
+    expect(csp).toContain('frame-src https://maps.google.com https://www.google.com')
+  })
+
+  it('frontend/nginx.conf gives /api/ and /socket.io/ precedence over regex static asset rule (R-022)', () => {
+    expect(nginxConf).toContain('location ^~ /api/')
+    expect(nginxConf).toContain('location ^~ /socket.io/')
   })
 })

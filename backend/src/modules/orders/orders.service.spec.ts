@@ -347,7 +347,7 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
 
   describe('Task 15: Safe Checkout Flow & Checkout Preview', () => {
     it('should preview checkout calculations correctly with shipping fee for subtotal < 299k', async () => {
-      mockProductsService.findById.mockResolvedValueOnce(mockProduct);
+      mockProductsService.findByIds.mockResolvedValueOnce([mockProduct]);
 
       const previewDto: any = {
         items: [
@@ -371,7 +371,7 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
 
     it('should grant free shipping when subtotal >= 299k in checkout preview', async () => {
       const expensiveProduct = { ...mockProduct, price: 350000, stock: 5 };
-      mockProductsService.findById.mockResolvedValueOnce(expensiveProduct);
+      mockProductsService.findByIds.mockResolvedValueOnce([expensiveProduct]);
 
       const previewDto: any = {
         items: [
@@ -394,7 +394,7 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
 
     it('should detect out-of-stock or capped items in checkout preview', async () => {
       const lowStockProduct = { ...mockProduct, stock: 2 };
-      mockProductsService.findById.mockResolvedValueOnce(lowStockProduct);
+      mockProductsService.findByIds.mockResolvedValueOnce([lowStockProduct]);
 
       const previewDto: any = {
         items: [
@@ -414,11 +414,13 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
     });
 
     it('should apply valid voucher and deduct discount in checkout preview', async () => {
-      mockProductsService.findById.mockResolvedValueOnce({
-        ...mockProduct,
-        price: 100000,
-        stock: 10,
-      });
+      mockProductsService.findByIds.mockResolvedValueOnce([
+        {
+          ...mockProduct,
+          price: 100000,
+          stock: 10,
+        },
+      ]);
       mockPromotionsService.apply.mockResolvedValueOnce({ discount: 20000 });
 
       const previewDto: any = {
@@ -447,9 +449,9 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
     });
 
     it('returns full pricing without shippingAddress/phone (no placeholders needed)', async () => {
-      mockProductsService.findById.mockResolvedValueOnce(
+      mockProductsService.findByIds.mockResolvedValueOnce([
         productWith({ price: 50000 }),
-      );
+      ]);
 
       const result = await ordersService.checkoutPreview({
         items: [{ product: mockProduct._id, quantity: 2 }],
@@ -465,9 +467,9 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
     });
 
     it('ignores a client-sent item price: DB price wins in preview', async () => {
-      mockProductsService.findById.mockResolvedValueOnce(
+      mockProductsService.findByIds.mockResolvedValueOnce([
         productWith({ price: 100000, discountPrice: 80000 }),
-      );
+      ]);
 
       const result = await ordersService.checkoutPreview({
         items: [{ product: mockProduct._id, quantity: 2, price: 1 }],
@@ -507,9 +509,9 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
     ])(
       'free-ship boundary in preview: subtotal $price -> shipping $shippingFee',
       async ({ price, shippingFee, eligible, needed }) => {
-        mockProductsService.findById.mockResolvedValueOnce(
+        mockProductsService.findByIds.mockResolvedValueOnce([
           productWith({ price }),
-        );
+        ]);
 
         const result = await ordersService.checkoutPreview({
           items: [{ product: mockProduct._id, quantity: 1 }],
@@ -548,9 +550,9 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
     );
 
     it('reports freeShippingProgress as an integer percentage', async () => {
-      mockProductsService.findById.mockResolvedValueOnce(
+      mockProductsService.findByIds.mockResolvedValueOnce([
         productWith({ price: 149500 }),
-      );
+      ]);
 
       const result = await ordersService.checkoutPreview({
         items: [{ product: mockProduct._id, quantity: 1 }],
@@ -562,12 +564,10 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
     it('lists dropped lines in unavailableItems and keeps requestedQuantity on capped lines', async () => {
       const outOfStockId = '507f1f77bcf86cd799439012';
       const missingId = '507f1f77bcf86cd799439013';
-      mockProductsService.findById
-        .mockResolvedValueOnce(productWith({ stock: 2 }))
-        .mockResolvedValueOnce(
-          productWith({ _id: outOfStockId, name: 'Vở hết hàng', stock: 0 }),
-        )
-        .mockResolvedValueOnce(null);
+      mockProductsService.findByIds.mockResolvedValueOnce([
+        productWith({ stock: 2 }),
+        productWith({ _id: outOfStockId, name: 'Vở hết hàng', stock: 0 }),
+      ]);
 
       const result = await ordersService.checkoutPreview({
         items: [
@@ -601,9 +601,9 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
     });
 
     it('exposes promotionError and applies no discount when the voucher is rejected', async () => {
-      mockProductsService.findById.mockResolvedValueOnce(
+      mockProductsService.findByIds.mockResolvedValueOnce([
         productWith({ price: 100000 }),
-      );
+      ]);
       mockPromotionsService.apply.mockRejectedValueOnce(
         new BadRequestException('Mã giảm giá đã hết hạn'),
       );
@@ -622,9 +622,9 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
 
     describe('loyalty', () => {
       it('returns the loyalty object and applies a valid redemption for an authenticated user', async () => {
-        mockProductsService.findById.mockResolvedValueOnce(
+        mockProductsService.findByIds.mockResolvedValueOnce([
           productWith({ price: 1000000 }),
-        );
+        ]);
         mockUsersService.findById.mockResolvedValueOnce({
           loyaltyPoints: 1500,
         });
@@ -657,9 +657,9 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
       });
 
       it('returns loyalty info with zero redemption when no points are requested', async () => {
-        mockProductsService.findById.mockResolvedValueOnce(
+        mockProductsService.findByIds.mockResolvedValueOnce([
           productWith({ price: 100000 }),
-        );
+        ]);
         mockUsersService.findById.mockResolvedValueOnce({
           loyaltyPoints: 5000,
         });
@@ -679,9 +679,9 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
       });
 
       it('rejects (no discount) points above the current balance', async () => {
-        mockProductsService.findById.mockResolvedValueOnce(
+        mockProductsService.findByIds.mockResolvedValueOnce([
           productWith({ price: 1000000 }),
-        );
+        ]);
         mockUsersService.findById.mockResolvedValueOnce({
           loyaltyPoints: 1500,
         });
@@ -703,9 +703,9 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
       });
 
       it('rejects (does not clamp) points above the 20% cap, matching order creation', async () => {
-        mockProductsService.findById.mockResolvedValueOnce(
+        mockProductsService.findByIds.mockResolvedValueOnce([
           productWith({ price: 100000 }),
-        );
+        ]);
         mockUsersService.findById.mockResolvedValueOnce({
           loyaltyPoints: 5000,
         });
@@ -725,9 +725,9 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
       });
 
       it('rejects points below the 1,000 minimum', async () => {
-        mockProductsService.findById.mockResolvedValueOnce(
+        mockProductsService.findByIds.mockResolvedValueOnce([
           productWith({ price: 1000000 }),
-        );
+        ]);
         mockUsersService.findById.mockResolvedValueOnce({
           loyaltyPoints: 5000,
         });
@@ -747,9 +747,9 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
       });
 
       it('treats an unreadable balance as 0 instead of failing the preview', async () => {
-        mockProductsService.findById.mockResolvedValueOnce(
+        mockProductsService.findByIds.mockResolvedValueOnce([
           productWith({ price: 1000000 }),
-        );
+        ]);
         mockUsersService.findById.mockRejectedValueOnce(
           new Error('db unavailable'),
         );
@@ -765,9 +765,9 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
       });
 
       it('returns loyalty: null for guests and never reads a user', async () => {
-        mockProductsService.findById.mockResolvedValueOnce(
+        mockProductsService.findByIds.mockResolvedValueOnce([
           productWith({ price: 1000000 }),
-        );
+        ]);
 
         const result = await ordersService.checkoutPreview({
           items: [{ product: mockProduct._id, quantity: 1 }],

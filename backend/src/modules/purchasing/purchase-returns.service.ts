@@ -27,6 +27,7 @@ import { InventoryService } from '../inventory/inventory.service';
 import { FinanceService } from '../finance/finance.service';
 import { paginate, PaginatedResult } from '../../common/dto/pagination.dto';
 import { escapeRegex } from '../../common/security/security.sanitizer';
+import { rethrowIfTransactionUnsupported } from '../../common/utils/transaction.util';
 
 @Injectable()
 export class PurchaseReturnsService {
@@ -143,29 +144,7 @@ export class PurchaseReturnsService {
       throw new NotFoundException('Không tìm thấy phiếu nhận hàng tương ứng');
     }
 
-    // 3. Lấy tất cả các phiếu trả hàng trước đó của GRN này để tính số đã trả
-    const previousReturnsQuery = this.returnModel.find({
-      goodsReceipt: receipt._id,
-      status: { $ne: PurchaseReturnStatus.CANCELLED },
-      isDeleted: false,
-    });
-    const previousReturns =
-      typeof previousReturnsQuery?.exec === 'function'
-        ? await previousReturnsQuery.exec()
-        : await previousReturnsQuery;
-
-    const returnedQuantitiesByProduct = new Map<string, number>();
-    if (Array.isArray(previousReturns)) {
-      for (const pr of previousReturns) {
-        for (const item of pr.items) {
-          const prodId = item.product.toString();
-          const current = returnedQuantitiesByProduct.get(prodId) || 0;
-          returnedQuantitiesByProduct.set(prodId, current + item.baseQuantity);
-        }
-      }
-    }
-
-    // 4. Cộng dồn số lượng yêu cầu theo productId để chống bypass trùng dòng (PUR-RET-T03)
+    // 3. Cộng dồn số lượng yêu cầu theo productId để chống bypass trùng dòng (PUR-RET-T03)
     const requestedQuantitiesByProduct = new Map<string, number>();
     for (const itemDto of dto.items) {
       if (!Types.ObjectId.isValid(itemDto.productId)) {
@@ -194,25 +173,7 @@ export class PurchaseReturnsService {
       );
     }
 
-    // Kiểm tra tổng số lượng yêu cầu trả so với số lượng còn được trả
-    for (const [
-      prodId,
-      totalRequestedBaseQty,
-    ] of requestedQuantitiesByProduct.entries()) {
-      const receiptItem = receipt.items.find(
-        (it) => it.product.toString() === prodId,
-      )!;
-      const alreadyReturned = returnedQuantitiesByProduct.get(prodId) || 0;
-      const eligibleQuantity = receiptItem.baseQuantity - alreadyReturned;
-
-      if (totalRequestedBaseQty > eligibleQuantity) {
-        throw new BadRequestException(
-          `Tổng số lượng trả cho sản phẩm "${receiptItem.productName}" (${totalRequestedBaseQty} cái) vượt quá số lượng còn lại có thể trả (${eligibleQuantity} cái)`,
-        );
-      }
-    }
-
-    // 5. Tính toán chi tiết các dòng trả theo snapshot giá vốn GRN (PUR-RET-01.2)
+    // 4. Tính toán chi tiết các dòng trả theo snapshot giá vốn GRN (PUR-RET-01.2)
     const validatedItems: any[] = [];
     let totalAmount = 0;
 
@@ -251,7 +212,7 @@ export class PurchaseReturnsService {
       });
     }
 
-    // 6. Thực thi trong MongoDB Transaction
+    // 5. Thực thi trong MongoDB Transaction (kiểm tra tồn có thể trả bên trong transaction để chống race condition)
     let session: ClientSession | null = null;
     let isTransactionActive = false;
 
@@ -267,6 +228,68 @@ export class PurchaseReturnsService {
     }
 
     try {
+      // Khóa ghi mức document trên GRN cha trong transaction để serialize 2 request trả hàng đồng thời (DB-004)
+      if (
+        session &&
+        typeof (this.receiptModel as any).findOneAndUpdate === 'function'
+      ) {
+        const lockQuery = (this.receiptModel as any).findOneAndUpdate(
+          { _id: receipt._id, isDeleted: false },
+          { $set: { updatedAt: new Date() } },
+          { session },
+        );
+        if (typeof lockQuery?.exec === 'function') {
+          await lockQuery.exec();
+        } else {
+          await lockQuery;
+        }
+      }
+
+      // Lấy tất cả các phiếu trả hàng trước đó của GRN này trong transaction để tính số đã trả
+      const previousReturnsQuery = this.returnModel.find({
+        goodsReceipt: receipt._id,
+        status: { $ne: PurchaseReturnStatus.CANCELLED },
+        isDeleted: false,
+      });
+      if (session && typeof previousReturnsQuery?.session === 'function') {
+        previousReturnsQuery.session(session);
+      }
+      const previousReturns =
+        typeof previousReturnsQuery?.exec === 'function'
+          ? await previousReturnsQuery.exec()
+          : await previousReturnsQuery;
+
+      const returnedQuantitiesByProduct = new Map<string, number>();
+      if (Array.isArray(previousReturns)) {
+        for (const pr of previousReturns) {
+          for (const item of pr.items) {
+            const prodId = item.product.toString();
+            const current = returnedQuantitiesByProduct.get(prodId) || 0;
+            returnedQuantitiesByProduct.set(
+              prodId,
+              current + item.baseQuantity,
+            );
+          }
+        }
+      }
+
+      for (const [
+        prodId,
+        totalRequestedBaseQty,
+      ] of requestedQuantitiesByProduct.entries()) {
+        const receiptItem = receipt.items.find(
+          (it) => it.product.toString() === prodId,
+        )!;
+        const alreadyReturned = returnedQuantitiesByProduct.get(prodId) || 0;
+        const eligibleQuantity = receiptItem.baseQuantity - alreadyReturned;
+
+        if (totalRequestedBaseQty > eligibleQuantity) {
+          throw new BadRequestException(
+            `Tổng số lượng trả cho sản phẩm "${receiptItem.productName}" (${totalRequestedBaseQty} cái) vượt quá số lượng còn lại có thể trả (${eligibleQuantity} cái)`,
+          );
+        }
+      }
+
       const returnCode = await this.generateReturnCode(session || undefined);
 
       const purchaseReturn = new this.returnModel({
@@ -370,6 +393,7 @@ export class PurchaseReturnsService {
         }
       }
 
+      rethrowIfTransactionUnsupported(err, 'Tạo phiếu trả hàng nhà cung cấp');
       throw err;
     } finally {
       if (isTransactionActive && session) {
@@ -490,6 +514,10 @@ export class PurchaseReturnsService {
       if (isTransactionActive && session) {
         await session.abortTransaction();
       }
+      rethrowIfTransactionUnsupported(
+        err,
+        'Hoàn tất bù trừ công nợ trả hàng NCC',
+      );
       throw err;
     } finally {
       if (isTransactionActive && session) {

@@ -173,7 +173,7 @@ async function cancelOrder(id: string) {
   if (!confirm('Bạn có chắc chắn muốn hủy đơn hàng này không?')) return
   cancellingOrderId.value = id
   try {
-    await orderService.cancel(id)
+    await orderService.cancel(id, { skipGlobalToast: true })
     toast.success('Hủy đơn hàng thành công')
     await fetchOrders()
   } catch (err: any) {

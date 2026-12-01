@@ -956,4 +956,57 @@ describe('ProductsService (TASK 10: Product Management & Excel)', () => {
       );
     });
   });
+
+  describe('BE-003 / ADMCAT-B9 & SEC-003 / ADMCAT-R2 Excel safety', () => {
+    it('rejects Excel import row when discountPrice exceeds price (ADMCAT-B9)', async () => {
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet('DanhSachSanPham');
+      sheet.columns = [
+        { header: 'Tên sản phẩm (*)', key: 'name', width: 30 },
+        { header: 'Mã SKU (*)', key: 'sku', width: 20 },
+        { header: 'Tên danh mục (*)', key: 'category', width: 20 },
+        { header: 'Giá bán (*)', key: 'price', width: 15 },
+        { header: 'Giá khuyến mãi', key: 'discountPrice', width: 15 },
+      ];
+      sheet.addRow({
+        name: 'Sổ tay bìa cứng',
+        sku: 'ST-001',
+        category: 'Văn phòng phẩm',
+        price: 50000,
+        discountPrice: 90000,
+      });
+
+      const excelBuffer = await workbook.xlsx.writeBuffer();
+      const result = await service.importFromExcel(Buffer.from(excelBuffer));
+
+      expect(result.summary.createdCount).toBe(0);
+      expect(result.summary.errorCount).toBe(1);
+      expect(result.details.errors[0].reason).toContain('Giá khuyến mãi');
+    });
+
+    it('neutralizes formula injection cells when exporting products to Excel (ADMCAT-R2)', async () => {
+      mockProductModel.find.mockReturnValueOnce(
+        createMockQuery([
+          {
+            ...mockProduct,
+            name: '=HYPERLINK("http://evil.test","Click")',
+            sku: '+SKU01',
+            category: { name: '@Cat' },
+          },
+        ]),
+      );
+
+      const buffer = await service.exportToExcel();
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(buffer as unknown as ArrayBuffer);
+      const sheet = wb.getWorksheet('DanhSachSanPham');
+      const dataRow = sheet!.getRow(2);
+
+      expect(dataRow.getCell(2).value).toBe("'+SKU01");
+      expect(dataRow.getCell(3).value).toBe(
+        '\'=HYPERLINK("http://evil.test","Click")',
+      );
+      expect(dataRow.getCell(4).value).toBe("'@Cat");
+    });
+  });
 });

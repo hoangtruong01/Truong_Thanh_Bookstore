@@ -20,10 +20,16 @@ import {
 } from '../../landing-pages/schemas/landing-page.schema';
 import { CreateOrderDto, CheckoutPreviewDto } from '../dto/order.dto';
 import { ProductsService } from '../../products/products.service';
+import { ProductDocument } from '../../products/schemas/product.schema';
 import { PromotionsService } from '../../promotions/promotions.service';
 import { UsersService } from '../../users/users.service';
 import { CartService } from '../../cart/cart.service';
-import { OrderStatus, PaymentMethod, OrderSource } from '../../../common/enums';
+import {
+  OrderStatus,
+  PaymentMethod,
+  OrderSource,
+  ProductStatus,
+} from '../../../common/enums';
 import { OrderInventoryService } from './order-inventory.service';
 import { InventoryService } from '../../inventory/inventory.service';
 import { OrderLoyaltyService } from './order-loyalty.service';
@@ -262,19 +268,43 @@ export class CheckoutService {
     // có cấu trúc thay vì chỉ dựa vào text trong `warnings`.
     const unavailableItems: CheckoutPreviewUnavailableItem[] = [];
 
+    // PERF-001: Batch lookup toàn bộ sản phẩm trong giỏ 1 lần thay vì N+1 query
+    const uniquePreviewIds = [
+      ...new Set(
+        dto.items
+          .map((item) => String(item.product || '').trim())
+          .filter(Boolean),
+      ),
+    ];
+    const fetchedProducts: ProductDocument[] =
+      uniquePreviewIds.length === 0
+        ? []
+        : typeof this.productsService.findByIds === 'function'
+          ? await this.productsService.findByIds(uniquePreviewIds)
+          : (
+              await Promise.all(
+                uniquePreviewIds.map((id) =>
+                  this.productsService.findById(id).catch(() => null),
+                ),
+              )
+            ).filter((p): p is ProductDocument => Boolean(p));
+    const productMap = new Map<string, ProductDocument>(
+      fetchedProducts.map((prod) => [prod._id.toString(), prod]),
+    );
+
     for (const item of dto.items) {
-      const product = await this.productsService.findById(item.product);
+      const product = productMap.get(String(item.product));
       if (
         !product ||
-        (product as any).isDeleted === true ||
-        ((product as any).status && (product as any).status !== 'ACTIVE')
+        product.isDeleted === true ||
+        (product.status && product.status !== ProductStatus.ACTIVE)
       ) {
         warnings.push(
           `Sản phẩm "${item.name || item.product}" hiện không khả dụng.`,
         );
         unavailableItems.push({
           product: String(item.product),
-          name: (product as any)?.name || item.name || String(item.product),
+          name: product?.name || item.name || String(item.product),
           reason: 'UNAVAILABLE',
           stock: 0,
           requestedQuantity: item.quantity,
@@ -282,7 +312,7 @@ export class CheckoutService {
         continue;
       }
 
-      const availableStock = (product as any).stock ?? 0;
+      const availableStock = product.stock ?? 0;
       let effectiveQty = item.quantity;
       if (availableStock < item.quantity) {
         if (availableStock <= 0) {
@@ -304,9 +334,7 @@ export class CheckoutService {
       }
 
       let effectivePrice =
-        (product as any).discountPrice > 0
-          ? (product as any).discountPrice
-          : (product as any).price;
+        product.discountPrice > 0 ? product.discountPrice : product.price;
       let effectiveName = product.name;
 
       const landingMatch = this.resolveLandingPrice(landingPage, product, item);
@@ -323,11 +351,11 @@ export class CheckoutService {
         product: product._id.toString(),
         name: effectiveName,
         price: effectivePrice,
-        originalPrice: (product as any).price,
+        originalPrice: product.price,
         quantity: effectiveQty,
         requestedQuantity: item.quantity,
         stock: availableStock,
-        image: (product as any).images?.[0] || item.image || '',
+        image: product.images?.[0] || item.image || '',
         subtotal: effectivePrice * effectiveQty,
       });
     }
@@ -500,58 +528,13 @@ export class CheckoutService {
       : undefined;
 
     if (idempotencyKeyHash) {
-      const existingOrder = await this.orderModel
-        .findOne({
-          customer: userId || null,
-          idempotencyKeyHash,
-        })
-        .select(
-          '+idempotencyKeyHash +guestAccessTokenHash +idempotencyPayloadHash',
-        )
-        .exec();
-      if (existingOrder) {
-        // BE-03: Detect same idempotency key with different payload
-        const currentPayloadHash = this.computeOrderPayloadHash(dto);
-        const storedPayloadHash = (existingOrder as any).idempotencyPayloadHash;
-
-        if (storedPayloadHash && storedPayloadHash !== currentPayloadHash) {
-          throw new ConflictException(
-            'Idempotency key đã được sử dụng cho một đơn hàng khác với nội dung khác',
-          );
-        } else if (!storedPayloadHash) {
-          // Backwards-compatibility fallback check
-          const itemsMismatch =
-            existingOrder.items.length !== dto.items.length ||
-            existingOrder.phone !== dto.phone ||
-            existingOrder.shippingAddress !== dto.shippingAddress;
-          if (itemsMismatch) {
-            throw new ConflictException(
-              'Idempotency key đã được sử dụng cho một đơn hàng khác',
-            );
-          }
-        }
-
-        // SEC-032: bản replay được select +hash để so khớp, nhưng không được
-        // trả các hash đó (cũng như giá vốn) ra response.
-        const payload = toCustomerOrderView(existingOrder);
-
-        // BE-03: Return guest credential that matches existing order's stored hash
-        let replayGuestToken: string | undefined;
-        if (!userId && dto.idempotencyKey) {
-          const derived = this.deriveGuestAccessToken(dto.idempotencyKey);
-          if (
-            (existingOrder as any).guestAccessTokenHash ===
-            this.hashSecret(derived)
-          ) {
-            replayGuestToken = derived;
-          }
-        }
-
-        return {
-          ...payload,
-          guestAccessToken: replayGuestToken,
-          replayed: true,
-        };
+      const replayResult = await this.resolveExistingOrderByIdempotency(
+        idempotencyKeyHash,
+        dto,
+        userId,
+      );
+      if (replayResult) {
+        return replayResult;
       }
     }
 
@@ -857,29 +840,43 @@ export class CheckoutService {
     };
 
     let savedOrder: OrderDocument;
-    const connection = (this.orderModel as any).db;
-    if (connection?.startSession) {
-      const session: ClientSession = await connection.startSession();
-      try {
-        let transactionResult: OrderDocument | undefined;
-        await session.withTransaction(async () => {
-          transactionResult = await persist(session);
-        });
-        if (!transactionResult) {
-          throw new Error('Order transaction completed without a result');
+    try {
+      const connection = (this.orderModel as any).db;
+      if (connection?.startSession) {
+        const session: ClientSession = await connection.startSession();
+        try {
+          let transactionResult: OrderDocument | undefined;
+          await session.withTransaction(async () => {
+            transactionResult = await persist(session);
+          });
+          if (!transactionResult) {
+            throw new Error('Order transaction completed without a result');
+          }
+          savedOrder = transactionResult;
+        } catch (error) {
+          if (!this.isTransactionUnsupported(error)) throw error;
+          this.logger.warn(
+            'MongoDB transactions are unavailable; using compensated checkout mode.',
+          );
+          savedOrder = await persist();
+        } finally {
+          await session.endSession();
         }
-        savedOrder = transactionResult;
-      } catch (error) {
-        if (!this.isTransactionUnsupported(error)) throw error;
-        this.logger.warn(
-          'MongoDB transactions are unavailable; using compensated checkout mode.',
-        );
+      } else {
         savedOrder = await persist();
-      } finally {
-        await session.endSession();
       }
-    } else {
-      savedOrder = await persist();
+    } catch (error) {
+      if (idempotencyKeyHash && this.isIdempotencyKeyConflict(error)) {
+        const replayResult = await this.resolveExistingOrderByIdempotency(
+          idempotencyKeyHash,
+          dto,
+          userId,
+        );
+        if (replayResult) {
+          return replayResult;
+        }
+      }
+      throw error;
     }
 
     if (userId) {
@@ -1047,5 +1044,78 @@ export class CheckoutService {
         'guestPendingSlot',
       )
     );
+  }
+
+  private isIdempotencyKeyConflict(error: unknown): boolean {
+    const candidate = error as {
+      code?: number;
+      keyPattern?: Record<string, unknown>;
+      message?: string;
+    };
+    if (candidate?.code !== 11000) return false;
+    if (
+      candidate.keyPattern &&
+      Object.prototype.hasOwnProperty.call(
+        candidate.keyPattern,
+        'idempotencyKeyHash',
+      )
+    ) {
+      return true;
+    }
+    return Boolean(candidate.message?.includes('idempotencyKeyHash'));
+  }
+
+  private async resolveExistingOrderByIdempotency(
+    idempotencyKeyHash: string,
+    dto: CreateOrderDto,
+    userId?: string,
+  ) {
+    const existingOrder = await this.orderModel
+      .findOne({
+        customer: userId || null,
+        idempotencyKeyHash,
+      })
+      .select(
+        '+idempotencyKeyHash +guestAccessTokenHash +idempotencyPayloadHash',
+      )
+      .exec();
+    if (!existingOrder) return null;
+
+    // BE-03: Detect same idempotency key with different payload
+    const currentPayloadHash = this.computeOrderPayloadHash(dto);
+    const storedPayloadHash = (existingOrder as any).idempotencyPayloadHash;
+
+    if (storedPayloadHash && storedPayloadHash !== currentPayloadHash) {
+      throw new ConflictException(
+        'Idempotency key đã được sử dụng cho một đơn hàng khác với nội dung khác',
+      );
+    } else if (!storedPayloadHash) {
+      const itemsMismatch =
+        existingOrder.items.length !== dto.items.length ||
+        existingOrder.phone !== dto.phone ||
+        existingOrder.shippingAddress !== dto.shippingAddress;
+      if (itemsMismatch) {
+        throw new ConflictException(
+          'Idempotency key đã được sử dụng cho một đơn hàng khác',
+        );
+      }
+    }
+
+    const payload = toCustomerOrderView(existingOrder);
+    let replayGuestToken: string | undefined;
+    if (!userId && dto.idempotencyKey) {
+      const derived = this.deriveGuestAccessToken(dto.idempotencyKey);
+      if (
+        (existingOrder as any).guestAccessTokenHash === this.hashSecret(derived)
+      ) {
+        replayGuestToken = derived;
+      }
+    }
+
+    return {
+      ...payload,
+      guestAccessToken: replayGuestToken,
+      replayed: true,
+    };
   }
 }

@@ -559,5 +559,36 @@ describe('DataExchangeService (TASK XLS-01 & SEC-01)', () => {
       expect(norm.data.name).toBe('Vở kẻ ngang 200 trang');
       expect(norm.data.price).toBe(18000);
     });
+
+    it('BE-003 / ADMCAT-B11: previewImport flags missing category when createCategoryIfMissing is false, matching executeImport', async () => {
+      mockCategoryModel.find = jest.fn().mockReturnValue({
+        lean: jest.fn().mockReturnValue({
+          exec: jest.fn().mockResolvedValue([{ name: 'Văn phòng phẩm' }]),
+        }),
+      });
+
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet('Du_Lieu');
+      sheet.addRow(['SKU', 'Tên', 'Danh mục', 'Giá bán']);
+      sheet.addRow(['SKU-MISS-CAT', 'Sách Mới', 'Danh mục chưa có', 50000]);
+
+      const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+      const preview = await service.previewImport('products', buffer, {
+        createCategoryIfMissing: false,
+      });
+
+      expect(preview.validRows).toBe(0);
+      expect(preview.invalidRows).toBe(1);
+      expect(preview.errors[0].field).toBe('category');
+      expect(preview.errors[0].message).toContain('chưa tồn tại');
+
+      const previewAutoCreate = await service.previewImport(
+        'products',
+        buffer,
+        { createCategoryIfMissing: true },
+      );
+      expect(previewAutoCreate.validRows).toBe(1);
+      expect(previewAutoCreate.invalidRows).toBe(0);
+    });
   });
 });

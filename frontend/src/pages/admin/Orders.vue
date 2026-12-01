@@ -522,13 +522,15 @@ async function updateStatus() {
     await orderService.updateStatus(
       selectedOrder.value._id,
       newStatus.value,
-      newStatus.value === 'CANCELLED' ? cancelReason.value.trim() : undefined
+      newStatus.value === 'CANCELLED' ? cancelReason.value.trim() : undefined,
+      { skipGlobalToast: true }
     )
     toast.success('Cập nhật trạng thái đơn hàng thành công')
     selectedOrder.value.orderStatus = newStatus.value as any
     cancelReason.value = ''
     fetchOrders()
   } catch (err: any) {
+    newStatus.value = selectedOrder.value.orderStatus
     toast.error(err.message || 'Cập nhật trạng thái thất bại')
   } finally {
     updatingStatus.value = false
@@ -539,7 +541,7 @@ async function handleApproveReturn() {
   if (updatingStatus.value || !selectedOrder.value) return
   updatingStatus.value = true
   try {
-    await orderService.approveReturn(selectedOrder.value._id)
+    await orderService.approveReturn(selectedOrder.value._id, undefined, { skipGlobalToast: true })
     toast.success('Đã duyệt yêu cầu trả hàng thành công')
     selectedOrder.value.orderStatus = 'RETURN_APPROVED' as any
     newStatus.value = 'RETURN_APPROVED'
@@ -560,7 +562,7 @@ async function submitRejectReturn() {
   if (updatingStatus.value || !selectedOrder.value || !rejectReturnReason.value.trim()) return
   updatingStatus.value = true
   try {
-    await orderService.rejectReturn(selectedOrder.value._id, rejectReturnReason.value.trim())
+    await orderService.rejectReturn(selectedOrder.value._id, rejectReturnReason.value.trim(), { skipGlobalToast: true })
     toast.success('Đã từ chối yêu cầu trả hàng')
     showRejectReturnModal.value = false
     fetchOrders()
@@ -576,7 +578,7 @@ async function handleConfirmReturnReceived() {
   if (!window.confirm('Xác nhận đã nhận lại hàng và tiến hành nhập lại kho?')) return
   updatingStatus.value = true
   try {
-    await orderService.confirmReturnReceived(selectedOrder.value._id)
+    await orderService.confirmReturnReceived(selectedOrder.value._id, undefined, { skipGlobalToast: true })
     toast.success('Đã nhận hàng hoàn trả và cập nhật tồn kho thành công')
     selectedOrder.value.orderStatus = 'RETURNED' as any
     newStatus.value = 'RETURNED'
