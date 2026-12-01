@@ -485,7 +485,7 @@ git push origin feature/FE-08-image-uploader-admin
 
 ## 🔐 SECURITY AUDIT 2026-11 — Việc còn lại
 
-> Báo cáo đầy đủ: [`SECURITY_AUDIT_AND_FIX_REPORT.md`](../SECURITY_AUDIT_AND_FIX_REPORT.md). Danh sách việc chưa xong, đủ chi tiết để người khác nhận việc: [`SECURITY_REMAINING_TASKS.md`](../SECURITY_REMAINING_TASKS.md).
+> Báo cáo đầy đủ: [`SECURITY_AUDIT_AND_FIX_REPORT.md`](SECURITY_AUDIT_AND_FIX_REPORT.md). Danh sách việc chưa xong, đủ chi tiết để người khác nhận việc: [`SECURITY_REMAINING_TASKS.md`](SECURITY_REMAINING_TASKS.md).
 > Kết quả: 85 mục SEC (3 High, 16 Medium, 66 Low); 29 mục đã FIXED (26 FIXED – VERIFIED, 3 FIXED – NOT VERIFIED), 5 PARTIAL, 2 BLOCKED, 49 OPEN. Backend 90 suites / 1183 test, frontend 37 files / 254 test đều PASS; **toàn bộ bản vá chưa commit**.
 
 | ID | Ưu tiên | Việc | Ghi chú |
