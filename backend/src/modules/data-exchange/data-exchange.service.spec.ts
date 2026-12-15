@@ -12,6 +12,11 @@ import { Category } from '../categories/schemas/category.schema';
 import { Supplier } from '../suppliers/schemas/supplier.schema';
 import { ImportBatch, ImportBatchStatus } from './schemas/import-batch.schema';
 import { InventoryService } from '../inventory/inventory.service';
+import {
+  OPENING_STOCK_FORM,
+  PRODUCT_FORM,
+  SUPPLIER_FORM,
+} from '../../common/excel/excel-forms';
 
 describe('DataExchangeService (TASK XLS-01 & SEC-01)', () => {
   let service: DataExchangeService;
@@ -589,6 +594,187 @@ describe('DataExchangeService (TASK XLS-01 & SEC-01)', () => {
       );
       expect(previewAutoCreate.validRows).toBe(1);
       expect(previewAutoCreate.invalidRows).toBe(0);
+    });
+  });
+
+  describe('XLS-02: Đồng bộ file mẫu / file nhập theo bộ cột chung', () => {
+    const loadWb = async (buf: Buffer) => {
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(buf as any);
+      return wb;
+    };
+    const headersOf = (sheet: ExcelJS.Worksheet) => {
+      const out: string[] = [];
+      sheet.getRow(1).eachCell((c) => out.push(c.text));
+      return out;
+    };
+    /** Điền dòng dữ liệu vào sheet Du_Lieu của file mẫu theo key cột. */
+    const fillTemplate = async (
+      buf: Buffer,
+      form: typeof PRODUCT_FORM,
+      rows: Record<string, unknown>[],
+    ) => {
+      const wb = await loadWb(buf);
+      const sheet = wb.getWorksheet('Du_Lieu')!;
+      rows.forEach((r) =>
+        sheet.addRow(form.columns.map((c) => (r[c.key] ?? null) as any)),
+      );
+      return Buffer.from(await wb.xlsx.writeBuffer());
+    };
+
+    beforeEach(() => {
+      const cats = [{ name: 'Văn phòng phẩm', slug: 'vpp' }];
+      mockCategoryModel.find = jest.fn().mockReturnValue({
+        sort: jest.fn().mockReturnValue({
+          lean: jest.fn().mockResolvedValue(cats),
+        }),
+        lean: jest.fn().mockReturnValue({
+          exec: jest.fn().mockResolvedValue(cats),
+        }),
+      });
+    });
+
+    it.each([
+      ['products', PRODUCT_FORM],
+      ['suppliers', SUPPLIER_FORM],
+      ['opening_stock', OPENING_STOCK_FORM],
+    ] as const)(
+      'Mẫu %s: Du_Lieu đứng đầu, đúng bộ cột chung và có sheet Huong_Dan',
+      async (type, form) => {
+        const wb = await loadWb(await service.generateTemplate(type));
+        expect(wb.worksheets[0].name).toBe('Du_Lieu');
+        expect(headersOf(wb.getWorksheet('Du_Lieu')!)).toEqual(
+          form.columns.map((c) => c.header),
+        );
+        expect(wb.getWorksheet('Du_Lieu')!.rowCount).toBe(1);
+        const guide = wb.getWorksheet('Huong_Dan')!;
+        expect(guide).toBeDefined();
+        // Hướng dẫn liệt kê đủ từng cột
+        const guideText: string[] = [];
+        guide.eachRow((row) => row.eachCell((c) => guideText.push(c.text)));
+        form.columns.forEach((c) => expect(guideText).toContain(c.header));
+      },
+    );
+
+    it('Nhập lại file mẫu NCC đã điền: đọc được Trạng thái và Ghi chú', async () => {
+      const buf = await fillTemplate(
+        await service.generateTemplate('suppliers'),
+        SUPPLIER_FORM,
+        [
+          {
+            code: 'NCC-77',
+            name: 'Công ty Giấy',
+            phone: '0901234567',
+            taxCode: '0301234567',
+            status: 'Ngừng hợp tác',
+            notes: 'Tạm dừng',
+          },
+        ],
+      );
+      mockSupplierModel.findOne.mockResolvedValue(null);
+
+      const result = await service.executeImport('suppliers', buf, 'user_1');
+
+      expect(result.importedCount).toBe(1);
+      expect(mockSupplierModel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          code: 'NCC-77',
+          taxCode: '0301234567',
+          status: 'INACTIVE',
+          notes: 'Tạm dừng',
+        }),
+      );
+    });
+
+    it('NCC: Trạng thái sai giá trị → lỗi đúng cột H', async () => {
+      const buf = await fillTemplate(
+        await service.generateTemplate('suppliers'),
+        SUPPLIER_FORM,
+        [{ code: 'NCC-78', name: 'ABC', phone: '0901', status: 'Tạm nghỉ' }],
+      );
+      const preview = await service.previewImport('suppliers', buf);
+      expect(preview.invalidRows).toBe(1);
+      expect(preview.errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ field: 'status', column: 'H' }),
+        ]),
+      );
+    });
+
+    it('Nhập lại file mẫu sản phẩm: tạo mới với Giá KM, Trạng thái, Nổi bật, Ảnh, Mô tả', async () => {
+      const buf = await fillTemplate(
+        await service.generateTemplate('products'),
+        PRODUCT_FORM,
+        [
+          {
+            name: 'Bút bi TL-027',
+            sku: 'TL-027',
+            category: 'Văn phòng phẩm',
+            price: 5000,
+            discountPrice: 4500,
+            stock: 0,
+            unit: 'cây',
+            brand: 'Thiên Long',
+            status: 'Ngừng bán',
+            isFeatured: 'Có',
+            images: 'https://a.test/1.jpg, https://a.test/2.jpg',
+            description: 'Mực xanh',
+          },
+        ],
+      );
+      mockCategoryModel.findOne.mockResolvedValue({ _id: 'cat_1' });
+      mockProductModel.findOne.mockResolvedValue(null);
+
+      const result = await service.executeImport('products', buf, 'user_1');
+
+      expect(result.importedCount).toBe(1);
+      expect(mockProductModel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sku: 'TL-027',
+          price: 5000,
+          discountPrice: 4500,
+          brand: 'Thiên Long',
+          status: 'INACTIVE',
+          isFeatured: true,
+          images: ['https://a.test/1.jpg', 'https://a.test/2.jpg'],
+          description: 'Mực xanh',
+        }),
+      );
+    });
+
+    it('Sản phẩm: báo lỗi theo đúng chữ cái cột của file (SKU = B, Giá KM = E)', async () => {
+      const buf = await fillTemplate(
+        await service.generateTemplate('products'),
+        PRODUCT_FORM,
+        [
+          { name: 'Thiếu SKU', category: 'Văn phòng phẩm', price: 1000 },
+          {
+            name: 'KM lớn hơn giá',
+            sku: 'SKU-KM',
+            category: 'Văn phòng phẩm',
+            price: 1000,
+            discountPrice: 2000,
+          },
+        ],
+      );
+      const preview = await service.previewImport('products', buf);
+      expect(preview.errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ field: 'sku', column: 'B' }),
+          expect.objectContaining({ field: 'discountPrice', column: 'E' }),
+        ]),
+      );
+    });
+
+    it('Tải file mẫu Sản phẩm vào chức năng nhập NCC → báo sai loại mẫu', async () => {
+      const buf = await fillTemplate(
+        await service.generateTemplate('products'),
+        PRODUCT_FORM,
+        [{ name: 'A', sku: 'A1', category: 'Văn phòng phẩm', price: 1 }],
+      );
+      await expect(service.previewImport('suppliers', buf)).rejects.toThrow(
+        /mẫu Sản phẩm, không phải mẫu Nhà cung cấp/,
+      );
     });
   });
 });

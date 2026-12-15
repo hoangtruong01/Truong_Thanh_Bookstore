@@ -8,5 +8,5 @@ export const supplierService = {
   update: (id: string, data: any) => api.put(`/suppliers/${id}`, data),
   delete: (id: string) => api.delete(`/suppliers/${id}`),
   exportToExcel: (params?: Record<string, any>) =>
-    api.get('/suppliers/export', { params, responseType: 'blob' }),
+    api.get('/suppliers/export', { params, responseType: 'blob', skipGlobalToast: true } as never),
 }

@@ -24,7 +24,7 @@
         <button
           :disabled="exporting"
           class="border border-red-200 text-[#dc2626] bg-white hover:bg-red-50 font-bold py-2 px-3.5 rounded-xl text-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          title="Xuất toàn bộ danh sách sản phẩm hiện tại ra file Excel báo cáo"
+          title="Xuất danh sách sản phẩm ra Excel (cùng cấu trúc với file mẫu nhập, kèm sheet hướng dẫn)"
           @click="exportExcel"
         >
           <svg v-if="!exporting" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
@@ -258,7 +258,7 @@
                 </div>
                 <div>
                   <h4 class="text-xs font-bold text-emerald-950">Chưa có file mẫu nhập liệu?</h4>
-                  <p class="text-[11px] text-emerald-700 mt-0.5">File mẫu gồm 3 sheet có sẵn danh mục và quy tắc định dạng chuẩn.</p>
+                  <p class="text-[11px] text-emerald-700 mt-0.5">Nhập dữ liệu ở sheet Du_Lieu; sheet Huong_Dan mô tả từng cột, sheet Danh_Muc để chọn danh mục.</p>
                 </div>
               </div>
               <button

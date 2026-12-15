@@ -3,6 +3,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { Mongoose, Types } from 'mongoose';
 import * as ExcelJS from 'exceljs';
+import { PRODUCT_FORM } from '../../common/excel/excel-forms';
 import { ProductsService } from './products.service';
 import { Product, ProductSchema } from './schemas/product.schema';
 import { StockAlert, StockAlertSchema } from './schemas/stock-alert.schema';
@@ -430,17 +431,42 @@ describe('ProductsService (TASK 10: Product Management & Excel)', () => {
       // Verify Excel contents
       const workbook = new ExcelJS.Workbook();
       await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
-      const sheet = workbook.getWorksheet('DanhSachSanPham');
+      // XLS-02: sheet dữ liệu chuẩn là Du_Lieu, đứng đầu file
+      const sheet = workbook.getWorksheet('Du_Lieu');
+      expect(workbook.worksheets[0].name).toBe('Du_Lieu');
       expect(sheet?.getRow(1).getCell(1).text).toContain('Tên sản phẩm');
       expect(sheet?.getRow(1).getCell(2).text).toContain('Mã SKU');
-      // Sheet 1 must NOT contain demo rows (only row 1 is header)
+      // Sheet dữ liệu KHÔNG chứa dòng mẫu (chỉ có dòng tiêu đề)
       expect(sheet?.rowCount).toBe(1);
-      // SKU column (column 2) must be formatted as Text (@) to preserve leading zeros
+      // Cột SKU định dạng Text (@) để giữ số 0 ở đầu
       expect(sheet?.getColumn(2).numFmt).toBe('@');
-      // Sheet 3 contains user guide and reference sample rows
-      const guideSheet = workbook.getWorksheet('HuongDanSuDung');
+      // Có sheet hướng dẫn và sheet danh mục tham chiếu
+      const guideSheet = workbook.getWorksheet('Huong_Dan');
       expect(guideSheet).toBeDefined();
-      expect(guideSheet?.rowCount).toBeGreaterThan(5);
+      expect(guideSheet?.rowCount).toBeGreaterThan(10);
+      expect(workbook.getWorksheet('Danh_Muc')).toBeDefined();
+    });
+
+    it('XLS-02: file mẫu nhập và file xuất có CÙNG bộ cột (cùng thứ tự, cùng tiêu đề)', async () => {
+      const headersOf = async (buf: Buffer) => {
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(buf as unknown as ExcelJS.Buffer);
+        const row = wb.getWorksheet('Du_Lieu')!.getRow(1);
+        const out: string[] = [];
+        row.eachCell((cell) => out.push(cell.text));
+        return { out, wb };
+      };
+      const tpl = await headersOf(await service.generateImportTemplate());
+      const exp = await headersOf(await service.exportToExcel());
+
+      expect(exp.out).toEqual(tpl.out);
+      expect(tpl.out).toEqual(PRODUCT_FORM.columns.map((c) => c.header));
+      // File xuất cũng có sheet hướng dẫn; số liệu chỉ-xem tách sheet riêng
+      expect(exp.wb.getWorksheet('Huong_Dan')).toBeDefined();
+      expect(exp.wb.getWorksheet('Thong_Tin_Them')).toBeDefined();
+      // Không còn cột báo cáo (Đã bán/STT/Ngày tạo) trên sheet dữ liệu
+      expect(exp.out).not.toContain('Đã bán');
+      expect(exp.out).not.toContain('STT');
     });
 
     it('should export products to Excel file (.xlsx)', async () => {
@@ -450,7 +476,7 @@ describe('ProductsService (TASK 10: Product Management & Excel)', () => {
 
       const workbook = new ExcelJS.Workbook();
       await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
-      const sheet = workbook.getWorksheet('DanhSachSanPham');
+      const sheet = workbook.getWorksheet('Du_Lieu');
       expect(sheet).toBeDefined();
       expect(sheet?.rowCount).toBeGreaterThanOrEqual(2); // Header + at least 1 row
     });
@@ -497,7 +523,7 @@ describe('ProductsService (TASK 10: Product Management & Excel)', () => {
 
       await expect(
         service.importFromExcel(Buffer.from(buffer)),
-      ).rejects.toThrow(/Báo cáo danh sách sản phẩm/);
+      ).rejects.toThrow(/file báo cáo sản phẩm theo mẫu cũ/);
     });
 
     it('should dynamically map columns regardless of column order (e.g. SKU before Name) and preserve leading zeros', async () => {
@@ -999,14 +1025,15 @@ describe('ProductsService (TASK 10: Product Management & Excel)', () => {
       const buffer = await service.exportToExcel();
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(buffer as unknown as ArrayBuffer);
-      const sheet = wb.getWorksheet('DanhSachSanPham');
+      const sheet = wb.getWorksheet('Du_Lieu');
       const dataRow = sheet!.getRow(2);
 
-      expect(dataRow.getCell(2).value).toBe("'+SKU01");
-      expect(dataRow.getCell(3).value).toBe(
+      // XLS-02: thứ tự cột theo PRODUCT_FORM — Tên, SKU, Danh mục
+      expect(dataRow.getCell(1).value).toBe(
         '\'=HYPERLINK("http://evil.test","Click")',
       );
-      expect(dataRow.getCell(4).value).toBe("'@Cat");
+      expect(dataRow.getCell(2).value).toBe("'+SKU01");
+      expect(dataRow.getCell(3).value).toBe("'@Cat");
     });
   });
 });

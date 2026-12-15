@@ -7,7 +7,18 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types, ClientSession } from 'mongoose';
-import * as ExcelJS from 'exceljs';
+import {
+  COMMON_IMPORT_NOTES,
+  SUPPLIER_FORM,
+  SUPPLIER_IMPORT_NOTES,
+  SUPPLIER_IMPORT_STEPS,
+  SUPPLIER_STATUS_LABELS,
+  addDataRows,
+  addDataSheet,
+  addGuideSheet,
+  newWorkbook,
+  sanitizeExcelText,
+} from '../../common/excel/excel-forms';
 import {
   Supplier,
   SupplierDocument,
@@ -351,34 +362,34 @@ export class SuppliersService {
       .limit(5000)
       .exec();
 
-    const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet('NhaCungCap');
-
-    worksheet.columns = [
-      { header: 'Mã NCC', key: 'code', width: 15 },
-      { header: 'Tên nhà cung cấp', key: 'name', width: 35 },
-      { header: 'Số điện thoại', key: 'phone', width: 16 },
-      { header: 'Email', key: 'email', width: 25 },
-      { header: 'Người liên hệ', key: 'contactPerson', width: 22 },
-      { header: 'Địa chỉ', key: 'address', width: 35 },
-      { header: 'Trạng thái', key: 'status', width: 15 },
-      { header: 'Ghi chú', key: 'note', width: 25 },
-    ];
-
-    worksheet.getRow(1).font = { bold: true };
-
-    for (const s of suppliers) {
-      worksheet.addRow({
-        code: s.code,
-        name: s.name,
-        phone: s.phone,
-        email: s.email || '-',
-        contactPerson: s.contactPerson || '-',
-        address: s.address || '-',
-        status: s.status,
-        note: s.notes || '',
-      });
-    }
+    // XLS-02: cùng bộ cột với file mẫu nhập NCC (SUPPLIER_FORM) → sửa xong nhập lại được.
+    const workbook = newWorkbook();
+    const rows = suppliers.map((s) => ({
+      code: sanitizeExcelText(s.code),
+      name: sanitizeExcelText(s.name),
+      contactPerson: sanitizeExcelText(s.contactPerson),
+      phone: sanitizeExcelText(s.phone),
+      email: sanitizeExcelText(s.email),
+      address: sanitizeExcelText(s.address),
+      taxCode: sanitizeExcelText(s.taxCode),
+      status:
+        s.status === SupplierStatus.INACTIVE
+          ? SUPPLIER_STATUS_LABELS.INACTIVE
+          : SUPPLIER_STATUS_LABELS.ACTIVE,
+      notes: sanitizeExcelText(s.notes),
+    }));
+    const sheet = addDataSheet(workbook, SUPPLIER_FORM, {
+      validationRows: rows.length + 500,
+    });
+    addDataRows(sheet, SUPPLIER_FORM, rows);
+    addGuideSheet(workbook, SUPPLIER_FORM, {
+      purpose:
+        'File xuất danh sách nhà cung cấp. Sheet Du_Lieu có cùng cấu trúc với file mẫu nhập nhà cung cấp: có thể sửa thông tin hoặc thêm dòng mới rồi nhập lại.',
+      steps: SUPPLIER_IMPORT_STEPS,
+      notes: [...SUPPLIER_IMPORT_NOTES, ...COMMON_IMPORT_NOTES],
+      exportedAt: new Date(),
+      rowCount: rows.length,
+    });
 
     return Buffer.from(await workbook.xlsx.writeBuffer());
   }

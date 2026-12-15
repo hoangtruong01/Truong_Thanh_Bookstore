@@ -11,6 +11,7 @@ import {
 import {
   Supplier,
   SupplierDocument,
+  SupplierStatus,
 } from '../suppliers/schemas/supplier.schema';
 import {
   ImportBatch,
@@ -19,6 +20,24 @@ import {
 } from './schemas/import-batch.schema';
 import { InventoryService } from '../inventory/inventory.service';
 import { ProductStatus } from '../../common/enums';
+import {
+  COMMON_IMPORT_NOTES,
+  EXCEL_SHEETS,
+  EXCEL_VALIDATION_ROWS,
+  OPENING_STOCK_FORM,
+  OPENING_STOCK_IMPORT_NOTES,
+  OPENING_STOCK_IMPORT_STEPS,
+  PRODUCT_FORM,
+  SUPPLIER_FORM,
+  SUPPLIER_IMPORT_NOTES,
+  SUPPLIER_IMPORT_STEPS,
+  addCategorySheet,
+  addDataSheet,
+  addGuideSheet,
+  columnLetter,
+  isNonDataSheetName,
+  newWorkbook,
+} from '../../common/excel/excel-forms';
 import {
   RowError,
   ImportOptionsDto,
@@ -156,116 +175,91 @@ export class DataExchangeService {
   }
 
   /**
-   * DOC-01: Tạo file mẫu Excel chuẩn theo từng nghiệp vụ
+   * DOC-01 / XLS-02: Tạo file mẫu Excel theo bộ cột dùng chung (common/excel/excel-forms).
+   * Cùng bộ cột với file xuất tương ứng; luôn có sheet Du_Lieu và Huong_Dan.
    */
   async generateTemplate(
     type: 'products' | 'suppliers' | 'opening_stock',
   ): Promise<Buffer> {
-    const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'Truong Thanh Bookstore ERP';
-    workbook.created = new Date();
-
-    const guideSheet = workbook.addWorksheet('Huong_Dan');
-    guideSheet.columns = [
-      { header: 'Mục', key: 'section', width: 20 },
-      { header: 'Quy định / Hướng dẫn', key: 'content', width: 80 },
-    ];
-    guideSheet.getRow(1).font = { bold: true };
-
-    const dataSheet = workbook.addWorksheet('Du_Lieu');
+    const workbook = newWorkbook();
 
     if (type === 'products') {
-      guideSheet.addRow({
-        section: 'Quy tắc nhập',
-        content:
-          'Mã SKU là duy nhất. Tên sản phẩm, Giá bán và Danh mục là bắt buộc.',
+      addDataSheet(workbook, PRODUCT_FORM);
+      addGuideSheet(workbook, PRODUCT_FORM, {
+        purpose:
+          'File mẫu nhập sản phẩm hàng loạt. Nhập dữ liệu trên sheet Du_Lieu (dòng 1 là tiêu đề, không xóa). Sheet Danh_Muc là danh mục đang có trong hệ thống.',
+        steps: [
+          'Nhập mỗi sản phẩm trên một dòng của sheet Du_Lieu, bắt đầu từ dòng 2. Rê chuột vào ô tiêu đề để xem quy tắc của cột.',
+          'Cột Danh mục, Trạng thái, Nổi bật: bấm vào ô để chọn trong danh sách thả xuống.',
+          'Lưu file (.xlsx) rồi tải lên. Hệ thống kiểm tra toàn bộ file và báo lỗi theo từng dòng trước khi ghi.',
+          'Sửa các dòng lỗi (có thể tải danh sách lỗi dạng Excel) rồi tải lên lại.',
+        ],
+        notes: [
+          'Mã SKU đã có trong hệ thống: xử lý theo tùy chọn khi nhập (mặc định cập nhật tên, giá bán, giá khuyến mãi, đơn vị và các ô tùy chọn có điền; KHÔNG thay đổi tồn kho).',
+          'Danh mục chưa có: báo lỗi, trừ khi bật tùy chọn tự tạo danh mục.',
+          'Cột Tồn kho chỉ dùng khi tạo sản phẩm mới (ghi nhận phiếu nhập tồn đầu kỳ).',
+          ...COMMON_IMPORT_NOTES,
+        ],
       });
-      guideSheet.addRow({
-        section: 'Giá tiền & Tồn kho',
-        content:
-          'Số tiền là số nguyên dương không chứa dấu phẩy hay ký tự tiền tệ. Tồn kho >= 0.',
-      });
-      guideSheet.addRow({
-        section: 'An toàn bảo mật',
-        content: 'Không bắt đầu ô bằng các ký tự công thức (=, +, -, @).',
-      });
-
-      dataSheet.columns = [
-        { header: 'Mã SKU (*)', key: 'sku', width: 16 },
-        { header: 'Tên sản phẩm (*)', key: 'name', width: 35 },
-        { header: 'Danh mục (*)', key: 'category', width: 22 },
-        { header: 'Giá bán VND (*)', key: 'price', width: 18 },
-        { header: 'Giá vốn VND', key: 'costPrice', width: 18 },
-        { header: 'Tồn kho ban đầu', key: 'stock', width: 16 },
-        { header: 'Đơn vị tính', key: 'unit', width: 14 },
-        { header: 'Mã Barcode', key: 'barcode', width: 20 },
-        { header: 'Tác giả / Thương hiệu', key: 'author', width: 25 },
-        { header: 'Nhà xuất bản', key: 'publisher', width: 25 },
-      ];
-
-      dataSheet.addRow({
-        sku: 'SKU-DEMO-001',
-        name: 'Sổ tay bìa da cao cấp A5',
-        category: 'Văn phòng phẩm',
-        price: 85000,
-        costPrice: 50000,
-        stock: 50,
-        unit: 'quyển',
-        barcode: '893600001001',
-        author: 'Trường Thành',
-        publisher: 'NXB Văn Hóa',
-      });
+      const categories = await this.categoryModel
+        .find({ status: { $ne: false } })
+        .sort({ name: 1 })
+        .lean();
+      const categoryRef = addCategorySheet(
+        workbook,
+        (
+          categories as unknown as {
+            name: string;
+            slug?: string;
+            description?: string;
+          }[]
+        ).map((c) => ({
+          name: c.name,
+          slug: c.slug,
+          description: c.description,
+        })),
+      );
+      if (categoryRef) {
+        const letter = columnLetter(
+          PRODUCT_FORM.columns.findIndex((c) => c.key === 'category') + 1,
+        );
+        (
+          workbook.getWorksheet(EXCEL_SHEETS.DATA) as unknown as {
+            dataValidations: {
+              add(a: string, v: ExcelJS.DataValidation): void;
+            };
+          }
+        ).dataValidations.add(`${letter}2:${letter}${EXCEL_VALIDATION_ROWS}`, {
+          type: 'list',
+          allowBlank: true,
+          formulae: [categoryRef],
+          showErrorMessage: true,
+          errorStyle: 'warning',
+          errorTitle: 'Danh mục chưa có',
+          error:
+            'Danh mục này chưa có trong hệ thống. Bấm Yes để giữ, No để chọn lại.',
+        });
+      }
     } else if (type === 'suppliers') {
-      guideSheet.addRow({
-        section: 'Quy tắc nhập',
-        content:
-          'Mã NCC là duy nhất. Tên nhà cung cấp và Số điện thoại là bắt buộc.',
-      });
-      dataSheet.columns = [
-        { header: 'Mã NCC (*)', key: 'code', width: 16 },
-        { header: 'Tên nhà cung cấp (*)', key: 'name', width: 35 },
-        { header: 'Người liên hệ', key: 'contactPerson', width: 22 },
-        { header: 'Số điện thoại (*)', key: 'phone', width: 18 },
-        { header: 'Email', key: 'email', width: 25 },
-        { header: 'Địa chỉ', key: 'address', width: 35 },
-        { header: 'Mã số thuế', key: 'taxCode', width: 18 },
-      ];
-
-      dataSheet.addRow({
-        code: 'NCC-DEMO-01',
-        name: 'Công ty Cổ phần Giấy Bãi Bằng',
-        contactPerson: 'Nguyễn Văn A',
-        phone: '0901234567',
-        email: 'lienhe@baibang.vn',
-        address: 'Hà Nội, Việt Nam',
-        taxCode: '0101234567',
+      addDataSheet(workbook, SUPPLIER_FORM);
+      addGuideSheet(workbook, SUPPLIER_FORM, {
+        purpose:
+          'File mẫu nhập nhà cung cấp. Cùng cấu trúc với file xuất danh sách nhà cung cấp, nên có thể xuất ra, sửa rồi nhập lại.',
+        steps: SUPPLIER_IMPORT_STEPS,
+        notes: [...SUPPLIER_IMPORT_NOTES, ...COMMON_IMPORT_NOTES],
       });
     } else if (type === 'opening_stock') {
-      guideSheet.addRow({
-        section: 'Quy tắc tồn đầu kỳ',
-        content:
-          'Mã SKU phải trùng khớp với SKU đã có trong hệ thống hoặc tạo mới. Số lượng tồn và giá vốn >= 0.',
-      });
-      dataSheet.columns = [
-        { header: 'Mã SKU (*)', key: 'sku', width: 18 },
-        { header: 'Tên sản phẩm', key: 'productName', width: 35 },
-        { header: 'Tồn đầu kỳ (*)', key: 'openingStock', width: 18 },
-        { header: 'Giá vốn nhập (*)', key: 'unitCost', width: 18 },
-        { header: 'Đơn vị tính', key: 'unit', width: 14 },
-      ];
-
-      dataSheet.addRow({
-        sku: 'GIAY-A4-001',
-        productName: 'Giấy A4 Double A 70gsm',
-        openingStock: 100,
-        unitCost: 75000,
-        unit: 'ram',
+      addDataSheet(workbook, OPENING_STOCK_FORM);
+      addGuideSheet(workbook, OPENING_STOCK_FORM, {
+        purpose:
+          'File mẫu ghi nhận tồn kho đầu kỳ cho các sản phẩm ĐÃ CÓ trong hệ thống.',
+        steps: OPENING_STOCK_IMPORT_STEPS,
+        notes: [...OPENING_STOCK_IMPORT_NOTES, ...COMMON_IMPORT_NOTES],
       });
     } else {
       throw new BadRequestException('Loại mẫu Excel không hợp lệ');
     }
 
-    dataSheet.getRow(1).font = { bold: true };
     return Buffer.from(await workbook.xlsx.writeBuffer());
   }
 
@@ -297,28 +291,15 @@ export class DataExchangeService {
       );
     }
 
-    let sheet =
-      workbook.getWorksheet('Du_Lieu') ||
+    const sheet =
+      workbook.getWorksheet(EXCEL_SHEETS.DATA) ||
       workbook.getWorksheet('du_lieu') ||
       workbook.getWorksheet('Data') ||
       workbook.getWorksheet('data') ||
-      workbook.getWorksheet('DanhSachSanPham');
-
-    if (!sheet) {
-      sheet = workbook.worksheets.find((w) => {
-        const norm = w.name
-          .trim()
-          .toLowerCase()
-          .replace(/[^a-z0-9]/g, '');
-        return ![
-          'huongdan',
-          'huong_dan',
-          'guide',
-          'instructions',
-          'readme',
-        ].includes(norm);
-      });
-    }
+      // Tên sheet của mẫu cũ — vẫn chấp nhận.
+      workbook.getWorksheet('DanhSachSanPham') ||
+      workbook.getWorksheet('NhaCungCap') ||
+      workbook.worksheets.find((w) => !isNonDataSheetName(w.name));
 
     if (!sheet) {
       throw new BadRequestException(
@@ -352,14 +333,16 @@ export class DataExchangeService {
         h.includes('nhà cung cấp') ||
         h.includes('nha cung cap'),
     );
-    const hasProductHeaders = normHeaders.some(
-      (h) =>
-        (h.includes('mã sku') || h.includes('ma sku') || h.includes('sku')) &&
-        (h.includes('giá bán') ||
+    // XLS-02: SKU và Giá bán/Danh mục nằm ở các cột KHÁC nhau → kiểm tra riêng từng điều kiện.
+    const hasProductHeaders =
+      normHeaders.some((h) => h.includes('sku')) &&
+      normHeaders.some(
+        (h) =>
+          h.includes('giá bán') ||
           h.includes('gia ban') ||
           h.includes('danh mục') ||
-          h.includes('danh muc')),
-    );
+          h.includes('danh muc'),
+      );
     const hasOpeningStockHeaders = normHeaders.some(
       (h) =>
         h.includes('tồn đầu kỳ') ||
@@ -387,6 +370,20 @@ export class DataExchangeService {
         'File tải lên là mẫu Nhà cung cấp, không phải mẫu Tồn đầu kỳ. Vui lòng chọn đúng file mẫu.',
       );
     }
+    if (
+      type === 'opening_stock' &&
+      hasProductHeaders &&
+      !hasOpeningStockHeaders
+    ) {
+      throw new BadRequestException(
+        'File tải lên là mẫu Sản phẩm, không phải mẫu Tồn đầu kỳ. Vui lòng chọn đúng file mẫu.',
+      );
+    }
+    if (type === 'products' && hasOpeningStockHeaders && !hasProductHeaders) {
+      throw new BadRequestException(
+        'File tải lên là mẫu Tồn đầu kỳ, không phải mẫu Sản phẩm. Vui lòng chọn đúng file mẫu.',
+      );
+    }
 
     // Dynamic header mapping
     const headerMap: Record<string, number> = {};
@@ -403,6 +400,46 @@ export class DataExchangeService {
         clean.includes('ma sp')
       ) {
         headerMap['sku'] = h.col;
+      } else if (
+        // XLS-02: các cột mới của bộ cột chung (PRODUCT_FORM / SUPPLIER_FORM).
+        clean.includes('khuyến mãi') ||
+        clean.includes('khuyen mai') ||
+        clean.includes('giá km') ||
+        clean.includes('discount')
+      ) {
+        headerMap['discountPrice'] = h.col;
+      } else if (
+        clean.includes('trạng thái') ||
+        clean.includes('trang thai') ||
+        clean === 'status'
+      ) {
+        headerMap['status'] = h.col;
+      } else if (
+        clean.includes('nổi bật') ||
+        clean.includes('noi bat') ||
+        clean.includes('featured')
+      ) {
+        headerMap['isFeatured'] = h.col;
+      } else if (
+        clean.includes('hình ảnh') ||
+        clean.includes('hinh anh') ||
+        clean.includes('link ảnh') ||
+        clean.includes('image')
+      ) {
+        headerMap['images'] = h.col;
+      } else if (
+        clean.includes('mô tả') ||
+        clean.includes('mo ta') ||
+        clean.includes('description')
+      ) {
+        headerMap['description'] = h.col;
+      } else if (
+        clean.includes('ghi chú') ||
+        clean.includes('ghi chu') ||
+        clean === 'note' ||
+        clean === 'notes'
+      ) {
+        headerMap['notes'] = h.col;
       } else if (
         clean.includes('tên sản phẩm') ||
         clean.includes('ten san pham')
@@ -443,6 +480,7 @@ export class DataExchangeService {
         clean.includes('thương hiệu')
       ) {
         headerMap['author'] = h.col;
+        headerMap['brand'] = h.col;
       } else if (
         clean.includes('nhà xuất bản') ||
         clean.includes('nha xuat ban') ||
@@ -511,6 +549,44 @@ export class DataExchangeService {
     }
 
     return { rows, sheetName: sheet.name, headerMap };
+  }
+
+  /** XLS-02: "Đang bán"/"Ngừng bán" → ProductStatus; trống → undefined; sai → "INVALID". */
+  private parseProductStatus(text: string): string | undefined {
+    const t = (text || '').trim().toLowerCase();
+    if (!t) return undefined;
+    if (['đang bán', 'dang ban', 'active', 'true', '1'].includes(t)) {
+      return ProductStatus.ACTIVE;
+    }
+    if (
+      ['ngừng bán', 'ngung ban', 'dừng bán', 'inactive', 'false', '0'].includes(
+        t,
+      )
+    ) {
+      return ProductStatus.INACTIVE;
+    }
+    return 'INVALID';
+  }
+
+  private parseSupplierStatus(text: string): string | undefined {
+    const t = (text || '').trim().toLowerCase();
+    if (!t) return undefined;
+    if (['đang hợp tác', 'dang hop tac', 'active'].includes(t)) {
+      return SupplierStatus.ACTIVE;
+    }
+    if (['ngừng hợp tác', 'ngung hop tac', 'inactive'].includes(t)) {
+      return SupplierStatus.INACTIVE;
+    }
+    return 'INVALID';
+  }
+
+  /** "Có"/"Không" → boolean; trống → undefined; sai → null (báo lỗi ở validate). */
+  private parseYesNo(text: string): boolean | null | undefined {
+    const t = (text || '').trim().toLowerCase();
+    if (!t) return undefined;
+    if (['có', 'co', 'yes', 'true', '1', 'x'].includes(t)) return true;
+    if (['không', 'khong', 'no', 'false', '0'].includes(t)) return false;
+    return null;
   }
 
   /**
@@ -601,6 +677,40 @@ export class DataExchangeService {
       rawData.barcode = barcode || undefined;
       rawData.author = author || undefined;
       rawData.publisher = publisher || undefined;
+
+      // XLS-02: cột tùy chọn của bộ cột chung — chỉ đọc khi file có cột đó
+      // (không đọc theo vị trí để giữ tương thích file mẫu cũ).
+      const optCell = (key: string) =>
+        headerMap?.[key] ? cells[headerMap[key]] : undefined;
+      const discountRaw = optCell('discountPrice');
+      if (
+        discountRaw !== null &&
+        discountRaw !== undefined &&
+        String(discountRaw).trim() !== ''
+      ) {
+        const num = Number(discountRaw);
+        rawData.discountPrice = isNaN(num) ? NaN : num;
+      }
+      const brand = this.getCellText(optCell('brand'));
+      rawData.brand = brand ? this.sanitizeCellValue(brand) : undefined;
+      rawData.status = this.parseProductStatus(
+        this.getCellText(optCell('status')),
+      );
+      rawData.isFeatured = this.parseYesNo(
+        this.getCellText(optCell('isFeatured')),
+      );
+      const imagesText = this.getCellText(optCell('images'));
+      rawData.images = imagesText
+        ? imagesText
+            .split(/[\n,;]+/)
+            .map((u) => u.replace(/^["']|["']$/g, '').trim())
+            .filter((u) => u.length > 0)
+            .map((u) => this.sanitizeCellValue(u))
+        : undefined;
+      const description = this.getCellText(optCell('description'));
+      rawData.description = description
+        ? this.sanitizeCellValue(description)
+        : undefined;
     } else if (type === 'suppliers') {
       const codeRaw = headerMap?.['code'] ? cells[headerMap['code']] : cells[1];
       const nameRaw = headerMap?.['name'] ? cells[headerMap['name']] : cells[2];
@@ -631,6 +741,18 @@ export class DataExchangeService {
         this.sanitizeCellValue(this.getCellText(addressRaw)) || undefined;
       rawData.taxCode =
         this.sanitizeCellValue(this.getCellText(taxCodeRaw)) || undefined;
+      // XLS-02: Trạng thái / Ghi chú — chỉ đọc khi file có cột.
+      rawData.status = this.parseSupplierStatus(
+        this.getCellText(
+          headerMap?.['status'] ? cells[headerMap['status']] : undefined,
+        ),
+      );
+      rawData.notes =
+        this.sanitizeCellValue(
+          this.getCellText(
+            headerMap?.['notes'] ? cells[headerMap['notes']] : undefined,
+          ),
+        ) || undefined;
     } else if (type === 'opening_stock') {
       const skuRaw = headerMap?.['sku'] ? cells[headerMap['sku']] : cells[1];
       const productNameRaw = headerMap?.['productName']
@@ -689,18 +811,24 @@ export class DataExchangeService {
     normRow: NormalizedRow,
     context: {
       seenCodes: Set<string>;
+      /** XLS-02: để báo đúng chữ cái cột theo file thực tế (cột có thể đổi thứ tự). */
+      headerMap?: Record<string, number>;
     },
   ): NormalizedRow {
     const { rowNumber, data } = normRow;
     const errors = [...normRow.errors];
     const warnings = [...normRow.warnings];
+    const col = (field: string, fallback: string) =>
+      context.headerMap?.[field]
+        ? columnLetter(context.headerMap[field])
+        : fallback;
 
     if (type === 'products') {
       // 1. Mã SKU bắt buộc & không trùng trong file
       if (!data.sku) {
         errors.push({
           rowNumber,
-          column: 'A',
+          column: col('sku', 'A'),
           field: 'sku',
           value: data.sku,
           message: 'Mã SKU không được để trống',
@@ -708,7 +836,7 @@ export class DataExchangeService {
       } else if (context.seenCodes.has(data.sku.toUpperCase())) {
         errors.push({
           rowNumber,
-          column: 'A',
+          column: col('sku', 'A'),
           field: 'sku',
           value: data.sku,
           message: `Mã SKU "${data.sku}" bị trùng lặp trong file`,
@@ -721,7 +849,7 @@ export class DataExchangeService {
       if (!data.name) {
         errors.push({
           rowNumber,
-          column: 'B',
+          column: col('name', 'B'),
           field: 'name',
           value: data.name,
           message: 'Tên sản phẩm không được để trống',
@@ -732,7 +860,7 @@ export class DataExchangeService {
       if (!data.category) {
         errors.push({
           rowNumber,
-          column: 'C',
+          column: col('category', 'C'),
           field: 'category',
           value: data.category,
           message: 'Danh mục không được để trống',
@@ -747,7 +875,7 @@ export class DataExchangeService {
       ) {
         errors.push({
           rowNumber,
-          column: 'D',
+          column: col('price', 'D'),
           field: 'price',
           value: data.price,
           message: 'Giá bán không được để trống và phải là số hợp lệ',
@@ -755,7 +883,7 @@ export class DataExchangeService {
       } else if (data.price < 0) {
         errors.push({
           rowNumber,
-          column: 'D',
+          column: col('price', 'D'),
           field: 'price',
           value: data.price,
           message: 'Giá bán phải là số >= 0',
@@ -771,7 +899,7 @@ export class DataExchangeService {
         if (isNaN(data.costPrice) || data.costPrice < 0) {
           errors.push({
             rowNumber,
-            column: 'E',
+            column: col('costPrice', 'E'),
             field: 'costPrice',
             value: data.costPrice,
             message: 'Giá vốn phải là số >= 0',
@@ -788,19 +916,64 @@ export class DataExchangeService {
         ) {
           errors.push({
             rowNumber,
-            column: 'F',
+            column: col('stock', 'F'),
             field: 'stock',
             value: data.stock,
             message: 'Số lượng tồn kho phải là số nguyên >= 0',
           });
         }
       }
+
+      // 7. XLS-02: Giá khuyến mãi (nếu có) phải >= 0 và không lớn hơn giá bán
+      if (data.discountPrice !== null && data.discountPrice !== undefined) {
+        if (isNaN(data.discountPrice) || data.discountPrice < 0) {
+          errors.push({
+            rowNumber,
+            column: col('discountPrice', 'E'),
+            field: 'discountPrice',
+            value: data.discountPrice,
+            message: 'Giá khuyến mãi phải là số >= 0',
+          });
+        } else if (
+          typeof data.price === 'number' &&
+          !isNaN(data.price) &&
+          data.discountPrice > data.price
+        ) {
+          errors.push({
+            rowNumber,
+            column: col('discountPrice', 'E'),
+            field: 'discountPrice',
+            value: data.discountPrice,
+            message: 'Giá khuyến mãi không được lớn hơn giá bán',
+          });
+        }
+      }
+
+      // 8. XLS-02: Trạng thái / Nổi bật phải đúng giá trị trong danh sách
+      if (data.status === 'INVALID') {
+        errors.push({
+          rowNumber,
+          column: col('status', 'I'),
+          field: 'status',
+          value: data.status,
+          message: 'Trạng thái chỉ nhận "Đang bán" hoặc "Ngừng bán"',
+        });
+      }
+      if (data.isFeatured === null) {
+        errors.push({
+          rowNumber,
+          column: col('isFeatured', 'J'),
+          field: 'isFeatured',
+          value: data.isFeatured,
+          message: 'Nổi bật chỉ nhận "Có" hoặc "Không"',
+        });
+      }
     } else if (type === 'suppliers') {
       // 1. Mã NCC
       if (!data.code) {
         errors.push({
           rowNumber,
-          column: 'A',
+          column: col('code', 'A'),
           field: 'code',
           value: data.code,
           message: 'Mã nhà cung cấp không được để trống',
@@ -808,7 +981,7 @@ export class DataExchangeService {
       } else if (context.seenCodes.has(data.code.toUpperCase())) {
         errors.push({
           rowNumber,
-          column: 'A',
+          column: col('code', 'A'),
           field: 'code',
           value: data.code,
           message: `Mã nhà cung cấp "${data.code}" bị trùng trong file`,
@@ -821,7 +994,7 @@ export class DataExchangeService {
       if (!data.name) {
         errors.push({
           rowNumber,
-          column: 'B',
+          column: col('name', 'B'),
           field: 'name',
           value: data.name,
           message: 'Tên nhà cung cấp không được để trống',
@@ -832,10 +1005,21 @@ export class DataExchangeService {
       if (!data.phone) {
         errors.push({
           rowNumber,
-          column: 'D',
+          column: col('phone', 'D'),
           field: 'phone',
           value: data.phone,
           message: 'Số điện thoại không được để trống',
+        });
+      }
+
+      // 4. XLS-02: Trạng thái NCC
+      if (data.status === 'INVALID') {
+        errors.push({
+          rowNumber,
+          column: col('status', 'H'),
+          field: 'status',
+          value: data.status,
+          message: 'Trạng thái chỉ nhận "Đang hợp tác" hoặc "Ngừng hợp tác"',
         });
       }
     } else if (type === 'opening_stock') {
@@ -843,7 +1027,7 @@ export class DataExchangeService {
       if (!data.sku) {
         errors.push({
           rowNumber,
-          column: 'A',
+          column: col('sku', 'A'),
           field: 'sku',
           value: data.sku,
           message: 'Mã SKU không được để trống',
@@ -851,7 +1035,7 @@ export class DataExchangeService {
       } else if (context.seenCodes.has(data.sku.toUpperCase())) {
         errors.push({
           rowNumber,
-          column: 'A',
+          column: col('sku', 'A'),
           field: 'sku',
           value: data.sku,
           message: `Mã SKU "${data.sku}" bị trùng trong file`,
@@ -870,7 +1054,7 @@ export class DataExchangeService {
       ) {
         errors.push({
           rowNumber,
-          column: 'C',
+          column: col('openingStock', 'C'),
           field: 'openingStock',
           value: data.openingStock,
           message: 'Tồn đầu kỳ phải là số nguyên >= 0',
@@ -886,7 +1070,7 @@ export class DataExchangeService {
       ) {
         errors.push({
           rowNumber,
-          column: 'D',
+          column: col('unitCost', 'D'),
           field: 'unitCost',
           value: data.unitCost,
           message: 'Giá vốn phải là số >= 0',
@@ -964,7 +1148,10 @@ export class DataExchangeService {
         rowItem.rowNumber,
         headerMap,
       );
-      const validated = this.validateRow(type, norm, { seenCodes });
+      const validated = this.validateRow(type, norm, {
+        seenCodes,
+        headerMap,
+      });
 
       if (
         existingCategoryNames &&
@@ -1052,6 +1239,12 @@ export class DataExchangeService {
         stock,
         unit,
         barcode,
+        discountPrice,
+        brand,
+        status: productStatus,
+        isFeatured,
+        images,
+        description,
       } = command;
 
       let category = await this.categoryModel.findOne({
@@ -1095,6 +1288,22 @@ export class DataExchangeService {
         existingProduct.price = price;
         existingProduct.unit = unit;
         if (barcode) existingProduct.barcode = barcode;
+        // XLS-02: chỉ ghi các ô tùy chọn có điền; ô trống giữ nguyên dữ liệu cũ.
+        // Giá KM cũ lớn hơn giá bán mới thì bỏ về 0 để không vi phạm KM ≤ giá bán.
+        if (discountPrice !== undefined && discountPrice !== null) {
+          existingProduct.discountPrice = discountPrice;
+        } else if ((existingProduct.discountPrice || 0) > price) {
+          existingProduct.discountPrice = 0;
+        }
+        if (brand) existingProduct.brand = brand;
+        if (productStatus) existingProduct.status = productStatus;
+        if (typeof isFeatured === 'boolean') {
+          existingProduct.isFeatured = isFeatured;
+        }
+        if (Array.isArray(images) && images.length > 0) {
+          existingProduct.images = images;
+        }
+        if (description) existingProduct.description = description;
         await existingProduct.save();
 
         return {
@@ -1116,10 +1325,15 @@ export class DataExchangeService {
           slug: uniqueSlug,
           category: category._id,
           price,
+          discountPrice: discountPrice ?? 0,
           stock: 0,
           unit,
           barcode: barcode || undefined,
-          status: ProductStatus.ACTIVE,
+          brand: brand || undefined,
+          status: productStatus || ProductStatus.ACTIVE,
+          isFeatured: isFeatured === true,
+          images: Array.isArray(images) ? images : [],
+          description: description || undefined,
         });
         await newProduct.save();
 
@@ -1151,8 +1365,17 @@ export class DataExchangeService {
         };
       }
     } else if (type === 'suppliers') {
-      const { code, name, contactPerson, phone, email, address, taxCode } =
-        command;
+      const {
+        code,
+        name,
+        contactPerson,
+        phone,
+        email,
+        address,
+        taxCode,
+        status: supplierStatus,
+        notes,
+      } = command;
 
       const existingSupplier = await this.supplierModel.findOne({ code });
       if (existingSupplier) {
@@ -1162,6 +1385,8 @@ export class DataExchangeService {
         if (email) existingSupplier.email = email;
         if (address) existingSupplier.address = address;
         if (taxCode) existingSupplier.taxCode = taxCode;
+        if (supplierStatus) existingSupplier.status = supplierStatus;
+        if (notes) existingSupplier.notes = notes;
         await existingSupplier.save();
 
         return {
@@ -1179,6 +1404,8 @@ export class DataExchangeService {
           email: email || undefined,
           address: address || undefined,
           taxCode: taxCode || undefined,
+          status: supplierStatus || SupplierStatus.ACTIVE,
+          notes: notes || undefined,
         });
         await newSupplier.save();
 
@@ -1268,7 +1495,10 @@ export class DataExchangeService {
     // Pipeline: 2. Normalize & 3. Validate
     for (const r of rows) {
       const norm = this.normalizeRow(type, r.cells, r.rowNumber, headerMap);
-      const validated = this.validateRow(type, norm, { seenCodes });
+      const validated = this.validateRow(type, norm, {
+        seenCodes,
+        headerMap,
+      });
       validatedRows.push(validated);
       if (!validated.isValid) {
         initialErrors.push(...validated.errors);

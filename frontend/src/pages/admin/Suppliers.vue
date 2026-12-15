@@ -8,15 +8,37 @@
           Quản lý thông tin nhà cung cấp, thông tin liên hệ và theo dõi lịch sử giá mua của từng mặt hàng.
         </p>
       </div>
-      <button
-        class="inline-flex items-center gap-2 px-4 py-2.5 bg-[#dc2626] hover:bg-red-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
-        @click="openCreateModal"
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-        </svg>
-        <span>Thêm nhà cung cấp</span>
-      </button>
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          data-test="export-suppliers"
+          :disabled="exporting"
+          title="Xuất theo bộ lọc đang chọn, cùng cấu trúc với file mẫu nhập"
+          class="inline-flex items-center gap-2 px-3.5 py-2.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+          @click="exportExcel"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
+          <span>{{ exporting ? 'Đang xuất...' : 'Xuất Excel' }}</span>
+        </button>
+        <button
+          type="button"
+          data-test="import-suppliers"
+          class="inline-flex items-center gap-2 px-3.5 py-2.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+          @click="showImportModal = true"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" /></svg>
+          <span>Nhập Excel</span>
+        </button>
+        <button
+          class="inline-flex items-center gap-2 px-4 py-2.5 bg-[#dc2626] hover:bg-red-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
+          @click="openCreateModal"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+          </svg>
+          <span>Thêm nhà cung cấp</span>
+        </button>
+      </div>
     </div>
 
     <!-- Filter Bar -->
@@ -332,6 +354,13 @@
         </div>
       </div>
     </div>
+
+    <ExcelImportModal
+      :is-open="showImportModal"
+      type="suppliers"
+      @close="showImportModal = false"
+      @imported="fetchSuppliers"
+    />
   </div>
 </template>
 
@@ -340,6 +369,8 @@ import { ref, onMounted } from 'vue'
 import { supplierService } from '@/services/supplier.service'
 import { useToast } from 'vue-toastification'
 import { formatCurrency } from '@/utils/helpers'
+import ExcelImportModal from '@/components/ExcelImportModal.vue'
+import { extractApiError, saveBlob } from '@/services/data-exchange.service'
 
 const toast = useToast()
 
@@ -371,6 +402,30 @@ const formData = ref({
   status: 'ACTIVE',
   notes: '',
 })
+
+const showImportModal = ref(false)
+const exporting = ref(false)
+
+/** Xuất theo đúng bộ lọc đang chọn (từ khóa, trạng thái). */
+async function exportExcel() {
+  exporting.value = true
+  try {
+    const res: any = await supplierService.exportToExcel({
+      search: searchQuery.value || undefined,
+      status: statusFilter.value || undefined,
+    })
+    const raw = res?.data !== undefined ? res.data : res
+    const blob = raw instanceof Blob
+      ? raw
+      : new Blob([raw], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+    saveBlob(blob, `Danh_sach_nha_cung_cap_${new Date().toISOString().slice(0, 10)}.xlsx`)
+    toast.success('Đã xuất file Excel nhà cung cấp')
+  } catch (err) {
+    toast.error(await extractApiError(err, 'Không xuất được file Excel nhà cung cấp'))
+  } finally {
+    exporting.value = false
+  }
+}
 
 async function fetchSuppliers() {
   loading.value = true

@@ -8,6 +8,21 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model, Types } from 'mongoose';
 import * as ExcelJS from 'exceljs';
+import {
+  COMMON_IMPORT_NOTES,
+  EXCEL_SHEETS,
+  EXCEL_VALIDATION_ROWS,
+  PRODUCT_FORM,
+  PRODUCT_STATUS_LABELS,
+  YES_NO_LABELS,
+  addCategorySheet,
+  addDataRows,
+  addDataSheet,
+  addGuideSheet,
+  columnLetter,
+  isNonDataSheetName,
+  newWorkbook,
+} from '../../common/excel/excel-forms';
 import { Product, ProductDocument } from './schemas/product.schema';
 import { StockAlert, StockAlertDocument } from './schemas/stock-alert.schema';
 import {
@@ -114,7 +129,23 @@ interface LeanProductExportItem {
   sold?: number;
   unit?: string;
   brand?: string;
+  description?: string;
 }
+
+/** XLS-02: hướng dẫn nhập sản phẩm qua màn Admin → Sản phẩm → Nhập Excel. */
+const PRODUCT_IMPORT_STEPS = [
+  'Nhập mỗi sản phẩm trên một dòng của sheet Du_Lieu, bắt đầu từ dòng 2. Rê chuột vào ô tiêu đề để xem quy tắc của cột.',
+  'Cột Danh mục, Trạng thái, Nổi bật: bấm vào ô để chọn trong danh sách thả xuống.',
+  'Lưu file (.xlsx), vào Admin → Sản phẩm → Nhập Excel và chọn file vừa lưu.',
+  'Xem kết quả: số sản phẩm thêm mới, số dòng bỏ qua và danh sách dòng lỗi kèm lý do. Sửa các dòng lỗi rồi nhập lại.',
+];
+
+const PRODUCT_IMPORT_NOTES = [
+  'Mã SKU đã có trong hệ thống: dòng đó được BỎ QUA, không ghi đè sản phẩm đang có. Muốn sửa sản phẩm đã có, sửa trực tiếp trên màn Sản phẩm.',
+  'Danh mục chưa có trong hệ thống sẽ được tạo mới tự động, vì vậy hãy chọn từ danh sách để tránh tạo danh mục trùng do sai chính tả.',
+  'Cột Tồn kho chỉ ghi nhận khi tạo sản phẩm mới (tồn đầu kỳ). Tồn kho của sản phẩm đã có không thay đổi qua file này.',
+  'File "Xuất báo cáo" sản phẩm dùng đúng bộ cột này. Có thể xuất ra, thêm dòng sản phẩm mới rồi nhập lại; các dòng SKU cũ sẽ được bỏ qua.',
+];
 
 function makeDiacriticRegex(str: string): string {
   if (!str) return '';
@@ -1343,453 +1374,170 @@ export class ProductsService {
   }
 
   /**
-   * 1. Tạo file Excel mẫu (.xlsx) đa sheet chuẩn cho Admin nhập sản phẩm
+   * 1. Tạo file Excel mẫu (.xlsx) nhập sản phẩm.
+   * XLS-02: dùng bộ cột chung PRODUCT_FORM (giống hệt file xuất), gồm các sheet
+   * Du_Lieu (để trống, có danh sách chọn), Huong_Dan và Danh_Muc.
    */
   async generateImportTemplate(): Promise<Buffer> {
-    const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'Trường Thành Bookstore';
-    workbook.lastModifiedBy = 'Trường Thành Bookstore Admin';
-    workbook.created = new Date();
+    const workbook = newWorkbook();
+    const categories = await this.categoryModel
+      .find({ status: { $ne: false } })
+      .sort({ name: 1 })
+      .lean();
 
-    // ====== SHEET 1: DANH SÁCH SẢN PHẨM (MẪU) ======
-    const sheet = workbook.addWorksheet('DanhSachSanPham', {
-      views: [{ showGridLines: true }],
+    // Du_Lieu đứng đầu; danh sách chọn "Danh mục" gắn sau khi đã có sheet Danh_Muc.
+    addDataSheet(workbook, PRODUCT_FORM);
+    addGuideSheet(workbook, PRODUCT_FORM, {
+      purpose:
+        'File mẫu để thêm sản phẩm MỚI hàng loạt. Nhập dữ liệu trên sheet Du_Lieu (dòng 1 là tiêu đề, không xóa). Sheet Danh_Muc là danh mục đang có trong hệ thống để chọn.',
+      steps: PRODUCT_IMPORT_STEPS,
+      notes: [...PRODUCT_IMPORT_NOTES, ...COMMON_IMPORT_NOTES],
     });
+    const categoryRef = addCategorySheet(
+      workbook,
+      categories.map((c) => ({
+        name: c.name,
+        slug: c.slug,
+        description: c.description,
+      })),
+    );
+    if (categoryRef) {
+      this.applyCategoryDropdown(workbook, categoryRef);
+    }
 
-    sheet.columns = [
-      { header: 'Tên sản phẩm (*)', key: 'name', width: 36 },
-      { header: 'Mã SKU (*)', key: 'sku', width: 22 },
-      { header: 'Tên danh mục (*)', key: 'category', width: 25 },
-      { header: 'Giá bán (*)', key: 'price', width: 18 },
-      { header: 'Giá khuyến mãi', key: 'discountPrice', width: 18 },
-      { header: 'Số lượng kho', key: 'stock', width: 15 },
-      { header: 'Đơn vị tính', key: 'unit', width: 14 },
-      { header: 'Thương hiệu / Tác giả', key: 'brand', width: 24 },
-      { header: 'Trạng thái (Đang bán / Ngừng bán)', key: 'status', width: 26 },
-      { header: 'Nổi bật (Có / Không)', key: 'isFeatured', width: 20 },
-      { header: 'Link hình ảnh', key: 'images', width: 40 },
-      { header: 'Mô tả sản phẩm', key: 'description', width: 45 },
-    ];
-
-    // Định dạng Text (@) cho các cột mã/chữ và Number cho cột giá/tồn
-    sheet.getColumn('name').numFmt = '@';
-    sheet.getColumn('sku').numFmt = '@';
-    sheet.getColumn('category').numFmt = '@';
-    sheet.getColumn('price').numFmt = '#,##0';
-    sheet.getColumn('discountPrice').numFmt = '#,##0';
-    sheet.getColumn('stock').numFmt = '#,##0';
-    sheet.getColumn('unit').numFmt = '@';
-    sheet.getColumn('brand').numFmt = '@';
-    sheet.getColumn('status').numFmt = '@';
-    sheet.getColumn('isFeatured').numFmt = '@';
-    sheet.getColumn('images').numFmt = '@';
-    sheet.getColumn('description').numFmt = '@';
-
-    // Định dạng Header Sheet 1
-    const headerRow = sheet.getRow(1);
-    headerRow.height = 32;
-    headerRow.eachCell((cell) => {
-      cell.fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FFDC2626' }, // Màu đỏ Trường Thành Bookstore
-      };
-      cell.font = {
-        name: 'Segoe UI',
-        bold: true,
-        color: { argb: 'FFFFFFFF' },
-        size: 11,
-      };
-      cell.alignment = {
-        vertical: 'middle',
-        horizontal: 'center',
-        wrapText: true,
-      };
-      cell.border = {
-        top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        bottom: { style: 'medium', color: { argb: 'FF991B1B' } },
-        right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-      };
-    });
-
-    // Lấy danh mục đầu tiên thực tế từ database để làm mẫu chuẩn xác
-    const firstCat = await this.categoryModel.findOne({ status: true }).lean();
-    const sampleCategoryName = firstCat ? firstCat.name : 'Văn phòng phẩm';
-
-    // Dòng dữ liệu mẫu để đưa sang Sheet 3 (Hướng dẫn sử dụng), KHÔNG thêm vào Sheet 1
-    // để tránh nhân viên nhập nhầm dòng mẫu vào kho thực tế
-    const sampleRows = [
-      {
-        name: 'Bút bi Thiên Long TL-027 (Mực Xanh)',
-        sku: 'TL-027-BLUE',
-        category: sampleCategoryName,
-        price: 5000,
-        discountPrice: 4500,
-        stock: 200,
-        unit: 'cây',
-        brand: 'Thiên Long',
-        status: 'Đang bán',
-        isFeatured: 'Có',
-        images:
-          'https://res.cloudinary.com/truongthanh/image/upload/sample_but_tl027.jpg',
-        description:
-          'Bút bi đầu bấm 0.5mm êm trơn, mực đậm rõ nét, thích hợp học sinh và văn phòng.',
-      },
-      {
-        name: 'Sách Đắc Nhân Tâm (Khổ Lớn - Bìa Mềm)',
-        sku: 'SACH-DNT-01',
-        category: sampleCategoryName,
-        price: 86000,
-        discountPrice: 68000,
-        stock: 50,
-        unit: 'cuốn',
-        brand: 'NXB First News',
-        status: 'Đang bán',
-        isFeatured: 'Có',
-        images: '',
-        description:
-          'Cuốn sách nghệ thuật ứng xử kinh điển được hàng triệu độc giả yêu thích.',
-      },
-    ];
-
-    // ====== SHEET 2: DANH MỤC CÓ SẴN TRONG CƠ SỞ DỮ LIỆU ======
-    const catSheet = workbook.addWorksheet('DanhSachDanhMuc', {
-      views: [{ showGridLines: true }],
-    });
-
-    catSheet.columns = [
-      { header: 'STT', key: 'stt', width: 8 },
-      { header: 'Tên danh mục', key: 'name', width: 32 },
-      { header: 'Mã định danh (Slug)', key: 'slug', width: 28 },
-      { header: 'Mô tả danh mục', key: 'description', width: 45 },
-    ];
-
-    const catHeaderRow = catSheet.getRow(1);
-    catHeaderRow.height = 30;
-    catHeaderRow.eachCell((cell) => {
-      cell.fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FF2563EB' }, // Màu xanh dương
-      };
-      cell.font = {
-        name: 'Segoe UI',
-        bold: true,
-        color: { argb: 'FFFFFFFF' },
-        size: 11,
-      };
-      cell.alignment = { vertical: 'middle', horizontal: 'center' };
-    });
-
-    const categories = await this.categoryModel.find().sort({ name: 1 }).lean();
-    categories.forEach((cat, idx) => {
-      const row = catSheet.addRow({
-        stt: idx + 1,
-        name: cat.name,
-        slug: cat.slug || '',
-        description: cat.description || '',
-      });
-      row.height = 22;
-      row.eachCell((cell) => {
-        cell.alignment = { vertical: 'middle' };
-        cell.border = {
-          top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-          left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-          bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-          right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        };
-      });
-    });
-
-    // ====== SHEET 3: HƯỚNG DẪN SỬ DỤNG VÀ QUY TẮC NHẬP LIỆU ======
-    const guideSheet = workbook.addWorksheet('HuongDanSuDung', {
-      views: [{ showGridLines: true }],
-    });
-
-    guideSheet.columns = [
-      { header: 'Cột thông tin', key: 'column', width: 28 },
-      { header: 'Bắt buộc', key: 'required', width: 14 },
-      { header: 'Định dạng dữ liệu', key: 'type', width: 22 },
-      { header: 'Quy tắc & Ghi chú quan trọng', key: 'rule', width: 65 },
-    ];
-
-    const guideHeaderRow = guideSheet.getRow(1);
-    guideHeaderRow.height = 30;
-    guideHeaderRow.eachCell((cell) => {
-      cell.fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FF475569' }, // Màu Slate
-      };
-      cell.font = {
-        name: 'Segoe UI',
-        bold: true,
-        color: { argb: 'FFFFFFFF' },
-        size: 11,
-      };
-      cell.alignment = { vertical: 'middle', horizontal: 'center' };
-    });
-
-    const guideRows = [
-      {
-        column: 'Tên sản phẩm (*)',
-        required: 'BẮT BUỘC',
-        type: 'Văn bản (Text)',
-        rule: 'Tên đầy đủ của sản phẩm. Không được để trống.',
-      },
-      {
-        column: 'Mã SKU (*)',
-        required: 'BẮT BUỘC',
-        type: 'Mã duy nhất (Text)',
-        rule: 'QUAN TRỌNG: Mã SKU là định danh duy nhất. Nếu SKU ĐÃ TỒN TẠI trong hệ thống, sản phẩm đó sẽ BỎ QUA / TỪ CHỐI tải lên để tránh ghi đè sai lệch dữ liệu kho.',
-      },
-      {
-        column: 'Tên danh mục (*)',
-        required: 'BẮT BUỘC',
-        type: 'Văn bản (Text)',
-        rule: 'Nên copy chính xác tên danh mục tại Sheet "DanhSachDanhMuc" để tự động liên kết chuẩn xác nhất.',
-      },
-      {
-        column: 'Giá bán (*)',
-        required: 'BẮT BUỘC',
-        type: 'Số nguyên (VNĐ)',
-        rule: 'Giá bán lẻ của sản phẩm (>= 0). Ví dụ: 50000',
-      },
-      {
-        column: 'Giá khuyến mãi',
-        required: 'Tùy chọn',
-        type: 'Số nguyên (VNĐ)',
-        rule: 'Giá sau khi giảm hoặc để 0 nếu không có giảm giá.',
-      },
-      {
-        column: 'Số lượng kho',
-        required: 'Tùy chọn',
-        type: 'Số nguyên >= 0',
-        rule: 'Số lượng tồn kho ban đầu (mặc định 0 nếu để trống). Hệ thống sẽ tự động cập nhật kho.',
-      },
-      {
-        column: 'Đơn vị tính',
-        required: 'Tùy chọn',
-        type: 'Văn bản (Text)',
-        rule: 'Ví dụ: cuốn, cái, cây, hộp, bộ, vỉ... (Mặc định: cái).',
-      },
-      {
-        column: 'Thương hiệu / Tác giả',
-        required: 'Tùy chọn',
-        type: 'Văn bản (Text)',
-        rule: 'Tên thương hiệu, nhà sản xuất hoặc tác giả sách.',
-      },
-      {
-        column: 'Trạng thái',
-        required: 'Tùy chọn',
-        type: 'Đang bán / Ngừng bán',
-        rule: 'Điền "Đang bán" hoặc "Ngừng bán" (Mặc định: Đang bán).',
-      },
-      {
-        column: 'Nổi bật',
-        required: 'Tùy chọn',
-        type: 'Có / Không',
-        rule: 'Điền "Có" nếu muốn ghim sản phẩm nổi bật ở trang chủ (Mặc định: Không).',
-      },
-      {
-        column: 'Link hình ảnh',
-        required: 'Tùy chọn',
-        type: 'Đường dẫn URL',
-        rule: 'Link ảnh trực tuyến (https://...). Nếu có nhiều ảnh, phân cách bằng dấu phẩy (,).',
-      },
-      {
-        column: 'Mô tả sản phẩm',
-        required: 'Tùy chọn',
-        type: 'Văn bản (Text)',
-        rule: 'Mô tả chi tiết, đặc điểm nổi bật hoặc thông số kỹ thuật của sản phẩm.',
-      },
-    ];
-
-    guideRows.forEach((g) => {
-      const row = guideSheet.addRow(g);
-      row.height = 24;
-      row.eachCell((cell) => {
-        cell.alignment = { vertical: 'middle', wrapText: true };
-        cell.border = {
-          top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-          left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-          bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-          right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        };
-      });
-    });
-
-    // Thêm phần ví dụ dữ liệu mẫu để nhân viên tham khảo (không đưa vào Sheet 1)
-    guideSheet.addRow({});
-    const exHeader = guideSheet.addRow({
-      column: 'VÍ DỤ DỮ LIỆU MẪU (THAM KHẢO)',
-      required: 'MÃ SKU',
-      type: 'GIÁ BÁN',
-      rule: 'THÔNG TIN BỔ SUNG',
-    });
-    exHeader.height = 26;
-    exHeader.eachCell((cell) => {
-      cell.fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FFCBD5E1' },
-      };
-      cell.font = { bold: true, name: 'Segoe UI', size: 10 };
-      cell.alignment = { vertical: 'middle' };
-    });
-
-    sampleRows.forEach((item) => {
-      const row = guideSheet.addRow({
-        column: item.name,
-        required: item.sku,
-        type: `${item.price.toLocaleString('vi-VN')} đ`,
-        rule: `Danh mục: ${item.category} | ĐVT: ${item.unit} | Tồn: ${item.stock} | Hãng: ${item.brand}`,
-      });
-      row.height = 22;
-      row.eachCell((cell) => {
-        cell.alignment = { vertical: 'middle', wrapText: true };
-        cell.border = {
-          top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-          left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-          bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-          right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        };
-      });
-    });
-
-    const buffer = await workbook.xlsx.writeBuffer();
-    return Buffer.from(buffer);
+    return Buffer.from(await workbook.xlsx.writeBuffer());
   }
 
   /**
-   * 2. Xuất toàn bộ danh sách sản phẩm hiện có ra file Excel (.xlsx)
+   * 2. Xuất toàn bộ danh sách sản phẩm ra Excel.
+   * XLS-02: sheet Du_Lieu cùng cấu trúc với file mẫu nhập (sửa xong có thể nhập lại);
+   * số liệu chỉ để xem (Đã bán, Ngày tạo) tách sang sheet Thong_Tin_Them.
    */
   async exportToExcel(): Promise<Buffer> {
-    const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'Trường Thành Bookstore';
-    workbook.lastModifiedBy = 'Trường Thành Bookstore Admin';
-    workbook.created = new Date();
+    const workbook = newWorkbook();
 
-    const sheet = workbook.addWorksheet('DanhSachSanPham', {
-      views: [{ showGridLines: true }],
-    });
-
-    sheet.columns = [
-      { header: 'STT', key: 'stt', width: 8 },
-      { header: 'Mã SKU', key: 'sku', width: 18 },
-      { header: 'Tên sản phẩm', key: 'name', width: 36 },
-      { header: 'Danh mục', key: 'category', width: 24 },
-      { header: 'Giá bán (VNĐ)', key: 'price', width: 16 },
-      { header: 'Giá KM (VNĐ)', key: 'discountPrice', width: 16 },
-      { header: 'Tồn kho', key: 'stock', width: 14 },
-      { header: 'Đã bán', key: 'sold', width: 12 },
-      { header: 'Đơn vị', key: 'unit', width: 12 },
-      { header: 'Thương hiệu', key: 'brand', width: 20 },
-      { header: 'Trạng thái', key: 'status', width: 16 },
-      { header: 'Nổi bật', key: 'isFeatured', width: 14 },
-      { header: 'Link ảnh', key: 'images', width: 36 },
-      { header: 'Ngày tạo', key: 'createdAt', width: 20 },
-    ];
-
-    // Header styling
-    const headerRow = sheet.getRow(1);
-    headerRow.height = 30;
-    headerRow.eachCell((cell) => {
-      cell.fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FFDC2626' },
-      };
-      cell.font = {
-        name: 'Segoe UI',
-        bold: true,
-        color: { argb: 'FFFFFFFF' },
-        size: 11,
-      };
-      cell.alignment = { vertical: 'middle', horizontal: 'center' };
-      cell.border = {
-        top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        bottom: { style: 'medium', color: { argb: 'FF991B1B' } },
-        right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-      };
-    });
-
-    const products = await this.productModel
+    const products = (await this.productModel
       .find({ isDeleted: false })
       .populate('category')
       .sort({ createdAt: -1 })
+      .lean()) as unknown as LeanProductExportItem[];
+
+    const categories = await this.categoryModel
+      .find({ status: { $ne: false } })
+      .sort({ name: 1 })
       .lean();
 
-    (products as unknown as LeanProductExportItem[]).forEach((prod, idx) => {
+    const rows = products.map((prod) => {
       const categoryName =
         prod.category && typeof prod.category === 'object'
-          ? prod.category.name
-          : 'Chưa phân loại';
-
-      const statusText =
+          ? prod.category.name || ''
+          : '';
+      const isActive =
         prod.status === ProductStatus.ACTIVE ||
         prod.status === 'ACTIVE' ||
-        prod.status === 'active'
-          ? 'Đang bán'
-          : 'Ngừng bán';
-
-      const isFeaturedText = prod.isFeatured ? 'Có' : 'Không';
-      const imagesText = Array.isArray(prod.images)
-        ? prod.images.join(', ')
-        : '';
-      const createdDateText = prod.createdAt
-        ? new Date(prod.createdAt).toLocaleString('vi-VN')
-        : '';
-
-      const row = sheet.addRow({
-        stt: idx + 1,
-        sku: this.sanitizeCellValue(prod.sku || ''),
+        prod.status === 'active';
+      return {
         name: this.sanitizeCellValue(prod.name || ''),
+        sku: this.sanitizeCellValue(prod.sku || ''),
         category: this.sanitizeCellValue(categoryName),
         price: prod.price || 0,
         discountPrice: prod.discountPrice || 0,
         stock: prod.stock || 0,
-        sold: prod.sold || 0,
         unit: this.sanitizeCellValue(prod.unit || 'cái'),
         brand: this.sanitizeCellValue(prod.brand || ''),
-        status: statusText,
-        isFeatured: isFeaturedText,
-        images: this.sanitizeCellValue(imagesText),
-        createdAt: createdDateText,
-      });
+        status: isActive
+          ? PRODUCT_STATUS_LABELS.ACTIVE
+          : PRODUCT_STATUS_LABELS.INACTIVE,
+        isFeatured: prod.isFeatured ? YES_NO_LABELS.YES : YES_NO_LABELS.NO,
+        images: this.sanitizeCellValue(
+          Array.isArray(prod.images) ? prod.images.join(', ') : '',
+        ),
+        description: this.sanitizeCellValue(prod.description || ''),
+      };
+    });
 
-      row.height = 22;
-      row.getCell('price').numFmt = '#,##0';
-      row.getCell('discountPrice').numFmt = '#,##0';
-      row.getCell('stock').numFmt = '#,##0';
-      row.getCell('sold').numFmt = '#,##0';
+    const dataSheet = addDataSheet(workbook, PRODUCT_FORM, {
+      validationRows: rows.length + 500,
+    });
+    addDataRows(dataSheet, PRODUCT_FORM, rows);
 
-      // Màu nền so le cho dễ nhìn
-      if (idx % 2 === 1) {
-        row.eachCell((cell) => {
-          cell.fill = {
-            type: 'pattern',
-            pattern: 'solid',
-            fgColor: { argb: 'FFF8FAFC' },
-          };
-        });
-      }
+    addGuideSheet(workbook, PRODUCT_FORM, {
+      purpose:
+        'File xuất danh sách sản phẩm đang có. Sheet Du_Lieu có cùng cấu trúc với file mẫu nhập, nên có thể dùng file này làm mẫu để thêm sản phẩm mới. Sheet Thong_Tin_Them chỉ để xem (Đã bán, Ngày tạo).',
+      steps: PRODUCT_IMPORT_STEPS,
+      notes: [...PRODUCT_IMPORT_NOTES, ...COMMON_IMPORT_NOTES],
+      exportedAt: new Date(),
+      rowCount: rows.length,
+    });
 
-      row.eachCell((cell) => {
-        cell.alignment = { vertical: 'middle' };
-        cell.border = {
-          top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-          left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-          bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-          right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        };
+    const categoryRef = addCategorySheet(
+      workbook,
+      categories.map((c) => ({
+        name: c.name,
+        slug: c.slug,
+        description: c.description,
+      })),
+    );
+    if (categoryRef) {
+      this.applyCategoryDropdown(workbook, categoryRef, rows.length + 500);
+    }
+
+    // Số liệu chỉ để xem — không thuộc mẫu nhập.
+    const extra = workbook.addWorksheet(EXCEL_SHEETS.EXTRA, {
+      views: [{ state: 'frozen', ySplit: 1 }],
+    });
+    extra.columns = [
+      { header: 'Mã SKU', key: 'sku', width: 20 },
+      { header: 'Tên sản phẩm', key: 'name', width: 38 },
+      { header: 'Đã bán', key: 'sold', width: 12 },
+      { header: 'Ngày tạo', key: 'createdAt', width: 20 },
+    ];
+    extra.getRow(1).font = { bold: true };
+    extra.getColumn('sold').numFmt = '#,##0';
+    products.forEach((prod) => {
+      extra.addRow({
+        sku: this.sanitizeCellValue(prod.sku || ''),
+        name: this.sanitizeCellValue(prod.name || ''),
+        sold: prod.sold || 0,
+        createdAt: prod.createdAt
+          ? new Date(prod.createdAt).toLocaleString('vi-VN', {
+              timeZone: 'Asia/Ho_Chi_Minh',
+            })
+          : '',
       });
     });
 
-    const buffer = await workbook.xlsx.writeBuffer();
-    return Buffer.from(buffer);
+    return Buffer.from(await workbook.xlsx.writeBuffer());
+  }
+
+  /** Gắn danh sách chọn "Danh mục" (tham chiếu sheet Danh_Muc) cho sheet Du_Lieu. */
+  private applyCategoryDropdown(
+    workbook: ExcelJS.Workbook,
+    categoryRef: string,
+    rowCount = 0,
+  ): void {
+    const sheet = workbook.getWorksheet(EXCEL_SHEETS.DATA);
+    const colIdx =
+      PRODUCT_FORM.columns.findIndex((c) => c.key === 'category') + 1;
+    if (!sheet || colIdx <= 0) return;
+    const letter = columnLetter(colIdx);
+    const lastRow = Math.max(rowCount, EXCEL_VALIDATION_ROWS);
+    (
+      sheet as unknown as {
+        dataValidations: {
+          add(a: string, v: ExcelJS.DataValidation): void;
+        };
+      }
+    ).dataValidations.add(`${letter}2:${letter}${lastRow}`, {
+      type: 'list',
+      allowBlank: true,
+      formulae: [categoryRef],
+      showErrorMessage: true,
+      errorStyle: 'warning',
+      errorTitle: 'Danh mục chưa có',
+      error:
+        'Danh mục này chưa có trong hệ thống, khi nhập sẽ được tạo mới. Bấm Yes để giữ, No để chọn lại.',
+    });
   }
 
   /**
@@ -1859,30 +1607,17 @@ export class ProductsService {
     }
 
     const sheet =
+      workbook.getWorksheet(EXCEL_SHEETS.DATA) ||
+      // Tên sheet của mẫu cũ (trước XLS-02) — vẫn chấp nhận.
       workbook.getWorksheet('DanhSachSanPham') ||
-      workbook.getWorksheet('Du_Lieu') ||
       workbook.getWorksheet('SanPham') ||
       workbook.getWorksheet('Products') ||
       workbook.getWorksheet('Sheet1') ||
-      workbook.worksheets.find((w) => {
-        const norm = w.name
-          .trim()
-          .toLowerCase()
-          .replace(/[^a-z0-9]/g, '');
-        return ![
-          'huongdan',
-          'huongdansudung',
-          'huong_dan',
-          'guide',
-          'instructions',
-          'readme',
-          'danhsachdanhmuc',
-        ].includes(norm);
-      });
+      workbook.worksheets.find((w) => !isNonDataSheetName(w.name));
 
     if (!sheet) {
       throw new BadRequestException(
-        'Không tìm thấy Sheet dữ liệu trong file Excel. Vui lòng đảm bảo file có Sheet "DanhSachSanPham" hoặc "Du_Lieu".',
+        'Không tìm thấy sheet dữ liệu trong file Excel. Vui lòng nhập sản phẩm vào sheet "Du_Lieu" của file mẫu.',
       );
     }
 
@@ -1931,8 +1666,8 @@ export class ProductsService {
 
     if (hasSoldCol || (hasSttCol && hasCreatedAtCol)) {
       throw new BadRequestException(
-        'File bạn vừa tải lên là "Báo cáo danh sách sản phẩm" (có cột Báo cáo như STT, Đã bán, Ngày tạo), không phải file mẫu nhập liệu. ' +
-          'Vui lòng bấm nút "Tải file mẫu" trên giao diện để sử dụng đúng mẫu nhập sản phẩm (.xlsx).',
+        'File bạn vừa tải lên là file báo cáo sản phẩm theo mẫu cũ (có cột STT, Đã bán, Ngày tạo), không phải file nhập liệu. ' +
+          'Vui lòng bấm "Xuất báo cáo" để lấy file mới (cùng cấu trúc với mẫu nhập) hoặc "Tải file mẫu".',
       );
     }
 

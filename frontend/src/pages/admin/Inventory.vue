@@ -33,6 +33,16 @@
           </svg>
           <span>{{ reconciling ? 'Đang đối soát...' : 'Đối soát kho (Audit)' }}</span>
         </button>
+        <button
+          type="button"
+          data-test="import-opening-stock"
+          title="Ghi nhận tồn kho đầu kỳ hàng loạt từ file Excel"
+          class="border border-slate-200 hover:bg-slate-50 text-slate-700 px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+          @click="showOpeningStockImport = true"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3.5 h-3.5 text-slate-500"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" /></svg>
+          <span>Nhập tồn đầu kỳ</span>
+        </button>
       </div>
     </div>
 
@@ -399,6 +409,13 @@
         </div>
       </div>
     </div>
+
+    <ExcelImportModal
+      :is-open="showOpeningStockImport"
+      type="opening_stock"
+      @close="showOpeningStockImport = false"
+      @imported="onOpeningStockImported"
+    />
   </div>
 </template>
 
@@ -411,6 +428,7 @@ import type { Inventory } from '@/types'
 import FilterBar from '@/components/FilterBar.vue'
 import DataTable, { type TableColumn } from '@/components/DataTable.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import ExcelImportModal from '@/components/ExcelImportModal.vue'
 
 const toast = useToast()
 const { isSingleWarehouse, defaultWarehouseInfo, fetchWarehouseMode } = useWarehouseMode()
@@ -438,6 +456,15 @@ const historyPage = ref(1)
 const historyPageSize = ref(20)
 const totalTransactions = ref(0)
 const exportingHistory = ref(false)
+
+// Nhập tồn đầu kỳ từ Excel
+const showOpeningStockImport = ref(false)
+
+/** Sau khi nhập tồn đầu kỳ: tải lại tồn kho và lịch sử (nếu đang xem). */
+function onOpeningStockImported() {
+  fetchStocks()
+  if (activeTab.value === 'history') fetchTransactions()
+}
 
 // Reconcile modal state
 const reconciling = ref(false)

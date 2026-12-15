@@ -1,3 +1,5 @@
+import * as ExcelJS from 'exceljs';
+import { SUPPLIER_FORM } from '../../common/excel/excel-forms';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
@@ -328,6 +330,41 @@ describe('SuppliersService (ERP-01)', () => {
       const buffer = await service.exportSuppliersToExcel();
       expect(buffer).toBeInstanceOf(Buffer);
       expect(buffer.length).toBeGreaterThan(0);
+    });
+
+    it('XLS-02: file xuất NCC cùng bộ cột với mẫu nhập, ô trống không ghi "-", có sheet Huong_Dan', async () => {
+      supplierModel.find.mockReturnValue({
+        sort: jest.fn().mockReturnValue({
+          limit: jest.fn().mockReturnValue({
+            exec: jest.fn().mockResolvedValue([
+              {
+                code: 'NCC-0002',
+                name: 'Cửa hàng B',
+                phone: '0912345678',
+                status: 'INACTIVE',
+              },
+            ]),
+          }),
+        }),
+      });
+
+      const buffer = await service.exportSuppliersToExcel();
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(buffer as unknown as ExcelJS.Buffer);
+      const sheet = wb.getWorksheet('Du_Lieu')!;
+      const headers: string[] = [];
+      sheet.getRow(1).eachCell((c) => headers.push(c.text));
+      expect(headers).toEqual(SUPPLIER_FORM.columns.map((c) => c.header));
+
+      const row = sheet.getRow(2);
+      const cellOf = (key: string) =>
+        row.getCell(SUPPLIER_FORM.columns.findIndex((c) => c.key === key) + 1)
+          .text;
+      expect(cellOf('email')).toBe('');
+      expect(cellOf('contactPerson')).toBe('');
+      expect(cellOf('phone')).toBe('0912345678');
+      expect(cellOf('status')).toBe('Ngừng hợp tác');
+      expect(wb.getWorksheet('Huong_Dan')).toBeDefined();
     });
   });
 });

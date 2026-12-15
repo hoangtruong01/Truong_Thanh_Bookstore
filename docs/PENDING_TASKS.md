@@ -19,7 +19,7 @@
 | **XLS-01** | Shared Validation Pipeline Import Excel & Audit Batch | Fullstack / Data | P2 | ✅ Đã hoàn thành | Vừa |
 | **SEC-01** | Bảo vệ Endpoint Upload Excel (Magic Bytes, Size, Traversal) | Backend / Sec | P2 | ✅ Đã hoàn thành | Dễ |
 | **SEC-02** | Phân quyền RBAC Import/Export theo từng Entity Type | Backend / Auth | P2 | ✅ Đã hoàn thành | Dễ |
-| **XLS-02** | Đồng bộ file Excel tải xuống ↔ nhập lên: bộ cột chung, sheet `Du_Lieu` + `Huong_Dan` (Sản phẩm, NCC, Tồn đầu kỳ) | Backend / Data | P2 | ✅ Đã hoàn thành (15/12/2026) | Vừa |
+| **XLS-02** | Đồng bộ file Excel tải xuống ↔ nhập lên: bộ cột chung, sheet `Du_Lieu` + `Huong_Dan` (Sản phẩm, NCC, Tồn đầu kỳ); UI Xuất/Nhập Excel màn Nhà cung cấp và Nhập tồn đầu kỳ màn Kho hàng | Fullstack / Data | P2 | ✅ Đã hoàn thành (15/12/2026) | Vừa |
 | **CASH-01** | Export Sổ quỹ Chuẩn hóa Bộ lọc & Bổ sung Thống kê | Fullstack / Finance | P2 | ✅ Đã hoàn thành | Dễ |
 | **DOC-01** | Đồng bộ Toàn diện Tài liệu Dự án với Source Code | Docs / Arch | P2 | ✅ Đã hoàn thành | Dễ |
 | **ACC-01** | Khảo sát & Đặc tả Kế toán/Thuế (Chưa tự ý code hạch toán) | BA / Planning | P1 | 🔵 Đang khảo sát | Khó |
