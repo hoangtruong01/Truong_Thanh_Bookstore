@@ -207,7 +207,13 @@ export class ReportsService {
     const end = parseVnDayEnd(endDate || today);
     assertValidDateOrder(start, end);
 
-    const allowed: RevenueChannel[] = ['ALL', 'POS', 'WEB', 'MOBILE', 'WHOLESALE'];
+    const allowed: RevenueChannel[] = [
+      'ALL',
+      'POS',
+      'WEB',
+      'MOBILE',
+      'WHOLESALE',
+    ];
     const normalizedChannel = allowed.includes(channel as RevenueChannel)
       ? (channel as RevenueChannel)
       : 'ALL';

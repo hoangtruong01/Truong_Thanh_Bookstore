@@ -54,7 +54,8 @@ export class ReportsController {
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
   @ApiOperation({
-    summary: 'Cập nhật cấu hình báo cáo (chỉ ADMIN): doanh thu gồm/không gồm phí ship',
+    summary:
+      'Cập nhật cấu hình báo cáo (chỉ ADMIN): doanh thu gồm/không gồm phí ship',
   })
   updateSettings(
     @Body() dto: UpdateReportSettingsDto,

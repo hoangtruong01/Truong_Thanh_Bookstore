@@ -422,22 +422,30 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
   });
   const fakeOrderModel = {
     find: jest.fn((filter: Record<string, any>) => {
-      const refundRange = filter['refundHistory.refundedAt'] as DateRange | undefined;
+      const refundRange = filter['refundHistory.refundedAt'] as
+        | DateRange
+        | undefined;
       if (refundRange) {
         return leanChain(
           seedOrders.filter((o) =>
-            (o.refundHistory ?? []).some((h) => inRange(h.refundedAt, refundRange)),
+            (o.refundHistory ?? []).some((h) =>
+              inRange(h.refundedAt, refundRange),
+            ),
           ),
         );
       }
-      const saleRange = filter.$or[0].$and[1].$or[0].revenueRecognizedAt as DateRange;
+      const saleRange = filter.$or[0].$and[1].$or[0]
+        .revenueRecognizedAt as DateRange;
       return leanChain(
         seedOrders.filter((o) => {
           const closed =
             o.orderStatus === OrderStatus.CANCELLED ||
             o.orderStatus === OrderStatus.RETURNED;
           if (closed) return inRange(o.revenueRecognizedAt, saleRange);
-          return isRealized(o) && inRange(o.revenueRecognizedAt ?? o.createdAt, saleRange);
+          return (
+            isRealized(o) &&
+            inRange(o.revenueRecognizedAt ?? o.createdAt, saleRange)
+          );
         }),
       );
     }),
@@ -540,7 +548,12 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
       const revenueByRange = (await reportsService.getRevenue(
         startStr,
         endStr,
-      )) as Array<{ _id: string; total: number; count: number; refund: number }>;
+      )) as Array<{
+        _id: string;
+        total: number;
+        count: number;
+        refund: number;
+      }>;
 
       expect(revenueByRange.length).toBe(2);
       const todayEntry = revenueByRange.find(

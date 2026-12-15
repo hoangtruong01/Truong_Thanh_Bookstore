@@ -1,3 +1,5 @@
+import type { Types } from 'mongoose';
+
 /**
  * DI-01: Định nghĩa doanh thu dùng chung cho mọi báo cáo (dashboard, báo cáo doanh thu, AI).
  *
@@ -61,7 +63,7 @@ export interface PosOrderLike {
   totalRefundedAmount?: number;
   createdAt?: Date | string;
   items?: Array<{
-    product?: unknown;
+    product?: string | Types.ObjectId;
     unit?: string;
     quantity?: number;
     baseQuantity?: number;
@@ -73,7 +75,7 @@ export interface PosOrderLike {
     refundedAt?: Date | string;
     totalRefundAmount?: number;
     items?: Array<{
-      product?: unknown;
+      product?: string | Types.ObjectId;
       unit?: string;
       baseQuantity?: number;
       condition?: string;
@@ -124,7 +126,11 @@ const n = (v: unknown): number => {
   return Number.isFinite(x) ? x : 0;
 };
 
-function inRange(date: Date | string | undefined | null, start: Date, end: Date) {
+function inRange(
+  date: Date | string | undefined | null,
+  start: Date,
+  end: Date,
+) {
   if (!date) return false;
   const t = new Date(date).getTime();
   return t >= start.getTime() && t <= end.getTime();
@@ -159,15 +165,17 @@ function onlineReturnableCogs(order: OnlineOrderLike): number {
 }
 
 function posLineUnitCostMatcher(order: PosOrderLike) {
-  return (product: unknown, unit?: string): number => {
+  return (
+    product: string | Types.ObjectId | undefined,
+    unit?: string,
+  ): number => {
     const pid = String(product ?? '');
     const lines = (order.items || []).filter(
       (it) => String(it.product ?? '') === pid,
     );
     const line =
       lines.find(
-        (it) =>
-          unit && it.unit && it.unit.toLowerCase() === unit.toLowerCase(),
+        (it) => unit && it.unit && it.unit.toLowerCase() === unit.toLowerCase(),
       ) ?? lines[0];
     return n(line?.costPrice); // giá vốn theo đơn vị cơ bản
   };
@@ -183,7 +191,9 @@ export interface BuildRevenueInput {
   posRefunds: PosOrderLike[];
 }
 
-export function buildDailyRevenueRows(input: BuildRevenueInput): RevenueDayRow[] {
+export function buildDailyRevenueRows(
+  input: BuildRevenueInput,
+): RevenueDayRow[] {
   const { start, end, includeShipping } = input;
   const days = new Map<string, Acc>();
   const day = (key: string): Acc => {

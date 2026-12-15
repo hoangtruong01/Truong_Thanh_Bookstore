@@ -66,7 +66,10 @@ describe('DI-01 buildDailyRevenueRows', () => {
     });
 
     it('excludes shipping from revenue and profit when revenueIncludesShipping = false', () => {
-      const [row] = build({ includeShipping: false, onlineSales: [onlineOrder()] });
+      const [row] = build({
+        includeShipping: false,
+        onlineSales: [onlineOrder()],
+      });
       expect(row.total).toBe(180_000);
       expect(row.shippingFee).toBe(30_000); // vẫn báo riêng để tham khảo
       expect(row.grossProfit).toBe(60_000);
@@ -80,7 +83,9 @@ describe('DI-01 buildDailyRevenueRows', () => {
         items: [{ costPrice: 60_000, quantity: 2, returnedQuantity: 1 }],
         refundHistory: [{ amount: 105_000, refundedAt: at('2026-12-20') }],
       });
-      const rows = byDay(build({ onlineSales: [order], onlineRefunds: [order] }));
+      const rows = byDay(
+        build({ onlineSales: [order], onlineRefunds: [order] }),
+      );
 
       expect(rows['2026-12-10'].total).toBe(210_000);
       expect(rows['2026-12-10'].refund).toBe(0);
@@ -99,7 +104,9 @@ describe('DI-01 buildDailyRevenueRows', () => {
         orderStatus: 'CANCELLED',
         refundHistory: [{ amount: 210_000, refundedAt: at('2026-12-12') }],
       });
-      const rows = byDay(build({ onlineSales: [order], onlineRefunds: [order] }));
+      const rows = byDay(
+        build({ onlineSales: [order], onlineRefunds: [order] }),
+      );
       expect(rows['2026-12-10'].total).toBe(210_000);
       expect(rows['2026-12-12'].total).toBe(-210_000);
       expect(rows['2026-12-12'].returnedCogs).toBe(120_000);
@@ -116,7 +123,11 @@ describe('DI-01 buildDailyRevenueRows', () => {
         refundHistory: [{ amount: 210_000, refundedAt: at('2026-12-12') }],
       });
       const rows = byDay(
-        build({ includeShipping: false, onlineSales: [order], onlineRefunds: [order] }),
+        build({
+          includeShipping: false,
+          onlineSales: [order],
+          onlineRefunds: [order],
+        }),
       );
       expect(rows['2026-12-10'].total).toBe(180_000);
       expect(rows['2026-12-12'].refund).toBe(180_000);
@@ -130,7 +141,9 @@ describe('DI-01 buildDailyRevenueRows', () => {
         revenueRecognizedAt: undefined,
         refundHistory: [{ amount: 210_000, refundedAt: at('2026-12-12') }],
       });
-      expect(build({ onlineSales: [legacy], onlineRefunds: [legacy] })).toEqual([]);
+      expect(build({ onlineSales: [legacy], onlineRefunds: [legacy] })).toEqual(
+        [],
+      );
     });
 
     it('counts a refund made this month for a sale recognised last month only in this month', () => {
@@ -163,8 +176,22 @@ describe('DI-01 buildDailyRevenueRows', () => {
       totalRefundedAmount: 0,
       createdAt: at('2026-12-15'),
       items: [
-        { product: 'p1', unit: 'hộp', quantity: 1, baseQuantity: 20, conversionRatio: 20, costPrice: 4_000 },
-        { product: 'p1', unit: 'cây', quantity: 5, baseQuantity: 5, conversionRatio: 1, costPrice: 4_000 },
+        {
+          product: 'p1',
+          unit: 'hộp',
+          quantity: 1,
+          baseQuantity: 20,
+          conversionRatio: 20,
+          costPrice: 4_000,
+        },
+        {
+          product: 'p1',
+          unit: 'cây',
+          quantity: 5,
+          baseQuantity: 5,
+          conversionRatio: 1,
+          costPrice: 4_000,
+        },
       ],
       refundHistory: [],
       ...over,
@@ -172,7 +199,12 @@ describe('DI-01 buildDailyRevenueRows', () => {
 
     it('uses base-unit cost × base quantity for COGS', () => {
       const [row] = build({ posSales: [posOrder()] });
-      expect(row).toMatchObject({ total: 180_000, cogs: 100_000, grossProfit: 80_000, count: 1 });
+      expect(row).toMatchObject({
+        total: 180_000,
+        cogs: 100_000,
+        grossProfit: 80_000,
+        count: 1,
+      });
     });
 
     it('subtracts each refund round on its own date; only GOOD returns reverse COGS', () => {
@@ -182,38 +214,79 @@ describe('DI-01 buildDailyRevenueRows', () => {
           {
             refundedAt: at('2026-12-16'),
             totalRefundAmount: 10_000,
-            items: [{ product: 'p1', unit: 'cây', baseQuantity: 2, condition: 'GOOD' }],
+            items: [
+              {
+                product: 'p1',
+                unit: 'cây',
+                baseQuantity: 2,
+                condition: 'GOOD',
+              },
+            ],
           },
           {
             refundedAt: at('2026-12-18'),
             totalRefundAmount: 20_000,
-            items: [{ product: 'p1', unit: 'cây', baseQuantity: 3, condition: 'DAMAGED' }],
+            items: [
+              {
+                product: 'p1',
+                unit: 'cây',
+                baseQuantity: 3,
+                condition: 'DAMAGED',
+              },
+            ],
           },
         ],
       });
       const rows = byDay(build({ posSales: [order], posRefunds: [order] }));
       expect(rows['2026-12-15'].total).toBe(180_000);
-      expect(rows['2026-12-16']).toMatchObject({ refund: 10_000, total: -10_000, returnedCogs: 8_000 });
+      expect(rows['2026-12-16']).toMatchObject({
+        refund: 10_000,
+        total: -10_000,
+        returnedCogs: 8_000,
+      });
       // Hàng hỏng không nhập lại kho → không giảm giá vốn (ghi nhận tổn thất)
-      expect(rows['2026-12-18']).toMatchObject({ refund: 20_000, returnedCogs: 0 });
+      expect(rows['2026-12-18']).toMatchObject({
+        refund: 20_000,
+        returnedCogs: 0,
+      });
     });
 
     it('legacy POS refunds without refund history stay on the sale date (no refund date known)', () => {
       const legacy = posOrder({
         totalRefundedAmount: 9_000,
         items: [
-          { product: 'p1', unit: 'cây', quantity: 5, baseQuantity: 5, conversionRatio: 1, costPrice: 4_000, returnedQuantity: 2 },
+          {
+            product: 'p1',
+            unit: 'cây',
+            quantity: 5,
+            baseQuantity: 5,
+            conversionRatio: 1,
+            costPrice: 4_000,
+            returnedQuantity: 2,
+          },
         ],
       });
       const [row] = build({ posSales: [legacy] });
-      expect(row).toMatchObject({ refund: 9_000, total: 171_000, returnedCogs: 8_000 });
+      expect(row).toMatchObject({
+        refund: 9_000,
+        total: 171_000,
+        returnedCogs: 8_000,
+      });
     });
   });
 
   it('combines online and POS on the same day and rounds money to whole đồng', () => {
     const rows = build({
-      onlineSales: [onlineOrder({ revenueRecognizedAt: at('2026-12-15'), total: 100_000.4, shippingFee: 0 })],
-      posSales: [{ finalAmount: 50_000.4, createdAt: at('2026-12-15'), items: [] }],
+      onlineSales: [
+        onlineOrder({
+          revenueRecognizedAt: at('2026-12-15'),
+          total: 100_000.4,
+          shippingFee: 0,
+        }),
+      ],
+      posSales: [
+        { finalAmount: 50_000.4, createdAt: at('2026-12-15'), items: [] },
+      ],
     });
     expect(rows).toHaveLength(1);
     expect(rows[0].count).toBe(2);

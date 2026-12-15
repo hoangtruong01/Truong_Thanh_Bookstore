@@ -69,8 +69,10 @@ export class RevenueMetricsService {
   }
 
   private posTypeFilter(channel: RevenueChannel): Record<string, unknown> {
-    if (channel === 'WHOLESALE') return { customerType: POSCustomerType.WHOLESALE };
-    if (channel === 'POS') return { customerType: { $ne: POSCustomerType.WHOLESALE } };
+    if (channel === 'WHOLESALE')
+      return { customerType: POSCustomerType.WHOLESALE };
+    if (channel === 'POS')
+      return { customerType: { $ne: POSCustomerType.WHOLESALE } };
     return {};
   }
 
@@ -84,78 +86,89 @@ export class RevenueMetricsService {
     const wantOnline = channel !== 'POS' && channel !== 'WHOLESALE';
     const wantPos = channel !== 'WEB' && channel !== 'MOBILE';
 
-    const [onlineSales, onlineRefunds, posSales, posRefunds] = await Promise.all([
-      wantOnline && this.orderModel
-        ? this.orderModel
-            .find({
-              ...this.onlineSourceFilter(channel),
-              $or: [
-                // Đơn đang hợp lệ: đã thanh toán hoặc đã giao/hoàn tất.
-                {
-                  orderStatus: { $nin: [OrderStatus.CANCELLED, OrderStatus.RETURNED] },
-                  $and: [
-                    {
-                      $or: [
-                        { paymentStatus: PaymentStatus.PAID },
-                        {
-                          orderStatus: {
-                            $in: [OrderStatus.DELIVERED, OrderStatus.COMPLETED],
+    const [onlineSales, onlineRefunds, posSales, posRefunds] =
+      await Promise.all([
+        wantOnline && this.orderModel
+          ? this.orderModel
+              .find({
+                ...this.onlineSourceFilter(channel),
+                $or: [
+                  // Đơn đang hợp lệ: đã thanh toán hoặc đã giao/hoàn tất.
+                  {
+                    orderStatus: {
+                      $nin: [OrderStatus.CANCELLED, OrderStatus.RETURNED],
+                    },
+                    $and: [
+                      {
+                        $or: [
+                          { paymentStatus: PaymentStatus.PAID },
+                          {
+                            orderStatus: {
+                              $in: [
+                                OrderStatus.DELIVERED,
+                                OrderStatus.COMPLETED,
+                              ],
+                            },
                           },
-                        },
-                      ],
+                        ],
+                      },
+                      {
+                        $or: [
+                          { revenueRecognizedAt: range },
+                          {
+                            revenueRecognizedAt: { $exists: false },
+                            createdAt: range,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                  // Đơn đã hủy/trả nhưng từng được ghi nhận doanh thu: vẫn tính vào
+                  // ngày ghi nhận, tiền hoàn trừ vào ngày hoàn.
+                  {
+                    orderStatus: {
+                      $in: [OrderStatus.CANCELLED, OrderStatus.RETURNED],
                     },
-                    {
-                      $or: [
-                        { revenueRecognizedAt: range },
-                        { revenueRecognizedAt: { $exists: false }, createdAt: range },
-                      ],
-                    },
-                  ],
-                },
-                // Đơn đã hủy/trả nhưng từng được ghi nhận doanh thu: vẫn tính vào
-                // ngày ghi nhận, tiền hoàn trừ vào ngày hoàn.
-                {
-                  orderStatus: { $in: [OrderStatus.CANCELLED, OrderStatus.RETURNED] },
-                  revenueRecognizedAt: range,
-                },
-              ],
-            })
-            .select(ONLINE_SALE_FIELDS)
-            .lean<OnlineOrderLike[]>()
-            .exec()
-        : Promise.resolve([] as OnlineOrderLike[]),
-      wantOnline && this.orderModel
-        ? this.orderModel
-            .find({
-              ...this.onlineSourceFilter(channel),
-              'refundHistory.refundedAt': range,
-            })
-            .select(ONLINE_REFUND_FIELDS)
-            .lean<OnlineOrderLike[]>()
-            .exec()
-        : Promise.resolve([] as OnlineOrderLike[]),
-      wantPos && this.posOrderModel
-        ? this.posOrderModel
-            .find({
-              ...this.posTypeFilter(channel),
-              status: { $ne: POSOrderStatus.CANCELLED },
-              createdAt: range,
-            })
-            .select(POS_SALE_FIELDS)
-            .lean<PosOrderLike[]>()
-            .exec()
-        : Promise.resolve([] as PosOrderLike[]),
-      wantPos && this.posOrderModel
-        ? this.posOrderModel
-            .find({
-              ...this.posTypeFilter(channel),
-              'refundHistory.refundedAt': range,
-            })
-            .select(POS_REFUND_FIELDS)
-            .lean<PosOrderLike[]>()
-            .exec()
-        : Promise.resolve([] as PosOrderLike[]),
-    ]);
+                    revenueRecognizedAt: range,
+                  },
+                ],
+              })
+              .select(ONLINE_SALE_FIELDS)
+              .lean<OnlineOrderLike[]>()
+              .exec()
+          : Promise.resolve([] as OnlineOrderLike[]),
+        wantOnline && this.orderModel
+          ? this.orderModel
+              .find({
+                ...this.onlineSourceFilter(channel),
+                'refundHistory.refundedAt': range,
+              })
+              .select(ONLINE_REFUND_FIELDS)
+              .lean<OnlineOrderLike[]>()
+              .exec()
+          : Promise.resolve([] as OnlineOrderLike[]),
+        wantPos && this.posOrderModel
+          ? this.posOrderModel
+              .find({
+                ...this.posTypeFilter(channel),
+                status: { $ne: POSOrderStatus.CANCELLED },
+                createdAt: range,
+              })
+              .select(POS_SALE_FIELDS)
+              .lean<PosOrderLike[]>()
+              .exec()
+          : Promise.resolve([] as PosOrderLike[]),
+        wantPos && this.posOrderModel
+          ? this.posOrderModel
+              .find({
+                ...this.posTypeFilter(channel),
+                'refundHistory.refundedAt': range,
+              })
+              .select(POS_REFUND_FIELDS)
+              .lean<PosOrderLike[]>()
+              .exec()
+          : Promise.resolve([] as PosOrderLike[]),
+      ]);
 
     return {
       includeShipping: revenueIncludesShipping,
