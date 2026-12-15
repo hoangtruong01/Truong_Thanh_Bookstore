@@ -492,7 +492,8 @@ git push origin feature/FE-08-image-uploader-admin
 | ID | Ưu tiên | Việc | Ghi chú |
 | :--- | :--- | :--- | :--- |
 | ~~SEO-TASK-011~~ ✅ | P1 | Sitemap động `GET /api/seo/sitemap.xml` + rewrite `/sitemap.xml` | Xong 2026-11-10. Khi deploy: đặt `SITE_URL` trên Render, deploy backend trước frontend |
-| SEO-TASK-009b | P1 | Phân trang `?page=` + link danh mục dạng `<router-link>` | Làm sau khi tách component storefront |
+| ~~SEO-TASK-009b~~ ✅ | P1 | Phân trang `?page=` + link danh mục dạng `<router-link>` | Xong 2026-12-15: ProductList phân trang bằng link `?page=` (canonical giữ page>1), MegaMenu/MobileDrawer dùng link, sản phẩm nổi bật trỏ slug thay vì URL tìm kiếm. Chưa commit |
+| PERF-AUTH-01 | P1 | Splash chờ `/auth/profile` chặn render mọi trang (LCP chậm) | S3 — luồng auth, cần duyệt. Xem báo cáo Lighthouse 2026-12-15 |
 | SEO-TASK-012 | P1 | Xác minh `TRUST_PROXY` trên production (đã có ở 99b4309) | Kiểm tra số hop qua Vercel `/api` rewrite |
 | SEO-TASK-013 | P1 | Ảnh sản phẩm base64 → lưu file/CDN | Cần duyệt, có migration |
 | SEO-TASK-014 | P2 | Prerender/edge meta cho bot mạng xã hội | Cần duyệt |

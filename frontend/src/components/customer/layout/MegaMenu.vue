@@ -43,10 +43,11 @@
           <div class="text-[10px] font-black text-slate-400 uppercase tracking-widest px-3 mb-2">
             Danh mục sản phẩm
           </div>
-          <button
+          <router-link
             v-for="cat in parentCategories"
             :key="cat._id"
-            type="button"
+            :to="categoryLink(cat._id)"
+            data-testid="mega-menu-root"
             class="w-full text-left px-4 py-3 rounded-2xl text-xs font-extrabold transition-all flex items-center justify-between group/item"
             :class="
               activeParent?._id === cat._id
@@ -54,7 +55,7 @@
                 : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
             "
             @mouseenter="activeParent = cat"
-            @click="navigateToCategory(cat._id)"
+            @click="showMenu = false"
           >
             <span class="truncate text-slate-700" :class="{ 'text-white': activeParent?._id === cat._id }">{{
               cat.name
@@ -70,7 +71,7 @@
             >
               <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
             </svg>
-          </button>
+          </router-link>
         </div>
 
         <!-- Right Panel: Subcategories or Products -->
@@ -81,13 +82,13 @@
                 <span class="w-2.5 h-2.5 rounded-full bg-[#dc2626]"></span>
                 {{ activeParent.name }}
               </h3>
-              <button
-                type="button"
+              <router-link
+                :to="categoryLink(activeParent._id)"
                 class="text-[11px] font-bold text-[#dc2626] hover:text-[#b91c1c] transition-colors cursor-pointer"
-                @click="navigateToCategory(activeParent._id)"
+                @click="showMenu = false"
               >
                 Xem tất cả &gt;
-              </button>
+              </router-link>
             </div>
 
             <!-- Subcategories Grid (if any subcategories exist) -->
@@ -122,7 +123,7 @@
                 <router-link
                   v-for="prod in activeParent.products.slice(0, 4)"
                   :key="prod._id"
-                  :to="`/products?q=${encodeURIComponent(prod.name)}`"
+                  :to="`/products/${prod.slug || prod._id}`"
                   class="flex items-center gap-3 p-2.5 rounded-2xl border border-slate-100 hover:border-slate-200 hover:shadow-xs transition-all group/prod cursor-pointer"
                   @click="showMenu = false"
                 >
@@ -177,7 +178,6 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import type { Category } from '@/types'
 import { formatCurrency } from '@/utils/helpers'
 import { getChildCategories } from '@/utils/category'
@@ -190,7 +190,6 @@ const props = defineProps<{
   parentCategories: Category[]
 }>()
 
-const router = useRouter()
 const showMenu = ref(false)
 const activeParent = ref<Category | null>(null)
 
@@ -216,8 +215,8 @@ function childrenOf(parentId: string) {
   return getChildCategories(props.categories, parentId)
 }
 
-function navigateToCategory(categoryId: string) {
-  showMenu.value = false
-  router.push(`/products?category=${categoryId}`)
+/** Link danh mục dạng <a href> để bot crawl được (SEO), thay cho button + router.push. */
+function categoryLink(categoryId: string) {
+  return `/products?category=${categoryId}`
 }
 </script>

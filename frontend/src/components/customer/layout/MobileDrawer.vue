@@ -8,15 +8,14 @@
     <div class="space-y-2">
       <div class="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Danh mục sản phẩm</div>
       <div class="grid grid-cols-2 gap-2">
-        <button
+        <router-link
           v-for="cat in parentCategories"
           :key="cat._id"
-          type="button"
+          :to="`/products?category=${cat._id}`"
           class="text-left px-3 py-2.5 rounded-xl text-xs font-bold bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer"
-          @click="navigateToCategory(cat._id)"
         >
           {{ cat.name }}
-        </button>
+        </router-link>
       </div>
     </div>
 
@@ -100,7 +99,6 @@
 </template>
 
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
 import type { Category } from '@/types'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
@@ -120,10 +118,6 @@ const emit = defineEmits<{
 
 const authStore = useAuthStore()
 const cartStore = useCartStore()
-const router = useRouter()
-
-// The drawer closes itself through SiteHeader's route watcher once navigation happens.
-function navigateToCategory(categoryId: string) {
-  router.push(`/products?category=${categoryId}`)
-}
+// Category links are real <a href> (crawlable). The drawer closes itself through
+// SiteHeader's route watcher once navigation happens.
 </script>

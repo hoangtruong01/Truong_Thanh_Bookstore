@@ -28,15 +28,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed } from "vue";
+import { ref, onMounted, onUnmounted, computed, defineAsyncComponent } from "vue";
 import { useI18n } from "vue-i18n";
 import { categoryService } from "@/services/category.service";
 import type { Category } from "@/types";
 import ProfileModal from "@/components/ProfileModal.vue";
-import ChatWidget from "@/components/ChatWidget.vue";
-import EntryAdPopup from "@/components/EntryAdPopup.vue";
 import SiteHeader from "@/components/customer/layout/SiteHeader.vue";
 import SiteFooter from "@/components/customer/layout/SiteFooter.vue";
+
+// PERF: widget chat và popup quảng cáo không cần cho lần hiển thị đầu → tách chunk, tải sau.
+const ChatWidget = defineAsyncComponent(() => import("@/components/ChatWidget.vue"));
+const EntryAdPopup = defineAsyncComponent(() => import("@/components/EntryAdPopup.vue"));
 
 const showProfile = ref(false);
 const allCategories = ref<Category[]>([]);

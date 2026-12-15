@@ -70,6 +70,7 @@
             <span class="text-xs text-slate-500 font-bold whitespace-nowrap">Sắp xếp theo:</span>
             <select
               v-model="sortBy"
+              aria-label="Sắp xếp sản phẩm"
               class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#dc2626] cursor-pointer"
               @change="applyFilters"
             >
@@ -120,35 +121,48 @@
           </div>
 
           <!-- Pagination -->
-          <div v-if="totalPages > 1" class="flex justify-center items-center gap-2 pt-4">
-            <button
-              :disabled="currentPage === 1"
-              class="w-9 h-9 border border-slate-200 rounded-xl flex items-center justify-center hover:bg-slate-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              @click="changePage(currentPage - 1)"
+          <!-- SEO-TASK-009b: phân trang bằng link ?page= (crawl được), trang 1 không có ?page -->
+          <nav v-if="totalPages > 1" aria-label="Phân trang" class="flex justify-center items-center gap-2 pt-4" data-testid="pagination">
+            <router-link
+              v-if="currentPage > 1"
+              :to="pageLink(currentPage - 1)"
+              rel="prev"
+              aria-label="Trang trước"
+              class="w-9 h-9 border border-slate-200 rounded-xl flex items-center justify-center hover:bg-slate-50 transition-colors"
             >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
+            </router-link>
+            <span v-else aria-hidden="true" class="w-9 h-9 border border-slate-200 rounded-xl flex items-center justify-center opacity-40">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-            </button>
+            </span>
 
             <div class="flex items-center gap-1">
-              <button
+              <router-link
                 v-for="p in visiblePages"
                 :key="p"
-                class="w-9 h-9 text-xs font-bold rounded-xl transition-all cursor-pointer"
+                :to="pageLink(p)"
+                :aria-label="`Trang ${p}`"
+                :aria-current="p === currentPage ? 'page' : undefined"
+                class="w-9 h-9 text-xs font-bold rounded-xl transition-all flex items-center justify-center"
                 :class="[p === currentPage ? 'bg-[#dc2626] text-white shadow-xs' : 'hover:bg-slate-100 text-slate-700 border border-slate-200']"
-                @click="changePage(p)"
               >
                 {{ p }}
-              </button>
+              </router-link>
             </div>
 
-            <button
-              :disabled="currentPage === totalPages"
-              class="w-9 h-9 border border-slate-200 rounded-xl flex items-center justify-center hover:bg-slate-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              @click="changePage(currentPage + 1)"
+            <router-link
+              v-if="currentPage < totalPages"
+              :to="pageLink(currentPage + 1)"
+              rel="next"
+              aria-label="Trang sau"
+              class="w-9 h-9 border border-slate-200 rounded-xl flex items-center justify-center hover:bg-slate-50 transition-colors"
             >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
+            </router-link>
+            <span v-else aria-hidden="true" class="w-9 h-9 border border-slate-200 rounded-xl flex items-center justify-center opacity-40">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
-            </button>
-          </div>
+            </span>
+          </nav>
         </div>
       </div>
     </div>
@@ -222,7 +236,7 @@ useSeoMeta(() => {
   return {
     title: pageHeading.value,
     description,
-    canonicalQuery: ['category', 'productType'],
+    canonicalQuery: ['category', 'productType', 'page'],
     robots: indexable ? INDEX_ROBOTS : NOINDEX_ROBOTS,
   }
 })
@@ -234,8 +248,29 @@ const loading = ref(true)
 
 const totalProducts = ref(0)
 const totalPages = ref(1)
-const currentPage = ref(1)
+/** Đọc ?page= hợp lệ (số nguyên ≥ 1), sai định dạng => trang 1. */
+function parsePage(raw: unknown): number {
+  const n = Number(Array.isArray(raw) ? raw[0] : raw)
+  return Number.isInteger(n) && n >= 1 ? n : 1
+}
+
+const currentPage = ref(parsePage(route.query.page))
 const limit = 16
+
+/** Link tới trang `page`, giữ các query khác; trang 1 bỏ ?page để trùng URL gốc. */
+function pageLink(page: number) {
+  return { path: '/products', query: { ...route.query, page: page > 1 ? String(page) : undefined } }
+}
+
+/** Về trang 1 khi đổi bộ lọc cục bộ: nếu URL đang có ?page thì xóa (watcher sẽ tải lại). */
+function resetPageAndFetch() {
+  currentPage.value = 1
+  if (route.query.page) {
+    router.replace({ query: { ...route.query, page: undefined } })
+  } else {
+    fetchProducts()
+  }
+}
 
 // Filter values
 const searchQuery = ref((route.query.q as string) || '')
@@ -287,8 +322,7 @@ const visiblePages = computed(() => {
 watch(
   [selectedBrands, selectedAuthors, selectedPublishers],
   () => {
-    currentPage.value = 1
-    fetchProducts()
+    resetPageAndFetch()
   },
   { deep: true },
 )
@@ -308,13 +342,21 @@ onMounted(() => {
 
 watch(
   () => route.query,
-  (newQuery) => {
+  (newQuery, oldQuery) => {
+    currentPage.value = parsePage(newQuery.page)
+    const { page: _newPage, ...newRest } = newQuery
+    const { page: _oldPage, ...oldRest } = oldQuery || {}
+    if (JSON.stringify(newRest) === JSON.stringify(oldRest)) {
+      // Chỉ đổi trang: giữ nguyên bộ lọc cục bộ, tải trang mới và cuộn lên đầu.
+      fetchProducts()
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
     selectedCategory.value = (newQuery.category as string) || ''
     selectedProductType.value = (newQuery.productType as string) || ''
     searchQuery.value = (newQuery.q as string) || ''
     isDiscounted.value = newQuery.discounted === 'true'
     selectedSubOption.value = ''
-    currentPage.value = 1
     fetchProducts()
   },
 )
@@ -361,6 +403,7 @@ function selectCategory(catId: string) {
     path: '/products',
     query: {
       ...route.query,
+      page: undefined,
       category: catId || undefined,
     },
   })
@@ -373,6 +416,7 @@ function selectProductType(type: string) {
     path: '/products',
     query: {
       ...route.query,
+      page: undefined,
       productType: type || undefined,
     },
   })
@@ -385,6 +429,7 @@ function quickSearch(kw: string) {
     path: '/products',
     query: {
       ...route.query,
+      page: undefined,
       q: kw,
     },
   })
@@ -397,6 +442,7 @@ function clearSearch() {
     path: '/products',
     query: {
       ...route.query,
+      page: undefined,
       q: undefined,
     },
   })
@@ -453,21 +499,11 @@ function clearAllFilters() {
 
 function toggleSubOption(opt: string) {
   selectedSubOption.value = selectedSubOption.value === opt ? '' : opt
-  currentPage.value = 1
-  fetchProducts()
+  resetPageAndFetch()
 }
 
 function applyFilters() {
-  currentPage.value = 1
-  fetchProducts()
-}
-
-function changePage(page: number) {
-  if (page >= 1 && page <= totalPages.value) {
-    currentPage.value = page
-    fetchProducts()
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
+  resetPageAndFetch()
 }
 
 function addToCart(product: Product) {

@@ -13,6 +13,9 @@
 
     <!-- Wishlist Heart Button -->
     <button
+      type="button"
+      :aria-label="isWishlisted ? 'Bỏ khỏi danh sách yêu thích' : 'Thêm vào danh sách yêu thích'"
+      :aria-pressed="isWishlisted"
       class="absolute top-6 right-6 w-8 h-8 bg-white/90 backdrop-blur-xs border border-slate-200/80 rounded-full flex items-center justify-center text-slate-400 hover:text-red-500 hover:scale-105 active:scale-95 transition-all z-20 shadow-xs cursor-pointer"
       @click.stop="onWishlistToggle"
     >

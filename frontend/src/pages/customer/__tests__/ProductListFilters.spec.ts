@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { reactive } from 'vue'
-import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
+import { mount, flushPromises, enableAutoUnmount, RouterLinkStub } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import ProductList from '../ProductList.vue'
 import Breadcrumb from '@/components/Breadcrumb.vue'
@@ -9,11 +9,12 @@ import { categoryService } from '@/services/category.service'
 
 const route = reactive<{ query: Record<string, any> }>({ query: {} })
 const push = vi.fn()
+const replace = vi.fn()
 
 vi.mock('vue-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('vue-router')>()),
   useRoute: () => route,
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, replace }),
 }))
 
 vi.mock('vue-toastification', () => ({
@@ -142,5 +143,73 @@ describe('ProductList page wiring after the FilterSidebar / ActiveFilterChips sp
     await flushPromises()
     await wrapper.findAll('button').find((b) => b.text() === 'Xóa tất cả bộ lọc')!.trigger('click')
     expect(push).toHaveBeenLastCalledWith({ path: '/products' })
+  })
+})
+
+describe('ProductList pagination via ?page= (SEO-TASK-009b)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    setActivePinia(createPinia())
+    route.query = {}
+    vi.mocked(productService.getAll).mockResolvedValue({
+      data: [{ _id: 'p1', name: 'SP 1', slug: 'sp-1', price: 1000, images: [] }],
+      meta: { total: 80, totalPages: 5 },
+    } as any)
+    vi.mocked(categoryService.getAll).mockResolvedValue({ data: categories } as any)
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  })
+
+  function mountWithLinks() {
+    return mount(ProductList, {
+      global: {
+        stubs: { ProductCard: true, SkeletonLoader: true, EmptyState: true, Breadcrumb: true, RouterLink: RouterLinkStub },
+      },
+    })
+  }
+
+  const linkTargets = (wrapper: ReturnType<typeof mountWithLinks>) =>
+    wrapper.find('[data-testid="pagination"]').findAllComponents(RouterLinkStub).map((l: any) => l.props('to'))
+
+  it('reads the page from the URL and renders crawlable page links that keep other query params', async () => {
+    route.query = { category: 'c1', page: '3' }
+    const wrapper = mountWithLinks()
+    await flushPromises()
+
+    expect(lastParams()).toMatchObject({ page: 3, category: 'c1' })
+    const targets = linkTargets(wrapper)
+    // prev (2), pages 1..5, next (4); page 1 has no ?page so it matches the canonical URL
+    expect(targets[0]).toEqual({ path: '/products', query: { category: 'c1', page: '2' } })
+    expect(targets).toContainEqual({ path: '/products', query: { category: 'c1', page: undefined } })
+    expect(targets[targets.length - 1]).toEqual({ path: '/products', query: { category: 'c1', page: '4' } })
+    expect(wrapper.find('[aria-current="page"]').text()).toBe('3')
+  })
+
+  it('falls back to page 1 for an invalid ?page value', async () => {
+    route.query = { page: 'abc' }
+    mountWithLinks()
+    await flushPromises()
+    expect(lastParams()).toMatchObject({ page: 1 })
+  })
+
+  it('a page-only URL change fetches the new page without resetting local filters', async () => {
+    const wrapper = mountWithLinks()
+    await flushPromises()
+    await wrapper.find('select').setValue('price_desc')
+    await flushPromises()
+
+    route.query = { page: '2' }
+    await flushPromises()
+    // sort chosen before the page change is kept
+    expect(lastParams()).toMatchObject({ page: 2, sort: 'price_desc' })
+    expect(window.scrollTo).toHaveBeenCalled()
+  })
+
+  it('changing a local filter on page 3 drops ?page from the URL instead of fetching a stale page', async () => {
+    route.query = { page: '3' }
+    const wrapper = mountWithLinks()
+    await flushPromises()
+
+    await wrapper.find('select').setValue('price_asc')
+    expect(replace).toHaveBeenCalledWith({ query: { page: undefined } })
   })
 })

@@ -42,10 +42,20 @@
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- PERF: Outfit là font biến thiên → 1 file cho dải 400–900 (khớp font-normal…font-black đang dùng).
+         Tải không chặn render: preload rồi đổi sang stylesheet khi xong; noscript làm dự phòng. -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;750;850&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400..900&display=swap"
+      onload="this.onload=null;this.rel='stylesheet'"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@400..900&display=swap"
+      />
+    </noscript>
     <script>
       (function() {
         const theme = localStorage.getItem('theme');

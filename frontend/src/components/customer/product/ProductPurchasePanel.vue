@@ -81,6 +81,8 @@
       <div class="flex items-center gap-3">
         <div class="flex items-center border border-slate-200 rounded-xl bg-slate-50 p-1">
           <button
+            type="button"
+            aria-label="Giảm số lượng"
             :disabled="quantity <= 1"
             class="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-white text-slate-500 font-bold transition-colors disabled:opacity-50"
             @click="changeQuantity(-1)"
@@ -90,12 +92,15 @@
           <input
             v-model.number="quantity"
             type="number"
+            aria-label="Số lượng"
             min="1"
             :max="product.stock"
             class="w-14 text-center bg-transparent border-none focus:outline-none font-bold text-slate-800 text-sm"
             @change="validateQuantity"
           />
           <button
+            type="button"
+            aria-label="Tăng số lượng"
             :disabled="quantity >= product.stock"
             class="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-white text-slate-500 font-bold transition-colors disabled:opacity-50"
             @click="changeQuantity(1)"

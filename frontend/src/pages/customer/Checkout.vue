@@ -92,7 +92,7 @@
             >
               <div class="flex gap-3">
                 <div class="w-12 h-12 rounded-lg bg-slate-50 overflow-hidden border border-slate-100 flex-shrink-0">
-                  <img :src="item.product.images[0] || 'https://images.unsplash.com/photo-1585336261022-680e295ce3fe?w=400'" class="w-full h-full object-cover" />
+                  <img :alt="item.product.name" :src="item.product.images[0] || 'https://images.unsplash.com/photo-1585336261022-680e295ce3fe?w=400'" class="w-full h-full object-cover" />
                 </div>
                 <div class="flex-grow min-w-0">
                   <p class="text-xs font-bold text-slate-800 truncate">{{ item.product.name }}</p>

@@ -92,7 +92,7 @@
             </button>
           </div>
           <div class="w-20 h-20 rounded-xl overflow-hidden bg-slate-50 border border-slate-100 flex-shrink-0">
-            <img :src="item.product.images?.[0] || 'https://images.unsplash.com/photo-1585336261022-680e295ce3fe?w=400'" loading="lazy" decoding="async" class="w-full h-full object-cover" />
+            <img :alt="item.product.name" :src="item.product.images?.[0] || 'https://images.unsplash.com/photo-1585336261022-680e295ce3fe?w=400'" loading="lazy" decoding="async" class="w-full h-full object-cover" />
           </div>
           <div class="flex-grow flex flex-col justify-between">
             <div>
