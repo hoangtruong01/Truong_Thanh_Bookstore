@@ -7,6 +7,7 @@ import { ProductsService } from '../products/products.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { CustomersService } from '../customers/customers.service';
 import { OrderStatus } from '../../common/enums';
+import { RevenueMetricsService } from './revenue/revenue-metrics.service';
 
 describe('ReportsService', () => {
   let service: ReportsService;
@@ -14,8 +15,26 @@ describe('ReportsService', () => {
   let mockProductsService: any;
   let mockInventoryService: any;
   let mockCustomersService: any;
+  let mockRevenueMetrics: { getDailyRows: jest.Mock };
+
+  /** Fake Mongoose model: find(filter).select().lean().exec() → docs chosen by filter. */
+  const fakeModel = (pick: (filter: Record<string, any>) => unknown[]) => ({
+    find: jest.fn((filter: Record<string, any>) => ({
+      select: jest.fn(() => ({
+        lean: jest.fn(() => ({ exec: jest.fn(() => Promise.resolve(pick(filter))) })),
+      })),
+    })),
+  });
+  const isRefundQuery = (filter: Record<string, any>) =>
+    'refundHistory.refundedAt' in filter;
 
   beforeEach(async () => {
+    mockRevenueMetrics = {
+      getDailyRows: jest.fn().mockResolvedValue({
+        includeShipping: true,
+        rows: [{ _id: '2026-08-30', total: 1500000, count: 3 }],
+      }),
+    };
     mockOrdersService = {
       getTodayRevenue: jest.fn().mockResolvedValue(1500000),
       count: jest.fn().mockResolvedValue(120),
@@ -101,6 +120,7 @@ describe('ReportsService', () => {
         { provide: ProductsService, useValue: mockProductsService },
         { provide: InventoryService, useValue: mockInventoryService },
         { provide: CustomersService, useValue: mockCustomersService },
+        { provide: RevenueMetricsService, useValue: mockRevenueMetrics },
       ],
     }).compile();
 
@@ -114,6 +134,15 @@ describe('ReportsService', () => {
   describe('getDashboard', () => {
     it('should aggregate todayRevenue, totalOrders, totalProducts, lowStock and newCustomers', async () => {
       const result = await service.getDashboard();
+      // DI-01: doanh thu hôm nay lấy từ nguồn chung, mọi kênh, từ 00:00 giờ VN
+      expect(mockRevenueMetrics.getDailyRows).toHaveBeenCalledWith(
+        expect.any(Date),
+        expect.any(Date),
+        'ALL',
+      );
+      const [start] = mockRevenueMetrics.getDailyRows.mock.calls[0];
+      expect((start as Date).getUTCHours()).toBe(17);
+      expect(mockOrdersService.getTodayRevenue).not.toHaveBeenCalled();
       expect(result.stats.todayRevenue).toBe(1500000);
       expect(result.stats.totalOrders).toBe(120);
       expect(result.stats.totalProducts).toBe(450);
@@ -127,9 +156,10 @@ describe('ReportsService', () => {
   describe('getRevenue', () => {
     it('uses Vietnam day boundaries independent of server timezone', async () => {
       await service.getRevenue('2026-09-05', '2026-09-05');
-      expect(mockOrdersService.getRevenueByDateRange).toHaveBeenCalledWith(
+      expect(mockRevenueMetrics.getDailyRows).toHaveBeenCalledWith(
         new Date('2026-09-04T17:00:00.000Z'),
         new Date('2026-09-05T16:59:59.999Z'),
+        'ALL',
       );
     });
 
@@ -149,8 +179,8 @@ describe('ReportsService', () => {
     });
     it('should query revenue within date range', async () => {
       const result = await service.getRevenue('2026-08-01', '2026-08-30');
-      expect(result).toBeDefined();
-      expect(mockOrdersService.getRevenueByDateRange).toHaveBeenCalled();
+      expect(result).toEqual([{ _id: '2026-08-30', total: 1500000, count: 3 }]);
+      expect(mockRevenueMetrics.getDailyRows).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -187,238 +217,195 @@ describe('ReportsService', () => {
   });
 
   describe('Sprint 3: NEW-013 & NEW-016 Omnichannel & Category Revenue', () => {
-    it('NEW-013: aggregates omnichannel revenue combining Online + POS with refund deduction and COGS', async () => {
-      // Create mock POSOrderModel with 1 POS order
-      const mockPOSOrderModel: any = {
-        find: jest.fn().mockReturnValue({
-          lean: jest.fn().mockReturnValue({
-            exec: jest.fn().mockResolvedValue([
-              {
-                _id: 'pos-01',
-                invoiceCode: 'HD260905-0001',
-                createdAt: new Date('2026-09-05T03:00:00.000Z'), // 10:00 AM VN
-                subtotal: 2200000,
-                totalDiscountAmount: 200000,
-                finalAmount: 2000000,
-                totalRefundedAmount: 200000, // Net = 1,800,000
-                items: [
-                  {
-                    quantity: 2,
-                    returnedQuantity: 0,
-                    conversionRatio: 1,
-                    costPrice: 500000, // COGS = 1,000,000
-                  },
-                ],
-              },
-            ]),
-          }),
-        }),
+    it('NEW-013 / DI-01: omnichannel revenue = Online + POS, POS refund on its refund date, COGS reversal', async () => {
+      const day = new Date('2026-09-05T03:00:00.000Z'); // 10:00 VN
+      const posOrder = {
+        createdAt: day,
+        subtotal: 2200000,
+        totalDiscountAmount: 200000,
+        finalAmount: 2000000,
+        totalRefundedAmount: 200000,
+        items: [
+          { product: 'p1', unit: 'cái', quantity: 2, baseQuantity: 2, conversionRatio: 1, costPrice: 500000 },
+        ],
+        refundHistory: [
+          {
+            refundId: 'RF-1',
+            refundedAt: day,
+            totalRefundAmount: 200000,
+            items: [{ product: 'p1', unit: 'cái', baseQuantity: 1, condition: 'GOOD' }],
+          },
+        ],
       };
-
+      const onlineOrder = {
+        subtotal: 1000000,
+        discount: 0,
+        shippingFee: 0,
+        total: 1000000,
+        orderStatus: OrderStatus.DELIVERED,
+        createdAt: day,
+        revenueRecognizedAt: day,
+        items: [{ costPrice: 400000, quantity: 1 }],
+      };
       const customReportsService = new ReportsService(
         mockOrdersService,
         mockProductsService,
         mockInventoryService,
         mockCustomersService,
-        mockPOSOrderModel,
+        fakeModel((f) => (isRefundQuery(f) ? [posOrder] : [posOrder])) as any,
+        fakeModel((f) => (isRefundQuery(f) ? [] : [onlineOrder])) as any,
       );
 
-      // Online mock returns: date '2026-09-05', total 1,000,000
-      mockOrdersService.getRevenueByDateRange.mockResolvedValueOnce([
-        {
-          _id: '2026-09-05',
-          subtotal: 1000000,
-          discount: 0,
-          total: 1000000,
-          count: 1,
-        },
-      ]);
+      const result = await customReportsService.getRevenue('2026-09-05', '2026-09-05', 'ALL');
 
-      const result = await customReportsService.getRevenue(
-        '2026-09-05',
-        '2026-09-05',
-        'ALL',
-      );
-
-      expect(result.length).toBe(1);
+      expect(result).toHaveLength(1);
       const row = result[0];
-      // Total net = 1,000,000 (online) + (2,000,000 - 200,000) (pos) = 2,800,000
+      // 1.000.000 (online) + 2.000.000 (POS) − 200.000 (hoàn cùng ngày)
       expect(row.total).toBe(2800000);
       expect(row.refund).toBe(200000);
-      expect(row.cogs).toBe(1000000);
-      expect(row.grossProfit).toBe(1800000); // 2,800,000 - 1,000,000
+      // Giá vốn: 400.000 + 2 × 500.000 − 1 × 500.000 hàng GOOD nhập lại
+      expect(row.cogs).toBe(900000);
+      expect(row.grossProfit).toBe(1900000);
       expect(row.count).toBe(2);
+      // Không còn dùng luồng cũ
+      expect(mockOrdersService.getRevenueByDateRange).not.toHaveBeenCalled();
     });
 
-    describe('BUG-012: getRevenue lọc theo kênh WEB / MOBILE', () => {
-      const webRow = {
-        _id: '2026-09-05',
-        subtotal: 700000,
-        discount: 0,
-        total: 700000,
-        cogs: 300000,
-        count: 2,
+    describe('BUG-012: getRevenue lọc theo kênh (qua RevenueMetricsService)', () => {
+      const day = new Date('2026-09-05T03:00:00.000Z');
+      const webOrder = {
+        subtotal: 700000, discount: 0, shippingFee: 0, total: 700000,
+        orderStatus: OrderStatus.DELIVERED, createdAt: day, revenueRecognizedAt: day,
+        items: [{ costPrice: 150000, quantity: 2 }],
       };
-      const mobileRow = {
-        _id: '2026-09-05',
-        subtotal: 400000,
-        discount: 50000,
-        total: 350000,
-        cogs: 100000,
-        count: 1,
+      const mobileOrder = {
+        subtotal: 400000, discount: 50000, shippingFee: 0, total: 350000,
+        orderStatus: OrderStatus.DELIVERED, createdAt: day, revenueRecognizedAt: day,
+        items: [{ costPrice: 100000, quantity: 1 }],
+      };
+      const posOrder = {
+        createdAt: day, subtotal: 500000, totalDiscountAmount: 0, finalAmount: 500000,
+        totalRefundedAmount: 0, items: [], refundHistory: [],
       };
 
-      let mockOrderModel: any;
-      let mockPOSOrderModel: any;
+      let mockOrderModel: ReturnType<typeof fakeModel>;
+      let mockPOSOrderModel: ReturnType<typeof fakeModel>;
       let channelService: ReportsService;
 
-      const getMatchStage = (callIndex = 0) =>
-        mockOrderModel.aggregate.mock.calls[callIndex][0][0].$match;
+      const saleFilter = (): Record<string, any> => {
+        const filter = mockOrderModel.find.mock.calls
+          .map((c) => c[0])
+          .find((f) => !isRefundQuery(f));
+        if (!filter) throw new Error('sales query was not issued');
+        return filter;
+      };
 
       beforeEach(() => {
-        // Trả dữ liệu khác nhau theo orderSource trong $match
-        mockOrderModel = {
-          aggregate: jest.fn().mockImplementation((pipeline: any[]) => {
-            const source = pipeline[0].$match.orderSource;
-            return Promise.resolve(
-              source === 'MOBILE' ? [mobileRow] : [webRow],
-            );
-          }),
-        };
-        mockPOSOrderModel = {
-          find: jest.fn().mockReturnValue({
-            lean: jest.fn().mockReturnValue({
-              exec: jest.fn().mockResolvedValue([]),
-            }),
-          }),
-        };
+        mockOrderModel = fakeModel((f) => {
+          if (isRefundQuery(f)) return [];
+          const src = f.orderSource;
+          if (src === 'MOBILE') return [mobileOrder];
+          if (src && src.$in) return [webOrder];
+          return [webOrder, mobileOrder];
+        });
+        mockPOSOrderModel = fakeModel((f) => (isRefundQuery(f) ? [] : [posOrder]));
         channelService = new ReportsService(
           mockOrdersService,
           mockProductsService,
           mockInventoryService,
           mockCustomersService,
-          mockPOSOrderModel,
-          mockOrderModel,
+          mockPOSOrderModel as any,
+          mockOrderModel as any,
         );
       });
 
-      it('WEB lọc orderSource WEB (gồm đơn cũ null), không gọi ordersService và không truy vấn POS', async () => {
-        const result = await channelService.getRevenue(
-          '2026-09-05',
-          '2026-09-05',
-          'WEB',
-        );
+      it('WEB lọc orderSource WEB (gồm đơn cũ null), chỉ đơn đã ghi nhận doanh thu, không truy vấn POS', async () => {
+        const result = await channelService.getRevenue('2026-09-05', '2026-09-05', 'WEB');
 
         expect(mockOrdersService.getRevenueByDateRange).not.toHaveBeenCalled();
         expect(mockPOSOrderModel.find).not.toHaveBeenCalled();
-        expect(mockOrderModel.aggregate).toHaveBeenCalledTimes(1);
-
-        const match = getMatchStage();
+        const match = saleFilter();
         expect(match.orderSource).toEqual({ $in: ['WEB', null] });
-        expect(match.orderSource.$in).toContain(null);
-        expect(match.orderStatus).toEqual({
-          $nin: [OrderStatus.CANCELLED, OrderStatus.RETURNED],
-        });
         const range = {
           $gte: new Date('2026-09-04T17:00:00.000Z'),
           $lte: new Date('2026-09-05T16:59:59.999Z'),
         };
-        expect(match.$and).toEqual([
-          {
-            $or: [
-              { revenueRecognizedAt: range },
-              { revenueRecognizedAt: { $exists: false }, createdAt: range },
-            ],
-          },
-        ]);
+        // Nhánh đơn đang hợp lệ: theo ngày ghi nhận, đơn cũ theo createdAt
+        expect(match.$or[0].orderStatus).toEqual({
+          $nin: [OrderStatus.CANCELLED, OrderStatus.RETURNED],
+        });
+        expect(match.$or[0].$and[1]).toEqual({
+          $or: [
+            { revenueRecognizedAt: range },
+            { revenueRecognizedAt: { $exists: false }, createdAt: range },
+          ],
+        });
+        // Nhánh đơn đã hủy/trả: chỉ khi từng được ghi nhận (tiền hoàn trừ ngày hoàn)
+        expect(match.$or[1]).toEqual({
+          orderStatus: { $in: [OrderStatus.CANCELLED, OrderStatus.RETURNED] },
+          revenueRecognizedAt: range,
+        });
 
-        expect(result).toEqual([
-          {
-            _id: '2026-09-05',
-            subtotal: 700000,
-            discount: 0,
-            refund: 0,
-            total: 700000,
-            cogs: 300000,
-            grossProfit: 400000,
-            count: 2,
-          },
-        ]);
+        expect(result).toHaveLength(1);
+        expect(result[0]).toMatchObject({
+          _id: '2026-09-05',
+          subtotal: 700000,
+          discount: 0,
+          refund: 0,
+          total: 700000,
+          cogs: 300000,
+          grossProfit: 400000,
+          count: 1,
+        });
       });
 
-      it('MOBILE lọc orderSource MOBILE, không gọi ordersService và không truy vấn POS', async () => {
+      it('MOBILE lọc orderSource MOBILE và không truy vấn POS', async () => {
         await channelService.getRevenue('2026-09-05', '2026-09-05', 'MOBILE');
-
-        expect(mockOrdersService.getRevenueByDateRange).not.toHaveBeenCalled();
         expect(mockPOSOrderModel.find).not.toHaveBeenCalled();
-        expect(getMatchStage().orderSource).toBe('MOBILE');
+        expect(saleFilter().orderSource).toBe('MOBILE');
       });
 
       it('WEB và MOBILE trả số liệu khác nhau (trước đây trùng nhau)', async () => {
-        const web = await channelService.getRevenue(
-          '2026-09-05',
-          '2026-09-05',
-          'WEB',
-        );
-        const mobile = await channelService.getRevenue(
-          '2026-09-05',
-          '2026-09-05',
-          'MOBILE',
-        );
-
+        const web = await channelService.getRevenue('2026-09-05', '2026-09-05', 'WEB');
+        const mobile = await channelService.getRevenue('2026-09-05', '2026-09-05', 'MOBILE');
         expect(web[0].total).toBe(700000);
         expect(mobile[0].total).toBe(350000);
         expect(mobile[0].discount).toBe(50000);
         expect(web).not.toEqual(mobile);
       });
 
-      it('ALL vẫn gọi ordersService.getRevenueByDateRange và gộp POS như cũ', async () => {
-        mockOrdersService.getRevenueByDateRange.mockResolvedValueOnce([
-          { _id: '2026-09-05', subtotal: 1000000, total: 1000000, count: 1 },
-        ]);
-        mockPOSOrderModel.find.mockReturnValue({
-          lean: jest.fn().mockReturnValue({
-            exec: jest.fn().mockResolvedValue([
-              {
-                createdAt: new Date('2026-09-05T03:00:00.000Z'),
-                subtotal: 500000,
-                totalDiscountAmount: 0,
-                finalAmount: 500000,
-                totalRefundedAmount: 0,
-                items: [],
-              },
-            ]),
-          }),
-        });
+      it('POS không truy vấn đơn online và loại khách sỉ; WHOLESALE chỉ lấy khách sỉ', async () => {
+        await channelService.getRevenue('2026-09-05', '2026-09-05', 'POS');
+        expect(mockOrderModel.find).not.toHaveBeenCalled();
+        expect(mockPOSOrderModel.find.mock.calls[0][0].customerType).toEqual({ $ne: 'WHOLESALE' });
 
-        const result = await channelService.getRevenue(
-          '2026-09-05',
-          '2026-09-05',
-          'ALL',
-        );
+        mockPOSOrderModel.find.mockClear();
+        await channelService.getRevenue('2026-09-05', '2026-09-05', 'WHOLESALE');
+        expect(mockPOSOrderModel.find.mock.calls[0][0].customerType).toBe('WHOLESALE');
+      });
 
-        expect(mockOrdersService.getRevenueByDateRange).toHaveBeenCalledWith(
-          new Date('2026-09-04T17:00:00.000Z'),
-          new Date('2026-09-05T16:59:59.999Z'),
-        );
-        expect(mockOrderModel.aggregate).not.toHaveBeenCalled();
+      it('ALL gộp online (mọi nguồn) + POS', async () => {
+        const result = await channelService.getRevenue('2026-09-05', '2026-09-05', 'ALL');
+        expect(saleFilter().orderSource).toBeUndefined();
         expect(mockPOSOrderModel.find).toHaveBeenCalled();
-        expect(result[0].total).toBe(1500000);
-        expect(result[0].count).toBe(2);
+        expect(result[0].total).toBe(700000 + 350000 + 500000);
+        expect(result[0].count).toBe(3);
       });
 
       it('không có channel vẫn dùng luồng ALL', async () => {
         await channelService.getRevenue('2026-09-05', '2026-09-05');
-        expect(mockOrdersService.getRevenueByDateRange).toHaveBeenCalled();
-        expect(mockOrderModel.aggregate).not.toHaveBeenCalled();
+        expect(saleFilter().orderSource).toBeUndefined();
+        expect(mockPOSOrderModel.find).toHaveBeenCalled();
       });
 
       it('trả mảng rỗng khi không có orderModel', async () => {
-        const result = await service.getRevenue(
-          '2026-09-05',
-          '2026-09-05',
-          'WEB',
+        const noModels = new ReportsService(
+          mockOrdersService,
+          mockProductsService,
+          mockInventoryService,
+          mockCustomersService,
         );
+        const result = await noModels.getRevenue('2026-09-05', '2026-09-05', 'WEB');
         expect(result).toEqual([]);
         expect(mockOrdersService.getRevenueByDateRange).not.toHaveBeenCalled();
       });

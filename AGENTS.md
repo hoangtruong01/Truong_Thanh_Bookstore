@@ -331,6 +331,19 @@ BƯỚC TIẾP THEO
 - [ ] Tài liệu/backlog đã được cập nhật khi cần.
 - [ ] Báo cáo rõ file sửa, kết quả, tồn đọng và các bước tiếp theo.
 
+## 14. Quy tắc riêng cho AI Engine (`backend/src/modules/ai/`)
+
+Áp dụng khi tác vụ chạm tới LLM, Copilot hoặc công cụ AI. Tài liệu chi tiết: [`docs/ai/AI_ARCHITECTURE.md`](docs/ai/AI_ARCHITECTURE.md); tiến độ và điểm bắt đầu phiên sau: [`docs/ai/AI_PROGRESS_TRACKER.md`](docs/ai/AI_PROGRESS_TRACKER.md).
+
+- **Một cổng duy nhất:** mọi lời gọi LLM đi qua `AiGatewayService`. Không `fetch` thẳng provider trong module nghiệp vụ; không tạo hệ thống AI song song.
+- **Backend tính, LLM diễn giải:** số liệu, tổng, tỷ lệ, giá, tồn, bút toán do service backend tính. Không để LLM dự báo số lượng nhập hay tính kế toán.
+- **AI chỉ gọi `BusinessTool` đã đăng ký:** mỗi công cụ khai báo `requiredPermissions` (cùng quy tắc `PermissionsGuard`), schema tham số, và trả `source/period/definitions/limitations`. Hiện chỉ cho phép `readOnly: true`; công cụ ghi dữ liệu cần thiết kế phê duyệt riêng (S3).
+- **Không mở công cụ cho chỉ tiêu đang sai** khi chưa công bố giới hạn (vd. đối soát tài chính DI-07 đang bị loại).
+- **Model ID cấu hình qua env** (`AI_GEMINI_MODEL`), kiểm tra trang deprecations của provider trước khi đổi; không hardcode model đã lỗi thời.
+- **Không bịa nội dung thương mại:** không tạo đánh giá khách hàng, giá gốc, % giảm, quà tặng hay cam kết không có căn cứ (MKT-AI-01).
+- **Usage log không lưu nội dung hội thoại hay dữ liệu nghiệp vụ.** Nếu cần lưu hội thoại, phải có thiết kế retention và quyền xem.
+- Test bắt buộc khi thêm công cụ: lọc quyền (ADMIN/STAFF có và không có quyền/CUSTOMER), validate tham số, định nghĩa và giới hạn trong kết quả.
+
 ---
 
 ### Phụ lục — Cấu trúc tham chiếu
@@ -344,6 +357,7 @@ Truong_Thanh_Bookstore/
 ├── docs/
 │   ├── PROJECT_OVERVIEW.md   # Tổng quan và quy tắc nghiệp vụ
 │   ├── PENDING_TASKS.md      # Backlog / công việc chưa hoàn thành
+│   ├── ai/                   # AI Engine: master plan, audit, kiến trúc, backlog, tiến độ
 │   └── archive/              # Tài liệu lịch sử (nếu có)
 └── docker-compose.yml        # Hạ tầng local (kiểm tra cấu hình thực tế)
 ```

@@ -96,6 +96,12 @@
         </button>
       </div>
 
+      <!-- DI-01: Cách tính doanh thu (admin bật/tắt phí ship) -->
+      <RevenueDefinitionCard
+        @loaded="revenueIncludesShipping = $event"
+        @changed="onRevenueDefinitionChanged"
+      />
+
       <!-- Date Range Picker & KPI Cards Grid -->
       <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
         <div class="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-4">
@@ -172,37 +178,114 @@
         </div>
       </div>
 
+      <!-- Phân tích doanh thu thuần: bán ra + phí ship − hoàn trả -->
+      <div
+        v-if="reportData.length"
+        class="bg-white border border-slate-200 rounded-3xl p-5 shadow-xs"
+        data-test="revenue-breakdown"
+      >
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-3 text-xs">
+          <div class="space-y-0.5">
+            <div class="font-semibold text-slate-400 uppercase tracking-wider text-[10px]">Bán ra sau giảm giá</div>
+            <div class="text-base font-black text-slate-900 tabular-nums">{{ formatCurrency(totalGrossSales) }}</div>
+          </div>
+          <span class="text-slate-300 font-black text-lg" aria-hidden="true">+</span>
+          <div class="space-y-0.5" :class="revenueIncludesShipping ? '' : 'opacity-50'">
+            <div class="font-semibold text-slate-400 uppercase tracking-wider text-[10px]">
+              Phí vận chuyển
+              <span v-if="!revenueIncludesShipping" class="normal-case tracking-normal font-bold text-slate-500">(không tính)</span>
+            </div>
+            <div class="text-base font-black tabular-nums" :class="revenueIncludesShipping ? 'text-slate-900' : 'text-slate-400 line-through'">
+              {{ formatCurrency(totalShippingFee) }}
+            </div>
+          </div>
+          <span class="text-slate-300 font-black text-lg" aria-hidden="true">−</span>
+          <div class="space-y-0.5">
+            <div class="font-semibold text-slate-400 uppercase tracking-wider text-[10px]">Hoàn trả trong kỳ</div>
+            <div class="text-base font-black text-orange-600 tabular-nums">{{ formatCurrency(totalRefundCounted) }}</div>
+          </div>
+          <span class="text-slate-300 font-black text-lg" aria-hidden="true">=</span>
+          <div class="space-y-0.5">
+            <div class="font-semibold text-slate-400 uppercase tracking-wider text-[10px]">Doanh thu thuần</div>
+            <div class="text-base font-black text-blue-700 tabular-nums">{{ formatCurrency(totalRevenue) }}</div>
+          </div>
+        </div>
+        <!-- Thanh tỷ trọng -->
+        <div class="mt-4 flex h-2 w-full overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+          <div class="bg-blue-600" :style="{ width: shareOf(totalGrossSales) }" />
+          <div v-if="revenueIncludesShipping" class="bg-sky-300" :style="{ width: shareOf(totalShippingFee) }" />
+          <div class="bg-orange-400" :style="{ width: shareOf(totalRefundCounted) }" />
+        </div>
+      </div>
+
       <!-- Overview Table -->
       <div class="bg-white border border-slate-200 rounded-3xl shadow-xs overflow-hidden">
         <div class="p-6 border-b border-slate-100 flex items-center justify-between">
           <h3 class="text-sm font-extrabold text-slate-900 uppercase tracking-wider">Bảng chi tiết doanh thu và lãi gộp theo ngày</h3>
+          <span v-if="reportData.length" class="text-xs font-semibold text-slate-400">{{ reportData.length }} ngày có phát sinh</span>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-sm">
             <thead>
               <tr class="text-slate-400 font-bold text-xs uppercase tracking-wider border-b border-slate-150 bg-slate-50/50">
                 <th class="py-4 px-6">Ngày</th>
-                <th class="py-4 px-6">Số đơn</th>
-                <th class="py-4 px-6">Doanh thu tạm tính</th>
-                <th class="py-4 px-6">Đã giảm giá</th>
-                <th class="py-4 px-6">Hoàn trả</th>
-                <th class="py-4 px-6">Doanh thu thuần</th>
-                <th class="py-4 px-6">Giá vốn (COGS)</th>
-                <th class="py-4 px-6">Lợi nhuận gộp</th>
+                <th class="py-4 px-6 text-right">Số đơn</th>
+                <th class="py-4 px-6 text-right">Doanh thu tạm tính</th>
+                <th class="py-4 px-6 text-right">Đã giảm giá</th>
+                <th class="py-4 px-6 text-right" data-test="col-shipping">
+                  Phí ship
+                  <span v-if="!revenueIncludesShipping" class="block normal-case tracking-normal font-semibold text-[10px] text-slate-400">không tính vào DT</span>
+                </th>
+                <th class="py-4 px-6 text-right">Hoàn trả</th>
+                <th class="py-4 px-6 text-right">Doanh thu thuần</th>
+                <th class="py-4 px-6 text-right">Giá vốn (COGS)</th>
+                <th class="py-4 px-6 text-right">Lợi nhuận gộp</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100 font-medium text-slate-800">
-              <tr v-for="row in reportData" :key="row._id" class="hover:bg-slate-50/50 transition-colors">
-                <td class="py-4 px-6 font-bold text-slate-900">{{ row._id }}</td>
-                <td class="py-4 px-6 font-bold text-slate-800">{{ row.count }}</td>
-                <td class="py-4 px-6">{{ formatCurrency(row.subtotal) }}</td>
-                <td class="py-4 px-6 text-red-500 font-semibold">-{{ formatCurrency(row.discount) }}</td>
-                <td class="py-4 px-6 text-orange-500 font-semibold">{{ row.refund ? '-' + formatCurrency(row.refund) : '0đ' }}</td>
-                <td class="py-4 px-6 font-black text-blue-700">{{ formatCurrency(row.total) }}</td>
-                <td class="py-4 px-6 text-slate-600">{{ formatCurrency(row.cogs || 0) }}</td>
-                <td class="py-4 px-6 font-bold text-emerald-600">{{ formatCurrency(row.grossProfit !== undefined ? row.grossProfit : (row.total - (row.cogs || 0))) }}</td>
+            <tbody v-if="loading && !reportData.length" class="divide-y divide-slate-100" data-test="revenue-loading">
+              <tr v-for="n in 4" :key="n" class="animate-pulse">
+                <td v-for="c in 9" :key="c" class="py-4 px-6"><div class="h-3 rounded bg-slate-100" /></td>
               </tr>
             </tbody>
+            <tbody v-else-if="!reportData.length">
+              <tr>
+                <td colspan="9" class="py-14 px-6 text-center" data-test="revenue-empty">
+                  <div class="mx-auto w-12 h-12 rounded-2xl bg-slate-50 text-slate-400 flex items-center justify-center mb-3">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6M5 21h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                    </svg>
+                  </div>
+                  <p class="text-sm font-bold text-slate-700">Chưa có doanh thu trong khoảng này</p>
+                  <p class="text-xs text-slate-400 mt-1">Thử chọn khoảng ngày rộng hơn hoặc đổi kênh bán.</p>
+                </td>
+              </tr>
+            </tbody>
+            <tbody v-else class="divide-y divide-slate-100 font-medium text-slate-800 tabular-nums">
+              <tr v-for="row in reportData" :key="row._id" class="hover:bg-slate-50/60 transition-colors">
+                <td class="py-4 px-6 font-bold text-slate-900 whitespace-nowrap">{{ formatDay(row._id) }}</td>
+                <td class="py-4 px-6 text-right font-bold text-slate-800">{{ row.count }}</td>
+                <td class="py-4 px-6 text-right">{{ formatCurrency(row.subtotal || 0) }}</td>
+                <td class="py-4 px-6 text-right text-red-500 font-semibold">{{ row.discount ? '-' + formatCurrency(row.discount) : '0đ' }}</td>
+                <td class="py-4 px-6 text-right" :class="revenueIncludesShipping ? 'text-slate-700' : 'text-slate-400'">{{ formatCurrency(row.shippingFee || 0) }}</td>
+                <td class="py-4 px-6 text-right text-orange-500 font-semibold">{{ row.refund ? '-' + formatCurrency(row.refund) : '0đ' }}</td>
+                <td class="py-4 px-6 text-right font-black" :class="row.total < 0 ? 'text-orange-600' : 'text-blue-700'">{{ formatCurrency(row.total) }}</td>
+                <td class="py-4 px-6 text-right text-slate-600">{{ formatCurrency(row.cogs || 0) }}</td>
+                <td class="py-4 px-6 text-right font-bold" :class="rowProfit(row) < 0 ? 'text-red-600' : 'text-emerald-600'">{{ formatCurrency(rowProfit(row)) }}</td>
+              </tr>
+            </tbody>
+            <tfoot v-if="reportData.length" class="tabular-nums" data-test="revenue-totals">
+              <tr class="bg-slate-50 border-t-2 border-slate-200 font-black text-slate-900">
+                <td class="py-4 px-6 text-xs uppercase tracking-wider">Tổng cộng</td>
+                <td class="py-4 px-6 text-right">{{ totalOrdersCount }}</td>
+                <td class="py-4 px-6 text-right">{{ formatCurrency(sumOf('subtotal')) }}</td>
+                <td class="py-4 px-6 text-right text-red-500">{{ sumOf('discount') ? '-' + formatCurrency(sumOf('discount')) : '0đ' }}</td>
+                <td class="py-4 px-6 text-right" :class="revenueIncludesShipping ? '' : 'text-slate-400'">{{ formatCurrency(totalShippingFee) }}</td>
+                <td class="py-4 px-6 text-right text-orange-500">{{ sumOf('refund') ? '-' + formatCurrency(sumOf('refund')) : '0đ' }}</td>
+                <td class="py-4 px-6 text-right text-blue-700">{{ formatCurrency(totalRevenue) }}</td>
+                <td class="py-4 px-6 text-right text-slate-600">{{ formatCurrency(totalCogs) }}</td>
+                <td class="py-4 px-6 text-right text-emerald-600">{{ formatCurrency(totalGrossProfit) }}</td>
+              </tr>
+            </tfoot>
           </table>
         </div>
       </div>
@@ -403,6 +486,7 @@ import { ref, onMounted, computed } from 'vue'
 import { useToast } from 'vue-toastification'
 import { reportService } from '@/services/report.service'
 import { formatCurrency } from '@/utils/helpers'
+import RevenueDefinitionCard from '@/components/RevenueDefinitionCard.vue'
 
 const toast = useToast()
 
@@ -419,6 +503,13 @@ const startDate = ref('')
 const endDate = ref('')
 const selectedChannel = ref('ALL')
 const selectedRange = ref('month')
+// DI-01: cấu hình hiện tại (backend đã tính sẵn total theo cấu hình này)
+const revenueIncludesShipping = ref(true)
+
+function onRevenueDefinitionChanged(include: boolean) {
+  revenueIncludesShipping.value = include
+  loadAllReports()
+}
 
 const rangePresets = [
   { label: 'Hôm nay', value: 'day' },
@@ -620,4 +711,48 @@ const estimatedAov = computed(() => {
   if (totalOrdersCount.value === 0) return 0
   return Math.round(totalRevenue.value / totalOrdersCount.value)
 })
+
+type RevenueRow = Record<string, number | string | undefined>
+
+function sumOf(key: string): number {
+  return reportData.value.reduce((sum, row: RevenueRow) => sum + (Number(row[key]) || 0), 0)
+}
+
+function rowProfit(row: RevenueRow): number {
+  return row.grossProfit !== undefined
+    ? Number(row.grossProfit)
+    : (Number(row.total) || 0) - (Number(row.cogs) || 0)
+}
+
+/** 'YYYY-MM-DD' → 'dd/mm/yyyy' (không qua Date để khỏi lệch múi giờ). */
+function formatDay(key: unknown): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key ?? ''))
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(key ?? '')
+}
+
+// Dòng cũ từ API chưa có grossSales thì suy ra từ tạm tính − giảm giá.
+const totalGrossSales = computed(() =>
+  reportData.value.reduce(
+    (sum, row: RevenueRow) =>
+      sum +
+      (row.grossSales !== undefined
+        ? Number(row.grossSales)
+        : (Number(row.subtotal) || 0) - (Number(row.discount) || 0)),
+    0,
+  ),
+)
+const totalShippingFee = computed(() => sumOf('shippingFee'))
+/** Phần hoàn thực sự trừ vào doanh thu (khi không tính ship thì bỏ phần ship hoàn). */
+const totalRefundCounted = computed(() =>
+  revenueIncludesShipping.value ? sumOf('refund') : sumOf('refund') - sumOf('refundShipping'),
+)
+
+function shareOf(value: number): string {
+  const whole =
+    totalGrossSales.value +
+    (revenueIncludesShipping.value ? totalShippingFee.value : 0) +
+    totalRefundCounted.value
+  if (whole <= 0 || value <= 0) return '0%'
+  return `${((value / whole) * 100).toFixed(2)}%`
+}
 </script>

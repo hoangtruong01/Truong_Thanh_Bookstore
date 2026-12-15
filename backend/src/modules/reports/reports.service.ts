@@ -52,6 +52,11 @@ import {
   CashEntryDirection,
   CashEntryStatus,
 } from '../finance/schemas/cash-entry.schema';
+import {
+  RevenueChannel,
+  RevenueMetricsService,
+} from './revenue/revenue-metrics.service';
+import { ReportSettingsService } from './report-settings.service';
 
 interface LowStockReportItem {
   _id: { toString(): string } | string;
@@ -121,7 +126,24 @@ export class ReportsService {
     @Optional()
     @InjectModel(CashEntry.name)
     private entryModel?: Model<CashEntryDocument>,
+    @Optional()
+    private revenueMetricsService?: RevenueMetricsService,
   ) {}
+
+  /**
+   * DI-01: nguồn doanh thu duy nhất. Khi không được inject (unit test cũ khởi tạo
+   * bằng tay), dựng từ chính các model hiện có — không bao giờ quay lại logic cũ.
+   */
+  private get revenueMetrics(): RevenueMetricsService {
+    if (!this.revenueMetricsService) {
+      this.revenueMetricsService = new RevenueMetricsService(
+        new ReportSettingsService(),
+        this.orderModel,
+        this.posOrderModel,
+      );
+    }
+    return this.revenueMetricsService;
+  }
 
   async getDashboard() {
     const vnOffset = 7 * 60 * 60 * 1000;
@@ -130,38 +152,21 @@ export class ReportsService {
     vnTime.setUTCHours(0, 0, 0, 0);
     const startOfTodayVN = new Date(vnTime.getTime() - vnOffset);
 
-    // Tính doanh thu hôm nay từ cả Online và POS (NEW-013)
+    // DI-01: doanh thu hôm nay (Online + POS) theo định nghĩa dùng chung:
+    // hoàn tiền trừ vào ngày hoàn, phí ship theo cấu hình báo cáo.
     const [
-      todayOnlineRevenue,
+      todayMetrics,
       totalOnlineOrders,
       totalProducts,
       lowStockCount,
       newCustomers,
-      posTodayAgg,
       totalPOSOrders,
     ] = await Promise.all([
-      this.ordersService.getTodayRevenue(),
+      this.revenueMetrics.getDailyRows(startOfTodayVN, now, 'ALL'),
       this.ordersService.count(),
       this.productsService.count(),
       this.inventoryService.getLowStockCount(),
       this.customersService.getNewCustomersCount(30),
-      this.posOrderModel
-        ? this.posOrderModel.aggregate([
-            {
-              $match: {
-                status: { $ne: POSOrderStatus.CANCELLED },
-                createdAt: { $gte: startOfTodayVN },
-              },
-            },
-            {
-              $group: {
-                _id: null,
-                total: { $sum: '$finalAmount' },
-                refunds: { $sum: '$totalRefundedAmount' },
-              },
-            },
-          ])
-        : Promise.resolve([]),
       this.posOrderModel
         ? this.posOrderModel.countDocuments({
             status: { $ne: POSOrderStatus.CANCELLED },
@@ -169,14 +174,7 @@ export class ReportsService {
         : Promise.resolve(0),
     ]);
 
-    const posTodayRow = posTodayAgg[0] as
-      | { total: number; refunds: number }
-      | undefined;
-    const todayPOSRevenue = posTodayRow
-      ? Math.max(0, posTodayRow.total - (posTodayRow.refunds || 0))
-      : 0;
-
-    const todayRevenue = todayOnlineRevenue + todayPOSRevenue;
+    const todayRevenue = RevenueMetricsService.sumRows(todayMetrics.rows).total;
     const totalOrders = totalOnlineOrders + totalPOSOrders;
 
     const recentOrders = await this.ordersService.getRecent(5);
@@ -209,194 +207,20 @@ export class ReportsService {
     const end = parseVnDayEnd(endDate || today);
     assertValidDateOrder(start, end);
 
-    const dateMap = new Map<
-      string,
-      {
-        _id: string;
-        subtotal: number;
-        discount: number;
-        refund: number;
-        total: number;
-        cogs: number;
-        grossProfit: number;
-        count: number;
-      }
-    >();
+    const allowed: RevenueChannel[] = ['ALL', 'POS', 'WEB', 'MOBILE', 'WHOLESALE'];
+    const normalizedChannel = allowed.includes(channel as RevenueChannel)
+      ? (channel as RevenueChannel)
+      : 'ALL';
 
-    // 1. Lấy dữ liệu từ kênh Online (nếu channel không giới hạn chỉ POS hoặc WHOLESALE)
-    if (channel !== 'POS' && channel !== 'WHOLESALE') {
-      // BUG-012: WEB/MOBILE phải lọc theo orderSource, ALL giữ nguyên luồng cũ
-      const onlineRows =
-        channel === 'WEB'
-          ? await this.aggregateOnlineRevenue(start, end, OrderSource.WEB)
-          : channel === 'MOBILE'
-            ? await this.aggregateOnlineRevenue(start, end, OrderSource.MOBILE)
-            : await this.ordersService.getRevenueByDateRange(start, end);
-      for (const row of onlineRows) {
-        const rowCogs = row.cogs || 0;
-        const rowTotal = row.total || 0;
-        dateMap.set(row._id, {
-          _id: row._id,
-          subtotal: row.subtotal || rowTotal,
-          discount: row.discount || 0,
-          refund: 0,
-          total: rowTotal,
-          cogs: rowCogs,
-          grossProfit: rowTotal - rowCogs,
-          count: row.count || 0,
-        });
-      }
-    }
-
-    // 2. Lấy dữ liệu từ kênh POS (nếu channel không giới hạn chỉ WEB hoặc MOBILE)
-    if (channel !== 'WEB' && channel !== 'MOBILE' && this.posOrderModel) {
-      const posMatch: any = {
-        status: { $ne: POSOrderStatus.CANCELLED },
-        createdAt: { $gte: start, $lte: end },
-      };
-      if (channel === 'WHOLESALE') {
-        posMatch.customerType = POSCustomerType.WHOLESALE;
-      } else if (channel === 'POS') {
-        posMatch.customerType = { $ne: POSCustomerType.WHOLESALE };
-      }
-
-      const posOrders = await this.posOrderModel.find(posMatch).lean().exec();
-
-      for (const ord of posOrders) {
-        const orderDateVN = new Date(
-          new Date(ord.createdAt).getTime() + vnOffset,
-        )
-          .toISOString()
-          .slice(0, 10);
-
-        let ordCogs = 0;
-        for (const it of ord.items || []) {
-          const activeQty = Math.max(
-            0,
-            (it.quantity || 0) - (it.returnedQuantity || 0),
-          );
-          const ratio = it.conversionRatio || 1;
-          const unitCost = it.costPrice || 0;
-          ordCogs += activeQty * ratio * unitCost;
-        }
-
-        const netFinal = Math.max(
-          0,
-          ord.finalAmount - (ord.totalRefundedAmount || 0),
-        );
-        const existing = dateMap.get(orderDateVN) || {
-          _id: orderDateVN,
-          subtotal: 0,
-          discount: 0,
-          refund: 0,
-          total: 0,
-          cogs: 0,
-          grossProfit: 0,
-          count: 0,
-        };
-
-        existing.subtotal += ord.subtotal || 0;
-        existing.discount += ord.totalDiscountAmount || 0;
-        existing.refund += ord.totalRefundedAmount || 0;
-        existing.total += netFinal;
-        existing.cogs += ordCogs;
-        existing.grossProfit = existing.total - existing.cogs;
-        existing.count += 1;
-        dateMap.set(orderDateVN, existing);
-      }
-    }
-
-    return Array.from(dateMap.values()).sort((a, b) =>
-      a._id.localeCompare(b._id),
+    // DI-01: mỗi dòng giữ các trường cũ (_id, subtotal, discount, refund, total, cogs,
+    // grossProfit, count) và bổ sung grossSales, shippingFee, refundShipping,
+    // grossCogs, returnedCogs. Định nghĩa: revenue/revenue-metrics.ts.
+    const { rows } = await this.revenueMetrics.getDailyRows(
+      start,
+      end,
+      normalizedChannel,
     );
-  }
-
-  /**
-   * BUG-012: Doanh thu đã ghi nhận của kênh Online theo từng ngày, lọc theo orderSource.
-   * Đang sao chép điều kiện $match và $group của OrdersService.getRevenueByDateRange
-   * (getRealizedRevenueMatch + getRevenueDateMatch). Cần gộp về một nơi ở TASK-017.
-   * Kênh WEB tính cả đơn cũ chưa có trường orderSource (null/thiếu field).
-   */
-  private async aggregateOnlineRevenue(
-    start: Date,
-    end: Date,
-    orderSource: OrderSource.WEB | OrderSource.MOBILE,
-  ): Promise<any[]> {
-    if (!this.orderModel) return [];
-
-    const range = { $gte: start, $lte: end };
-    return this.orderModel.aggregate([
-      {
-        $match: {
-          orderStatus: { $nin: [OrderStatus.CANCELLED, OrderStatus.RETURNED] },
-          $or: [
-            { paymentStatus: PaymentStatus.PAID },
-            {
-              orderStatus: {
-                $in: [OrderStatus.DELIVERED, OrderStatus.COMPLETED],
-              },
-            },
-          ],
-          $and: [
-            {
-              $or: [
-                { revenueRecognizedAt: range },
-                {
-                  revenueRecognizedAt: { $exists: false },
-                  createdAt: range,
-                },
-              ],
-            },
-          ],
-          orderSource:
-            orderSource === OrderSource.WEB
-              ? { $in: [OrderSource.WEB, null] }
-              : OrderSource.MOBILE,
-        },
-      },
-      {
-        $group: {
-          _id: {
-            $dateToString: {
-              format: '%Y-%m-%d',
-              date: { $ifNull: ['$revenueRecognizedAt', '$createdAt'] },
-              timezone: 'Asia/Ho_Chi_Minh',
-            },
-          },
-          total: { $sum: '$total' },
-          subtotal: { $sum: '$subtotal' },
-          discount: {
-            $sum: {
-              $add: [
-                { $ifNull: ['$discount', 0] },
-                { $ifNull: ['$loyaltyDiscount', 0] },
-              ],
-            },
-          },
-          cogs: {
-            $sum: {
-              $reduce: {
-                input: { $ifNull: ['$items', []] },
-                initialValue: 0,
-                in: {
-                  $add: [
-                    '$$value',
-                    {
-                      $multiply: [
-                        { $ifNull: ['$$this.costPrice', 0] },
-                        { $ifNull: ['$$this.quantity', 0] },
-                      ],
-                    },
-                  ],
-                },
-              },
-            },
-          },
-          count: { $sum: 1 },
-        },
-      },
-      { $sort: { _id: 1 } },
-    ]);
+    return rows;
   }
 
   async getBestSellingProducts(limit = 10) {

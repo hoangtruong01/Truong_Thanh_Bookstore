@@ -1,4 +1,12 @@
-import { Controller, Get, Query, UseGuards, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Patch,
+  Query,
+  UseGuards,
+  Res,
+} from '@nestjs/common';
 import { Response } from 'express';
 import { AuthGuard } from '@nestjs/passport';
 import {
@@ -10,7 +18,12 @@ import {
 import { ReportsService } from './reports.service';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
-import { StaffPermission } from '../../common/enums';
+import { StaffPermission, UserRole } from '../../common/enums';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { ReportSettingsService } from './report-settings.service';
+import { UpdateReportSettingsDto } from './dto/report-settings.dto';
 import {
   InventoryLedgerQueryDto,
   ReorderSuggestionQueryDto,
@@ -22,7 +35,33 @@ import {
 @Permissions(StaffPermission.VIEW_REPORTS)
 @ApiBearerAuth()
 export class ReportsController {
-  constructor(private reportsService: ReportsService) {}
+  constructor(
+    private reportsService: ReportsService,
+    private reportSettingsService: ReportSettingsService,
+  ) {}
+
+  /**
+   * DI-01: Cấu hình định nghĩa chỉ tiêu (vd. doanh thu có gồm phí ship).
+   * Người có quyền xem báo cáo được đọc để hiểu số liệu; chỉ ADMIN được sửa.
+   */
+  @Get('settings')
+  @ApiOperation({ summary: 'Xem cấu hình định nghĩa chỉ tiêu báo cáo' })
+  getSettings() {
+    return this.reportSettingsService.get();
+  }
+
+  @Patch('settings')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({
+    summary: 'Cập nhật cấu hình báo cáo (chỉ ADMIN): doanh thu gồm/không gồm phí ship',
+  })
+  updateSettings(
+    @Body() dto: UpdateReportSettingsDto,
+    @CurrentUser() user: { id?: string; fullName?: string; email?: string },
+  ) {
+    return this.reportSettingsService.update(dto, user);
+  }
 
   @Get('dashboard')
   @ApiOperation({ summary: 'Get dashboard statistics' })

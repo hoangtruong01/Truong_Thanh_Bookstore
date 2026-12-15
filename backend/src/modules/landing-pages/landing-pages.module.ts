@@ -6,6 +6,7 @@ import { LandingPageController } from './landing-page.controller';
 import { Order, OrderSchema } from '../orders/schemas/order.schema';
 import { OrdersModule } from '../orders/orders.module';
 import { ProductsModule } from '../products/products.module';
+import { AiModule } from '../ai/ai.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { ProductsModule } from '../products/products.module';
     ]),
     OrdersModule,
     ProductsModule,
+    AiModule,
   ],
   controllers: [LandingPageController],
   providers: [LandingPageService],

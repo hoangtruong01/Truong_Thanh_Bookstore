@@ -1,3 +1,4 @@
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import {
   Controller,
   Get,
@@ -91,8 +92,13 @@ export class LandingPageController {
   @UseGuards(AuthGuard('jwt'), PermissionsGuard)
   @Permissions(StaffPermission.MANAGE_LANDING_PAGES)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Tạo giao diện landing page bằng AI (Gemini)' })
-  generate(@Body() dto: GenerateLandingPageDto) {
-    return this.landingPageService.generateLandingPage(dto);
+  @ApiOperation({
+    summary: 'Tạo giao diện landing page bằng AI (qua AI Gateway)',
+  })
+  generate(
+    @Body() dto: GenerateLandingPageDto,
+    @CurrentUser('id') userId?: string,
+  ) {
+    return this.landingPageService.generateLandingPage(dto, userId);
   }
 }

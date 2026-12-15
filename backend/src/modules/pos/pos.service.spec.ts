@@ -1183,6 +1183,101 @@ describe('PosService (POS-01 to POS-12 & SPRINT 1 NEW-001 -> NEW-006)', () => {
       expect(res.totalRefundedAmount).toBe(80000);
       expect(res.status).toBe(POSOrderStatus.PARTIALLY_RETURNED);
     });
+
+    it('DI-03: multi-unit lines and a second refund round never reuse a ledger (reference, product, type) key', async () => {
+      const order = {
+        _id: new Types.ObjectId(),
+        invoiceCode: 'HD261215-0001',
+        finalAmount: 185000,
+        totalRefundedAmount: 0,
+        status: POSOrderStatus.COMPLETED,
+        items: [
+          {
+            product: sampleProduct._id,
+            sku: 'TL-027',
+            name: 'Bút bi Thiên Long TL-027',
+            unit: 'cây',
+            conversionRatio: 1,
+            quantity: 5,
+            lineTotal: 25000,
+            effectiveLineTotal: 25000,
+            netUnitPrice: 5000,
+            returnedQuantity: 0,
+          },
+          {
+            product: sampleProduct._id,
+            sku: 'TL-027-BOX',
+            name: 'Bút bi Thiên Long TL-027 (Hộp)',
+            unit: 'hộp',
+            conversionRatio: 20,
+            quantity: 2,
+            lineTotal: 160000,
+            effectiveLineTotal: 160000,
+            netUnitPrice: 80000,
+            returnedQuantity: 0,
+          },
+        ],
+        refundHistory: [] as any[],
+        save: jest.fn().mockResolvedValue(true),
+      };
+      mockPOSOrderModel.findById.mockReturnValue({
+        session: jest.fn().mockReturnThis(),
+        exec: jest.fn().mockResolvedValue(order),
+      });
+      mockTransactionModel.create.mockClear();
+
+      // Đợt 1: trả cùng sản phẩm ở hai đơn vị tính trong một yêu cầu.
+      await service.refundPOSOrder(
+        order._id.toString(),
+        {
+          items: [
+            {
+              productId: sampleProduct._id.toString(),
+              quantity: 1,
+              unit: 'hộp',
+              condition: POSItemCondition.GOOD,
+            },
+            {
+              productId: sampleProduct._id.toString(),
+              quantity: 2,
+              unit: 'cây',
+              condition: POSItemCondition.GOOD,
+            },
+          ],
+          reason: 'Khách trả bớt',
+        },
+        adminUser,
+      );
+      // Đợt 2: trả tiếp cùng sản phẩm. Trước DI-03, dòng này trùng khóa với đợt 1.
+      await service.refundPOSOrder(
+        order._id.toString(),
+        {
+          items: [
+            {
+              productId: sampleProduct._id.toString(),
+              quantity: 1,
+              unit: 'cây',
+              condition: POSItemCondition.GOOD,
+            },
+          ],
+          reason: 'Khách trả thêm',
+        },
+        adminUser,
+      );
+
+      const ledgerDocs = mockTransactionModel.create.mock.calls.flatMap(
+        (call: any[]) => (Array.isArray(call[0]) ? call[0] : [call[0]]),
+      );
+      const keys = ledgerDocs.map(
+        (d: any) => `${d.reference}|${d.product?.toString()}|${d.type}`,
+      );
+      expect(ledgerDocs).toHaveLength(3);
+      expect(new Set(keys).size).toBe(keys.length);
+      for (const d of ledgerDocs) {
+        expect(d.reference.startsWith('HD261215-0001-RF-')).toBe(true);
+      }
+      expect(order.refundHistory).toHaveLength(2);
+    });
   });
 
   describe('NEW-005 — Khóa idempotency của phiếu POS theo nội dung request [P1]', () => {

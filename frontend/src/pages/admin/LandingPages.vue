@@ -96,7 +96,7 @@
               <td class="py-4 px-6">
                 <div class="flex flex-col">
                   <span class="text-slate-900 font-extrabold">{{ formatMoney(page.price) }}đ</span>
-                  <span class="text-[10px] text-slate-400 line-through">{{ formatMoney(page.originalPrice) }}đ</span>
+                  <span v-if="page.originalPrice && page.originalPrice > page.price" class="text-[10px] text-slate-400 line-through">{{ formatMoney(page.originalPrice) }}đ</span>
                 </div>
               </td>
               <td class="py-4 px-6">
@@ -647,7 +647,7 @@
 
                       <div class="space-y-1 text-left">
                         <span class="text-xs font-black text-slate-800">{{ p.name }}</span>
-                        <div class="flex items-center gap-2 text-[10px]">
+                        <div v-if="p.originalPrice && p.originalPrice > p.price" class="flex items-center gap-2 text-[10px]">
                           <span class="text-slate-400 line-through">{{ formatMoney(p.originalPrice) }}đ</span>
                           <span class="font-bold text-emerald-600">Tiết kiệm {{ Math.round((1 - p.price / p.originalPrice) * 100) }}%</span>
                         </div>
@@ -1004,7 +1004,8 @@ async function generateLandingPageAI() {
   }
 
   let currentPrice = form.value.price || 150000;
-  let currentOriginalPrice = form.value.originalPrice || 300000;
+  // Không tự đặt giá gốc mặc định: chỉ gửi giá gốc người quản trị đã nhập.
+  let currentOriginalPrice: number | undefined = form.value.originalPrice || undefined;
   if (form.value.packages && form.value.packages.length > 0) {
     const best = form.value.packages.find((p: any) => p.isBestSeller) || form.value.packages[0];
     currentPrice = best.price || currentPrice;
@@ -1033,7 +1034,7 @@ async function generateLandingPageAI() {
     form.value.customCss = aiConfig.customCss || form.value.customCss;
 
     if (aiConfig.isFallback) {
-      toast.warning('Đang dùng giao diện mẫu do chưa có API Key. Lấy miễn phí tại aistudio.google.com/apikey rồi thêm vào file .env!', { timeout: 10000 });
+      toast.warning(aiConfig.aiWarning || 'Đang dùng giao diện mẫu vì AI chưa sẵn sàng.', { timeout: 10000 });
     } else {
       toast.success('Đã tạo layout bán hàng tối ưu bằng AI thành công!');
     }

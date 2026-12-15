@@ -210,6 +210,30 @@ export class EnvironmentVariables {
   @IsOptional()
   GEMINI_API_KEY?: string;
 
+  // Trường Thành AI Engine (optional). Xem docs/ai/AI_ARCHITECTURE.md
+  @IsString()
+  @IsOptional()
+  AI_GEMINI_MODEL?: string;
+
+  @IsString()
+  @IsOptional()
+  @Matches(/^(true|false|1|0)$/i, {
+    message: 'AI_ENABLED phải là true/false',
+  })
+  AI_ENABLED?: string;
+
+  @Type(() => Number)
+  @IsInt({ message: 'AI_DAILY_REQUEST_LIMIT_PER_USER phải là số nguyên' })
+  @Min(1)
+  @IsOptional()
+  AI_DAILY_REQUEST_LIMIT_PER_USER?: number;
+
+  @Type(() => Number)
+  @IsInt({ message: 'AI_DAILY_TOKEN_BUDGET phải là số nguyên' })
+  @Min(1000)
+  @IsOptional()
+  AI_DAILY_TOKEN_BUDGET?: number;
+
   // Google Sheet WebApp URL (optional)
   @IsString()
   @IsOptional()

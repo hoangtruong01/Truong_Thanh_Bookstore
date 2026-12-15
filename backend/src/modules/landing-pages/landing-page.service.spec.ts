@@ -316,39 +316,71 @@ describe('LandingPageService (BE-03)', () => {
     });
   });
 
-  describe('generateLandingPage (BE-08 Schema Validation)', () => {
-    const originalFetch = global.fetch;
+  describe('generateLandingPage (AI-01 qua AI Gateway, BE-08 schema, MKT-AI-01)', () => {
+    let mockGateway: {
+      isAvailable: jest.Mock;
+      assertCanStart: jest.Mock;
+      generate: jest.Mock;
+    };
 
-    afterEach(() => {
-      global.fetch = originalFetch;
+    const aiText = (payload: unknown) => ({
+      provider: 'gemini',
+      model: 'test-model',
+      text: JSON.stringify(payload),
+      functionCalls: [],
+      parts: [{ text: JSON.stringify(payload) }],
+      usage: { inputTokens: 10, outputTokens: 20 },
     });
 
-    it('should validate valid Gemini JSON output', async () => {
-      const validPayload = {
-        description: 'Mô tả sách chuẩn SEO',
-        badgeText: 'HOT',
-        primaryColor: '#dc2626',
-        backgroundColor: '#ffffff',
-        textColor: '#1e293b',
-        benefits: [{ title: 'Lợi ích 1', description: 'Chi tiết' }],
-        packages: [{ name: 'Gói 1', price: 90000, isBestSeller: true }],
-        testimonials: [
-          { authorName: 'Độc giả', content: 'Sách rất hay', rating: 5 },
-        ],
+    beforeEach(() => {
+      mockGateway = {
+        isAvailable: jest.fn().mockReturnValue(true),
+        assertCanStart: jest.fn().mockResolvedValue(undefined),
+        generate: jest.fn(),
       };
+      (service as any).aiGateway = mockGateway;
+    });
 
-      global.fetch = jest.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          candidates: [
+    it('routes the call through AiGatewayService with feature + user context', async () => {
+      mockGateway.generate.mockResolvedValue(
+        aiText({
+          description: 'Mô tả',
+          packages: [{ name: 'Gói 1', price: 90000 }],
+        }),
+      );
+
+      const result = await service.generateLandingPage(
+        { title: 'Sách Hay', price: 90000, images: [] },
+        '507f1f77bcf86cd799439011',
+      );
+
+      expect(result.description).toBe('Mô tả');
+      expect(mockGateway.generate).toHaveBeenCalledWith(
+        expect.objectContaining({ responseMimeType: 'application/json' }),
+        {
+          feature: 'landing-page.generate',
+          userId: '507f1f77bcf86cd799439011',
+        },
+      );
+    });
+
+    it('strips AI-invented testimonials and unconfirmed original prices', async () => {
+      mockGateway.generate.mockResolvedValue(
+        aiText({
+          description: 'Mô tả sách chuẩn SEO',
+          packages: [
             {
-              content: {
-                parts: [{ text: JSON.stringify(validPayload) }],
-              },
+              name: 'Gói 1',
+              price: 90000,
+              originalPrice: 200000,
+              isBestSeller: true,
             },
           ],
+          testimonials: [
+            { authorName: 'Độc giả', content: 'Sách rất hay', rating: 5 },
+          ],
         }),
-      } as any);
+      );
 
       const result = await service.generateLandingPage({
         title: 'Sách Hay',
@@ -356,28 +388,32 @@ describe('LandingPageService (BE-03)', () => {
         images: [],
       });
 
-      expect(result.description).toBe('Mô tả sách chuẩn SEO');
+      expect(result.testimonials).toEqual([]);
+      expect(result.packages[0]).not.toHaveProperty('originalPrice');
       expect(result.packages[0].name).toBe('Gói 1');
     });
 
-    it('should fallback to template if Gemini returns schema validation violations', async () => {
-      const invalidPayload = {
-        description: 12345, // Invalid type (should be string)
-        packages: 'not-an-array', // Invalid type (should be array)
-      };
-
-      global.fetch = jest.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          candidates: [
-            {
-              content: {
-                parts: [{ text: JSON.stringify(invalidPayload) }],
-              },
-            },
-          ],
+    it('keeps an original price only when the store confirmed one above the selling price', async () => {
+      mockGateway.generate.mockResolvedValue(
+        aiText({
+          packages: [{ name: 'Gói 1', price: 90000, originalPrice: 120000 }],
         }),
-      } as any);
+      );
+
+      const result = await service.generateLandingPage({
+        title: 'Sách Hay',
+        price: 90000,
+        originalPrice: 120000,
+        images: [],
+      });
+
+      expect(result.packages[0].originalPrice).toBe(120000);
+    });
+
+    it('falls back to the template if AI output violates the schema', async () => {
+      mockGateway.generate.mockResolvedValue(
+        aiText({ description: 12345, packages: 'not-an-array' }),
+      );
 
       const result = await service.generateLandingPage({
         title: 'Sách Fallback',
@@ -385,9 +421,52 @@ describe('LandingPageService (BE-03)', () => {
         images: [],
       });
 
-      // Should fallback to default template with valid packages
+      expect(result.isFallback).toBe(true);
+      expect(result.fallbackReason).toBe('INVALID_OUTPUT');
       expect(Array.isArray(result.packages)).toBe(true);
       expect(result.packages.length).toBeGreaterThan(0);
+    });
+
+    it('falls back without calling the model when AI is not configured', async () => {
+      mockGateway.isAvailable.mockReturnValue(false);
+
+      const result = await service.generateLandingPage({
+        title: 'Sách',
+        price: 100000,
+        images: [],
+      });
+
+      expect(mockGateway.generate).not.toHaveBeenCalled();
+      expect(result.fallbackReason).toBe('NOT_CONFIGURED');
+    });
+
+    it('falls back when the daily AI limit is reached', async () => {
+      mockGateway.assertCanStart.mockRejectedValue(new Error('limit'));
+
+      const result = await service.generateLandingPage({
+        title: 'Sách',
+        price: 100000,
+        images: [],
+      });
+
+      expect(mockGateway.generate).not.toHaveBeenCalled();
+      expect(result.fallbackReason).toBe('LIMIT');
+    });
+
+    it('fallback template never fabricates reviews, original prices or discount claims', async () => {
+      mockGateway.isAvailable.mockReturnValue(false);
+
+      const result = await service.generateLandingPage({
+        title: 'Vở học sinh',
+        price: 100000,
+        images: [],
+      });
+
+      expect(result.testimonials).toEqual([]);
+      for (const pkg of result.packages) {
+        expect(pkg.originalPrice).toBeUndefined();
+      }
+      expect(result.badgeText).not.toMatch(/%/);
     });
   });
 });

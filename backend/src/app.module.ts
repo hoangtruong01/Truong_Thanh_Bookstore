@@ -45,6 +45,7 @@ import { DataExchangeModule } from './modules/data-exchange/data-exchange.module
 import { WarehousesModule } from './modules/warehouses/warehouses.module';
 import { SeoModule } from './modules/seo/seo.module';
 import { DocumentsModule } from './modules/documents/documents.module';
+import { AiModule } from './modules/ai/ai.module';
 
 @Module({
   imports: [
@@ -125,6 +126,7 @@ import { DocumentsModule } from './modules/documents/documents.module';
     WarehousesModule,
     SeoModule,
     DocumentsModule,
+    AiModule,
   ],
   controllers: [AppController],
   providers: [

@@ -23,6 +23,13 @@ import {
   CashEntry,
   CashEntrySchema,
 } from '../finance/schemas/cash-entry.schema';
+import { Order, OrderSchema } from '../orders/schemas/order.schema';
+import {
+  ReportSetting,
+  ReportSettingSchema,
+} from './schemas/report-setting.schema';
+import { ReportSettingsService } from './report-settings.service';
+import { RevenueMetricsService } from './revenue/revenue-metrics.service';
 
 @Module({
   imports: [
@@ -34,6 +41,8 @@ import {
       { name: PurchaseOrder.name, schema: PurchaseOrderSchema },
       { name: Supplier.name, schema: SupplierSchema },
       { name: CashEntry.name, schema: CashEntrySchema },
+      { name: Order.name, schema: OrderSchema },
+      { name: ReportSetting.name, schema: ReportSettingSchema },
     ]),
     OrdersModule,
     ProductsModule,
@@ -41,7 +50,7 @@ import {
     CustomersModule,
   ],
   controllers: [ReportsController],
-  providers: [ReportsService],
-  exports: [ReportsService],
+  providers: [ReportsService, ReportSettingsService, RevenueMetricsService],
+  exports: [ReportsService, ReportSettingsService, RevenueMetricsService],
 })
 export class ReportsModule {}

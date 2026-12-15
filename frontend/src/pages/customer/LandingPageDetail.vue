@@ -229,7 +229,8 @@
 
               <div class="space-y-0.5 text-left">
                 <span class="text-xs font-black text-slate-800 leading-none">{{ pkg.name }}</span>
-                <div class="flex items-center gap-2 text-[10px] font-bold">
+                <!-- Chỉ hiển thị giá gốc/% tiết kiệm khi có giá gốc thật và lớn hơn giá bán -->
+                <div v-if="pkg.originalPrice && pkg.originalPrice > pkg.price" class="flex items-center gap-2 text-[10px] font-bold">
                   <span class="text-slate-400 line-through">{{ formatMoney(pkg.originalPrice) }}đ</span>
                   <span class="text-emerald-600">Tiết kiệm {{ Math.round((1 - pkg.price / pkg.originalPrice) * 100) }}%</span>
                 </div>

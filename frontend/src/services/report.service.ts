@@ -1,5 +1,19 @@
 import api from '@/utils/api';
 
+export interface ReportSettingsChange {
+  field: string;
+  from: unknown;
+  to: unknown;
+  changedByName?: string;
+  changedAt: string;
+}
+
+export interface ReportSettings {
+  revenueIncludesShipping: boolean;
+  updatedAt?: string;
+  history: ReportSettingsChange[];
+}
+
 export const reportService = {
   getDashboard: (config?: any) => api.get('/reports/dashboard', config),
   getRevenue: (startDate?: string, endDate?: string, channel?: string, config?: any) =>
@@ -23,4 +37,10 @@ export const reportService = {
     }),
   getReorderSuggestions: (params?: any, config?: any) =>
     api.get('/reports/reorder-suggestions', { params, ...config }),
+  /** DI-01: cách tính doanh thu (mọi người có quyền báo cáo đều xem được). */
+  getSettings: (config?: any) =>
+    api.get<ReportSettings>('/reports/settings', config),
+  /** DI-01: chỉ ADMIN/SUPER_ADMIN; backend chặn STAFF bằng RolesGuard. */
+  updateSettings: (payload: { revenueIncludesShipping: boolean }) =>
+    api.patch<ReportSettings>('/reports/settings', payload),
 };

@@ -5,6 +5,8 @@ import { ProductsService } from '../products/products.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { CustomersService } from '../customers/customers.service';
 import { OrderStatus, PaymentMethod, PaymentStatus } from '../../common/enums';
+import { ReportSettingsService } from './report-settings.service';
+import { RevenueMetricsService } from './revenue/revenue-metrics.service';
 
 // Verifies report composition with mocked order queries. Real MongoDB
 // aggregation and transaction regressions live in test/sprint4-regression.e2e-spec.ts.
@@ -35,6 +37,8 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
     total: number;
     createdAt: Date;
     revenueRecognizedAt?: Date;
+    /** DI-01: tiền hoàn trừ vào ngày hoàn (refundedAt). */
+    refundHistory?: { refundId: string; amount: number; refundedAt: Date }[];
     promotionCode?: string;
     items: {
       product: string;
@@ -97,7 +101,7 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
         },
       ],
     },
-    // Order 3: CANCELLED (Customer paid initially, then cancelled & refunded) -> MUST NOT BE REALIZED
+    // Order 3: CANCELLED (paid, then cancelled & refunded the same day) -> DI-01: sale + same-day refund = net 0
     {
       _id: 'ord-03',
       orderCode: 'TT-03',
@@ -112,6 +116,9 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
       total: 150000,
       createdAt: todayVN,
       revenueRecognizedAt: todayVN,
+      refundHistory: [
+        { refundId: 'RF-ord-03', amount: 150000, refundedAt: todayVN },
+      ],
       items: [
         {
           product: 'prod-03',
@@ -122,7 +129,7 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
         },
       ],
     },
-    // Order 4: RETURNED (Delivered then returned & refunded) -> MUST NOT BE REALIZED
+    // Order 4: RETURNED (delivered, returned & refunded the same day) -> DI-01: sale + same-day refund = net 0
     {
       _id: 'ord-04',
       orderCode: 'TT-04',
@@ -137,6 +144,9 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
       total: 300000,
       createdAt: todayVN,
       revenueRecognizedAt: todayVN,
+      refundHistory: [
+        { refundId: 'RF-ord-04', amount: 300000, refundedAt: todayVN },
+      ],
       items: [
         {
           product: 'prod-01',
@@ -400,6 +410,39 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
       .mockResolvedValue([{ _id: '2026-09-05', count: 5 }]),
   };
 
+  /**
+   * DI-01: fake Order model mirroring the Mongo filters RevenueMetricsService
+   * sends (sales query + refund-date query), served from the same seed dataset.
+   */
+  type DateRange = { $gte: Date; $lte: Date };
+  const inRange = (d: Date | undefined, r: DateRange) =>
+    !!d && d.getTime() >= r.$gte.getTime() && d.getTime() <= r.$lte.getTime();
+  const leanChain = (docs: unknown[]) => ({
+    select: () => ({ lean: () => ({ exec: () => Promise.resolve(docs) }) }),
+  });
+  const fakeOrderModel = {
+    find: jest.fn((filter: Record<string, any>) => {
+      const refundRange = filter['refundHistory.refundedAt'] as DateRange | undefined;
+      if (refundRange) {
+        return leanChain(
+          seedOrders.filter((o) =>
+            (o.refundHistory ?? []).some((h) => inRange(h.refundedAt, refundRange)),
+          ),
+        );
+      }
+      const saleRange = filter.$or[0].$and[1].$or[0].revenueRecognizedAt as DateRange;
+      return leanChain(
+        seedOrders.filter((o) => {
+          const closed =
+            o.orderStatus === OrderStatus.CANCELLED ||
+            o.orderStatus === OrderStatus.RETURNED;
+          if (closed) return inRange(o.revenueRecognizedAt, saleRange);
+          return isRealized(o) && inRange(o.revenueRecognizedAt ?? o.createdAt, saleRange);
+        }),
+      );
+    }),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -408,6 +451,14 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
         { provide: ProductsService, useValue: mockProductsService },
         { provide: InventoryService, useValue: mockInventoryService },
         { provide: CustomersService, useValue: mockCustomersService },
+        {
+          provide: RevenueMetricsService,
+          useFactory: () =>
+            new RevenueMetricsService(
+              new ReportSettingsService(),
+              fakeOrderModel as never,
+            ),
+        },
       ],
     }).compile();
 
@@ -489,7 +540,7 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
       const revenueByRange = (await reportsService.getRevenue(
         startStr,
         endStr,
-      )) as Array<{ _id: string; total: number; count: number }>;
+      )) as Array<{ _id: string; total: number; count: number; refund: number }>;
 
       expect(revenueByRange.length).toBe(2);
       const todayEntry = revenueByRange.find(
@@ -500,8 +551,12 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
       );
 
       expect(todayEntry).toBeDefined();
+      // DI-01: ord-03/04 were recognized today and refunded today -> they appear
+      // in gross sales and count, and the same-day refund nets them to 0.
+      // Unpaid/never-recognized orders (ord-05, ord-08) stay excluded.
       expect(todayEntry?.total).toBe(900000);
-      expect(todayEntry?.count).toBe(3);
+      expect(todayEntry?.count).toBe(5);
+      expect((todayEntry as { refund?: number })?.refund).toBe(450000);
 
       expect(yesterdayEntry).toBeDefined();
       expect(yesterdayEntry?.total).toBe(120000);

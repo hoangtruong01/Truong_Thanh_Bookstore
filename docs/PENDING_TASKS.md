@@ -19,6 +19,7 @@
 | **XLS-01** | Shared Validation Pipeline Import Excel & Audit Batch | Fullstack / Data | P2 | ✅ Đã hoàn thành | Vừa |
 | **SEC-01** | Bảo vệ Endpoint Upload Excel (Magic Bytes, Size, Traversal) | Backend / Sec | P2 | ✅ Đã hoàn thành | Dễ |
 | **SEC-02** | Phân quyền RBAC Import/Export theo từng Entity Type | Backend / Auth | P2 | ✅ Đã hoàn thành | Dễ |
+| **XLS-02** | Đồng bộ file Excel tải xuống ↔ nhập lên: bộ cột chung, sheet `Du_Lieu` + `Huong_Dan` (Sản phẩm, NCC, Tồn đầu kỳ) | Backend / Data | P2 | ✅ Đã hoàn thành (15/12/2026) | Vừa |
 | **CASH-01** | Export Sổ quỹ Chuẩn hóa Bộ lọc & Bổ sung Thống kê | Fullstack / Finance | P2 | ✅ Đã hoàn thành | Dễ |
 | **DOC-01** | Đồng bộ Toàn diện Tài liệu Dự án với Source Code | Docs / Arch | P2 | ✅ Đã hoàn thành | Dễ |
 | **ACC-01** | Khảo sát & Đặc tả Kế toán/Thuế (Chưa tự ý code hạch toán) | BA / Planning | P1 | 🔵 Đang khảo sát | Khó |
@@ -52,6 +53,21 @@
 | **PM-01** | Go/No-Go Gate Phát hành | PM | P0 | 🟡 Sẵn sàng Pilot | Vừa |
 
 > **Chú thích:** ✅ Đã hoàn thành | 🟡 Chờ tài khoản bên thứ ba | 🔴 Chờ chứng chỉ/thiết bị | 🔵 Ưu tiên thấp
+
+---
+
+## 🤖 AI-POWERED ERP — Audit 15/12/2026 và backlog AI
+
+Kết quả audit Phase 00 và các việc mới (DI-01…DI-12, AI-01, MKT-AI-01/02, SEC-HIST-01, SEC-02) được quản lý trong [`docs/ai/`](ai/):
+[`AI_CURRENT_STATE_AUDIT.md`](ai/AI_CURRENT_STATE_AUDIT.md) · [`AI_TECHNICAL_BACKLOG.md`](ai/AI_TECHNICAL_BACKLOG.md) · [`AI_PROGRESS_TRACKER.md`](ai/AI_PROGRESS_TRACKER.md) · [`DEFERRED_INTEGRATIONS.md`](ai/DEFERRED_INTEGRATIONS.md).
+
+| Mã | Việc | Priority | Trạng thái |
+| :--- | :--- | :---: | :---: |
+| **AI-01** | Landing Page AI gọi model Gemini đã bị tắt → chuyển sang AI Gateway | P0 | 🧪 Đã code + unit test, chờ chạy với key thật |
+| **MKT-AI-01** | Landing page tự tạo đánh giá giả / giá gốc bịa | P0 | 🧪 Đã code + unit test |
+| **DI-03** | POS lỗi khi bán cùng SP 2 đơn vị tính hoặc hoàn trả đợt 2 (trùng reference sổ kho) | P0 | 🧪 Đã code + unit test, chờ CI replica set |
+| **DI-01** | Định nghĩa doanh thu không thống nhất giữa các báo cáo | P0 | ✅ Backend TESTED 15/12 (admin bật/tắt phí ship, hoàn trừ ngày hoàn). UI công tắc đã có (DI-01-UI). Còn DI-01b |
+| **DI-11** | Đảo phiếu thu/chi không khôi phục công nợ | P0 | ⬜ TODO |
 
 ---
 

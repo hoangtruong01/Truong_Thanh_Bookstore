@@ -81,6 +81,10 @@ import {
 import { isProductionRuntime } from '../../config/runtime-env';
 import { POSPaymentMovement } from './schemas/pos-order.schema';
 import { ReconcilePOSQueryDto } from './dto/pos.dto';
+import {
+  PosLedgerReferenceAllocator,
+  posRefundLedgerBase,
+} from './pos-ledger-reference';
 
 @Injectable()
 export class PosService {
@@ -934,6 +938,8 @@ export class PosService {
       }
 
       // Trừ kho nguyên tử và ghi nhận lịch sử biến động kho (SALE)
+      // DI-03: mỗi dòng cần reference riêng để không vi phạm unique index của sổ kho.
+      const saleLedgerRefs = new PosLedgerReferenceAllocator(invoiceCode);
       for (const item of orderItems) {
         const invBefore = await this.inventoryModel
           .findOne({ product: item.product })
@@ -962,7 +968,10 @@ export class PosService {
               stockBefore,
               stockAfter: stockBefore - item.baseQuantity,
               note: `Bán lẻ tại quầy POS: ${invoiceCode} (${item.quantity} ${item.unit})`,
-              reference: invoiceCode,
+              reference: saleLedgerRefs.next(
+                item.product.toString(),
+                InventoryTransactionType.SALE,
+              ),
               createdBy: cashierId,
             },
           ],
@@ -1366,6 +1375,12 @@ export class PosService {
         }
       }
 
+      // DI-03: mỗi đợt hoàn có không gian reference riêng trong sổ kho.
+      // Số thứ tự đợt hoàn giữ refundId duy nhất trong đơn kể cả khi hai đợt cùng mili-giây.
+      const refundId = `RF-${Date.now()}-${(order.refundHistory?.length ?? 0) + 1}`;
+      const refundLedgerRefs = new PosLedgerReferenceAllocator(
+        posRefundLedgerBase(order.invoiceCode, refundId),
+      );
       for (const refItem of dto.items) {
         const targetItem = order.items.find(
           (it) =>
@@ -1487,7 +1502,10 @@ export class PosService {
                 stockBefore,
                 stockAfter: stockBefore + baseQuantity,
                 note: `Khách trả hàng tại quầy: ${dto.reason} (${order.invoiceCode})`,
-                reference: order.invoiceCode,
+                reference: refundLedgerRefs.next(
+                  targetItem.product.toString(),
+                  InventoryTransactionType.RETURN,
+                ),
                 createdBy: actorId,
               },
             ],
@@ -1505,7 +1523,10 @@ export class PosService {
                 stockBefore: 0,
                 stockAfter: 0,
                 note: `Hàng trả bị hỏng tại quầy (không đưa vào kho bán): ${dto.reason} (${order.invoiceCode})`,
-                reference: order.invoiceCode,
+                reference: refundLedgerRefs.next(
+                  targetItem.product.toString(),
+                  InventoryTransactionType.DAMAGE,
+                ),
                 createdBy: actorId,
               },
             ],
@@ -1534,7 +1555,7 @@ export class PosService {
         : POSOrderStatus.PARTIALLY_RETURNED;
 
       order.refundHistory.push({
-        refundId: `RF-${Date.now()}`,
+        refundId,
         refundedAt: new Date(),
         actor: actorId,
         actorName,
