@@ -195,7 +195,7 @@
                 <th class="py-3 px-4 text-center">Số Mặt Hàng</th>
                 <th class="py-3 px-4">Trạng Thái</th>
                 <th class="py-3 px-4">Ngày Tạo</th>
-                <th class="py-3 px-4 text-right">Thao Tác</th>
+                <th class="py-3 px-4 col-actions">Thao tác</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -231,38 +231,8 @@
                 <td class="py-3 px-4 text-slate-400 font-mono text-[11px]">
                   {{ formatDate(tf.createdAt) }}
                 </td>
-                <td class="py-3 px-4 text-right">
-                  <div class="flex items-center justify-end gap-1.5">
-                    <!-- Actions depending on state machine -->
-                    <button
-                      v-if="tf.status === 'DRAFT'"
-                      class="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300 font-bold rounded-md text-[11px] transition-colors cursor-pointer"
-                      @click="approveTransfer(tf)"
-                    >
-                      Duyệt
-                    </button>
-                    <button
-                      v-if="tf.status === 'APPROVED'"
-                      class="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300 font-bold rounded-md text-[11px] transition-colors cursor-pointer"
-                      @click="shipTransfer(tf)"
-                    >
-                      Xuất Kho
-                    </button>
-                    <button
-                      v-if="tf.status === 'IN_TRANSIT'"
-                      class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 font-bold rounded-md text-[11px] transition-colors cursor-pointer"
-                      @click="receiveTransfer(tf)"
-                    >
-                      Nhận Hàng
-                    </button>
-                    <button
-                      v-if="tf.status === 'DRAFT' || tf.status === 'APPROVED'"
-                      class="px-2.5 py-1 text-rose-600 hover:text-rose-800 font-medium text-[11px] hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-md transition-colors cursor-pointer"
-                      @click="cancelTransfer(tf)"
-                    >
-                      Hủy
-                    </button>
-                  </div>
+                <td class="py-3 px-4 col-actions">
+                  <RowActions :actions="transferActions(tf)" />
                 </td>
               </tr>
             </tbody>
@@ -473,6 +443,8 @@ import { useWarehouseMode } from '@/composables/useWarehouseMode'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import FormModal from '@/components/FormModal.vue'
+import RowActions from '@/components/RowActions.vue'
+import type { RowAction } from '@/components/rowActions'
 import { useToast } from 'vue-toastification'
 
 const toast = useToast()
@@ -646,6 +618,28 @@ async function viewWarehouseStock(wh: Warehouse) {
   } finally {
     stockLoading.value = false
   }
+}
+
+/**
+ * Thao tác theo trạng thái phiếu chuyển. Bước kế tiếp của quy trình là nút chính;
+ * "Hủy" nằm trong menu (đỏ, hỏi lý do bằng hộp nhập).
+ * "Nhận hàng" vẫn hỏi lại bằng confirm() trong handler (test hợp đồng WH-P1-03 phụ thuộc).
+ */
+function transferActions(tf: StockTransfer): RowAction[] {
+  const s = tf.status
+  return [
+    { key: 'approve', label: 'Duyệt', icon: 'approve', variant: 'primary', hidden: s !== 'DRAFT', onSelect: () => approveTransfer(tf) },
+    { key: 'ship', label: 'Xuất kho', icon: 'export', variant: 'primary', hidden: s !== 'APPROVED', onSelect: () => shipTransfer(tf) },
+    { key: 'receive', label: 'Nhận hàng', icon: 'receive', variant: 'success', hidden: s !== 'IN_TRANSIT', onSelect: () => receiveTransfer(tf) },
+    {
+      key: 'cancel',
+      label: 'Hủy',
+      icon: 'cancel',
+      variant: 'danger',
+      hidden: s !== 'DRAFT' && s !== 'APPROVED',
+      onSelect: () => cancelTransfer(tf),
+    },
+  ]
 }
 
 async function approveTransfer(tf: StockTransfer) {

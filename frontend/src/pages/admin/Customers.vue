@@ -78,22 +78,7 @@
 
       <!-- Actions -->
       <template #cell(actions)="{ row }">
-        <div class="flex items-center gap-1.5">
-          <button
-            class="px-2 py-1 text-[11px] font-bold text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-            title="Cập nhật hạn mức công nợ & hạng sỉ"
-            @click="openCreditModal(row)"
-          >
-            Hạn mức tín dụng
-          </button>
-          <button
-            class="px-2 py-1 text-[11px] font-bold text-amber-600 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer"
-            title="Đánh giá lại hạng sỉ tự động theo doanh số"
-            @click="handleEvaluateTier(row._id)"
-          >
-            Đánh giá lại
-          </button>
-        </div>
+        <RowActions :actions="customerActions(row)" />
       </template>
     </DataTable>
 
@@ -218,6 +203,8 @@ import { formatCurrency } from '@/utils/helpers'
 import FilterBar from '@/components/FilterBar.vue'
 import DataTable, { type TableColumn } from '@/components/DataTable.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import RowActions from '@/components/RowActions.vue'
+import type { RowAction } from '@/components/rowActions'
 
 const toast = useToast()
 
@@ -281,6 +268,25 @@ function formatTier(tier?: string): string {
     default:
       return 'Thành Viên'
   }
+}
+
+function customerActions(row: any): RowAction[] {
+  return [
+    {
+      key: 'credit',
+      label: 'Hạn mức tín dụng',
+      icon: 'credit',
+      title: 'Cập nhật hạn mức công nợ & hạng sỉ',
+      onSelect: () => openCreditModal(row),
+    },
+    {
+      key: 'evaluate',
+      label: 'Đánh giá lại',
+      icon: 'refresh',
+      title: 'Đánh giá lại hạng sỉ tự động theo doanh số',
+      onSelect: () => handleEvaluateTier(row._id),
+    },
+  ]
 }
 
 function openCreditModal(customer: any) {

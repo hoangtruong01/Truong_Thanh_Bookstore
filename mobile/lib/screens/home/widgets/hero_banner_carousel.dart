@@ -82,7 +82,8 @@ const List<HeroFallbackSlide> heroFallbackSlides = [
 /// `main_slider`), skeleton khi đang tải lần đầu, slide tĩnh khi server không
 /// có banner nào.
 class HeroBannerCarousel extends StatefulWidget {
-  const HeroBannerCarousel({super.key, this.autoPlayInterval = const Duration(seconds: 4)});
+  const HeroBannerCarousel(
+      {super.key, this.autoPlayInterval = const Duration(seconds: 4)});
 
   final Duration autoPlayInterval;
 
@@ -99,7 +100,9 @@ class _HeroBannerCarouselState extends State<HeroBannerCarousel> {
   @override
   void initState() {
     super.initState();
-    _autoplay = CarouselAutoplay(interval: widget.autoPlayInterval, onTick: _advance)..start();
+    _autoplay =
+        CarouselAutoplay(interval: widget.autoPlayInterval, onTick: _advance)
+          ..start();
   }
 
   void _advance() {
@@ -157,13 +160,16 @@ class _HeroBannerCarouselState extends State<HeroBannerCarousel> {
                     final slide = heroFallbackSlides[index];
                     return _FallbackSlide(
                       slide: slide,
-                      onTap: () => openBannerLink(context, BannerLink.parse(slide.link)),
+                      onTap: () =>
+                          openBannerLink(context, BannerLink.parse(slide.link)),
                     );
                   }
                   final banner = banners[index];
                   return _ApiBannerSlide(
                     banner: banner,
-                    onTap: banner.link.isNavigable ? () => openBannerLink(context, banner.link) : null,
+                    onTap: banner.link.isNavigable
+                        ? () => openBannerLink(context, banner.link)
+                        : null,
                   );
                 },
               ),
@@ -225,14 +231,16 @@ class _ApiBannerSlide extends StatelessWidget {
         imageUrl: source.networkUri.toString(),
         fit: BoxFit.cover,
         placeholder: (context, url) => const ShimmerSkeleton(borderRadius: 0),
-        errorWidget: (context, url, error) => _BannerImageError(title: banner.title),
+        errorWidget: (context, url, error) =>
+            _BannerImageError(title: banner.title),
       );
     } else {
       image = Image.memory(
         source.bytes!,
         fit: BoxFit.cover,
         gaplessPlayback: true,
-        errorBuilder: (context, error, stackTrace) => _BannerImageError(title: banner.title),
+        errorBuilder: (context, error, stackTrace) =>
+            _BannerImageError(title: banner.title),
       );
     }
 
@@ -270,7 +278,8 @@ class _BannerImageError extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.image_not_supported_outlined, color: palette.textMuted, size: 28),
+              Icon(Icons.image_not_supported_outlined,
+                  color: palette.textMuted, size: 28),
               if (title.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.sm),
                 Text(
@@ -320,110 +329,123 @@ class _FallbackSlide extends StatelessWidget {
                 ),
               ),
               child: ExcludeSemantics(
-                child: Stack(
-                  children: [
-                    Positioned(
-                      right: -10,
-                      bottom: -10,
-                      top: -10,
-                      width: 160,
-                      child: Opacity(
-                        opacity: 0.85,
-                        child: Image.asset(
-                          slide.image,
-                          fit: BoxFit.cover,
-                          errorBuilder: (ctx, err, stack) => const SizedBox(),
-                        ),
-                      ),
-                    ),
-                    Positioned.fill(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              colors.first.withValues(alpha: 0.98),
-                              colors.first.withValues(alpha: 0.85),
-                              Colors.transparent,
-                            ],
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            stops: const [0.0, 0.6, 1.0],
+                // Ảnh và chữ co theo bề rộng banner thay vì cố định 160/220px,
+                // để không tràn trên máy hẹp hoặc khi tăng cỡ chữ hệ thống.
+                child: LayoutBuilder(builder: (context, box) {
+                  final artWidth = box.maxWidth * 0.42;
+                  final textWidth = box.maxWidth * 0.62;
+                  return Stack(
+                    children: [
+                      Positioned(
+                        right: -10,
+                        bottom: -10,
+                        top: -10,
+                        width: artWidth,
+                        child: Opacity(
+                          opacity: 0.85,
+                          child: Image.asset(
+                            slide.image,
+                            fit: BoxFit.cover,
+                            errorBuilder: (ctx, err, stack) => const SizedBox(),
                           ),
                         ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: onArt.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(AppRadii.pill),
-                              border: Border.all(color: onArt.withValues(alpha: 0.3)),
-                            ),
-                            child: Text(
-                              slide.tag,
-                              style: textTheme.labelSmall?.copyWith(color: onArt, fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          SizedBox(
-                            width: 220,
-                            child: Text(
-                              slide.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.titleMedium?.copyWith(
-                                color: onArt,
-                                fontWeight: FontWeight.w900,
-                                height: 1.15,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          SizedBox(
-                            width: 220,
-                            child: Text(
-                              slide.subtitle,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.labelSmall?.copyWith(
-                                color: onArt.withValues(alpha: 0.8),
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: onArt,
-                              borderRadius: BorderRadius.circular(AppRadii.pill),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  slide.cta,
-                                  style: textTheme.labelSmall?.copyWith(
-                                    color: colors.first,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const SizedBox(width: 2),
-                                Icon(Icons.arrow_forward_rounded, size: 12, color: colors.first),
+                      Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                colors.first.withValues(alpha: 0.98),
+                                colors.first.withValues(alpha: 0.85),
+                                Colors.transparent,
                               ],
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                              stops: const [0.0, 0.6, 1.0],
                             ),
                           ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
+                      Padding(
+                        padding: const EdgeInsets.all(AppSpacing.xl),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: onArt.withValues(alpha: 0.2),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadii.pill),
+                                border: Border.all(
+                                    color: onArt.withValues(alpha: 0.3)),
+                              ),
+                              child: Text(
+                                slide.tag,
+                                style: textTheme.labelSmall?.copyWith(
+                                    color: onArt, fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            SizedBox(
+                              width: textWidth,
+                              child: Text(
+                                slide.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.titleMedium?.copyWith(
+                                  color: onArt,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.15,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            SizedBox(
+                              width: textWidth,
+                              child: Text(
+                                slide.subtitle,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: onArt.withValues(alpha: 0.8),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.md, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: onArt,
+                                borderRadius:
+                                    BorderRadius.circular(AppRadii.pill),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    slide.cta,
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: colors.first,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Icon(Icons.arrow_forward_rounded,
+                                      size: 12, color: colors.first),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                }),
               ),
             ),
           ),

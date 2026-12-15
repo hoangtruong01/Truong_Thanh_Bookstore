@@ -108,27 +108,7 @@
 
       <!-- Actions -->
       <template #cell(actions)="{ row }">
-        <div class="flex items-center justify-end gap-2">
-          <!-- Role button -->
-          <button
-            type="button"
-            class="text-indigo-600 hover:text-indigo-800 font-bold text-xs cursor-pointer"
-            title="Đổi vai trò"
-            @click="openRoleModal(row)"
-          >
-            Đổi vai trò
-          </button>
-
-          <!-- Toggle status -->
-          <button
-            type="button"
-            class="font-bold text-xs cursor-pointer"
-            :class="row.status !== false ? 'text-amber-600 hover:text-amber-800' : 'text-emerald-600 hover:text-emerald-800'"
-            @click="toggleUserStatus(row)"
-          >
-            {{ row.status !== false ? 'Khóa' : 'Mở khóa' }}
-          </button>
-        </div>
+        <RowActions :actions="userActions(row)" />
       </template>
     </DataTable>
 
@@ -415,6 +395,8 @@ import { formatDate } from '@/utils/helpers'
 import type { User } from '@/types'
 import FilterBar, { type FilterTab } from '@/components/FilterBar.vue'
 import DataTable, { type TableColumn } from '@/components/DataTable.vue'
+import RowActions from '@/components/RowActions.vue'
+import type { RowAction } from '@/components/rowActions'
 
 const toast = useToast()
 
@@ -443,7 +425,7 @@ const columns: TableColumn[] = [
   { key: 'permissions', label: 'QUYỀN HẠN' },
   { key: 'status', label: 'TRẠNG THÁI' },
   { key: 'createdAt', label: 'NGÀY TẠO' },
-  { key: 'actions', label: 'HÀNH ĐỘNG', align: 'right' },
+  { key: 'actions', label: 'Thao tác' },
 ]
 
 const PERMISSION_GROUPS = [
@@ -666,6 +648,41 @@ async function submitUpdatePermissions() {
   }
 }
 
+/** Đổi vai trò là thao tác chính; Khóa (nguy hiểm) / Mở khóa hỏi lại trước khi chạy. */
+function userActions(user: User): RowAction[] {
+  const active = user.status !== false
+  const name = user.fullName || user.email
+  return [
+    { key: 'role', label: 'Đổi vai trò', icon: 'role', title: 'Đổi vai trò', onSelect: () => openRoleModal(user) },
+    {
+      key: 'unlock',
+      label: 'Mở khóa',
+      icon: 'unlock',
+      variant: 'success',
+      hidden: active,
+      confirm: {
+        title: 'Mở khóa tài khoản?',
+        message: `Bạn có chắc chắn muốn mở khóa tài khoản "${name}"?`,
+        confirmText: 'Mở khóa',
+      },
+      onSelect: () => toggleUserStatus(user),
+    },
+    {
+      key: 'lock',
+      label: 'Khóa',
+      icon: 'lock',
+      variant: 'danger',
+      hidden: !active,
+      confirm: {
+        title: 'Khóa tài khoản?',
+        message: `Bạn có chắc chắn muốn khóa tài khoản "${name}"?`,
+        confirmText: 'Khóa tài khoản',
+      },
+      onSelect: () => toggleUserStatus(user),
+    },
+  ]
+}
+
 function openRoleModal(user: User) {
   targetUser.value = user
   targetRole.value = user.role
@@ -687,12 +704,10 @@ async function submitUpdateRole() {
   }
 }
 
+/** Đã xác nhận qua ConfirmModal của RowActions. */
 async function toggleUserStatus(user: User) {
   const newStatus = user.status === false
   const actionText = newStatus ? 'mở khóa' : 'khóa'
-  if (!window.confirm(`Bạn có chắc chắn muốn ${actionText} tài khoản "${user.fullName || user.email}"?`)) {
-    return
-  }
   try {
     await userService.updateStatus(user._id, newStatus)
     toast.success(`Đã ${actionText} tài khoản thành công`)

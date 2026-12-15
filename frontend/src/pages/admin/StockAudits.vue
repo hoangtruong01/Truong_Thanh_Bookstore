@@ -33,7 +33,7 @@
               <th class="p-4 text-right">Giá trị chênh lệch</th>
               <th class="p-4">Trạng thái</th>
               <th class="p-4">Ngày tạo</th>
-              <th class="p-4 text-right">Thao tác</th>
+              <th class="p-4 col-actions">Thao tác</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
@@ -80,42 +80,8 @@
               <td class="p-4 text-slate-500">
                 {{ formatDate(audit.createdAt) }}
               </td>
-              <td class="p-4 text-right space-x-1.5 whitespace-nowrap">
-                <!-- Nút đếm số thực tế (DRAFT) -->
-                <button
-                  v-if="audit.status === 'DRAFT' || audit.status === 'PENDING_APPROVAL'"
-                  class="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold rounded-lg border border-blue-200 cursor-pointer"
-                  @click="openCountModal(audit)"
-                >
-                  Kiểm đếm
-                </button>
-
-                <!-- Nút Quản lý Phê duyệt (PENDING_APPROVAL) -->
-                <button
-                  v-if="audit.status === 'PENDING_APPROVAL'"
-                  class="px-2.5 py-1 bg-emerald-600 text-white hover:bg-emerald-700 font-bold rounded-lg shadow-xs cursor-pointer"
-                  @click="handleApproveAudit(audit)"
-                >
-                  Duyệt kho
-                </button>
-
-                <!-- Nút Từ chối -->
-                <button
-                  v-if="audit.status === 'PENDING_APPROVAL'"
-                  class="px-2 py-1 bg-red-50 text-red-600 hover:bg-red-100 font-bold rounded-lg border border-red-200 cursor-pointer"
-                  @click="handleRejectAudit(audit)"
-                >
-                  Từ chối
-                </button>
-
-                <!-- Nút Xem chi tiết kết quả -->
-                <button
-                  v-if="audit.status === 'APPROVED' || audit.status === 'REJECTED'"
-                  class="p-1.5 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
-                  @click="openCountModal(audit)"
-                >
-                  👁️ Xem
-                </button>
+              <td class="p-3 col-actions">
+                <RowActions :actions="auditActions(audit)" />
               </td>
             </tr>
           </tbody>
@@ -282,6 +248,8 @@ import { ref, onMounted } from 'vue'
 import { stockAuditService } from '@/services/stock-audit.service'
 import { useToast } from 'vue-toastification'
 import { formatCurrency } from '@/utils/helpers'
+import RowActions from '@/components/RowActions.vue'
+import type { RowAction } from '@/components/rowActions'
 
 const toast = useToast()
 
@@ -365,15 +333,54 @@ async function submitCount() {
   }
 }
 
-async function handleApproveAudit(audit: any) {
-  if (
-    !confirm(
-      `Xác nhận phê duyệt đợt kiểm kê "${audit.auditCode}"?\n\nKho sẽ được tự động điều chỉnh theo số thực đếm. Nếu có xung đột dữ liệu bán hàng phát sinh, hệ thống sẽ cảnh báo 409 Conflict.`,
-    )
-  ) {
-    return
-  }
+/**
+ * Thao tác theo trạng thái đợt kiểm kê. Chờ duyệt: "Duyệt kho" là nút chính,
+ * "Kiểm đếm" là biểu tượng, "Từ chối" trong menu. Nháp: "Kiểm đếm" là nút chính.
+ */
+function auditActions(audit: any): RowAction[] {
+  const s = audit.status
+  return [
+    {
+      key: 'approve',
+      label: 'Duyệt kho',
+      icon: 'approve',
+      variant: 'success',
+      hidden: s !== 'PENDING_APPROVAL',
+      confirm: {
+        title: 'Duyệt đợt kiểm kê?',
+        message: `Phê duyệt đợt kiểm kê "${audit.auditCode}". Kho sẽ được tự động điều chỉnh theo số thực đếm. Nếu có xung đột dữ liệu bán hàng phát sinh, hệ thống sẽ cảnh báo 409 Conflict.`,
+        confirmText: 'Duyệt kho',
+      },
+      onSelect: () => handleApproveAudit(audit),
+    },
+    {
+      key: 'count',
+      label: 'Kiểm đếm',
+      icon: 'count',
+      variant: 'primary',
+      hidden: s !== 'DRAFT' && s !== 'PENDING_APPROVAL',
+      onSelect: () => openCountModal(audit),
+    },
+    {
+      key: 'view',
+      label: 'Xem',
+      icon: 'view',
+      hidden: s !== 'APPROVED' && s !== 'REJECTED',
+      onSelect: () => openCountModal(audit),
+    },
+    {
+      key: 'reject',
+      label: 'Từ chối',
+      icon: 'reject',
+      variant: 'danger',
+      hidden: s !== 'PENDING_APPROVAL',
+      onSelect: () => handleRejectAudit(audit), // hỏi lý do từ chối bằng hộp nhập
+    },
+  ]
+}
 
+/** Đã xác nhận qua ConfirmModal của RowActions. */
+async function handleApproveAudit(audit: any) {
   try {
     await stockAuditService.approve(audit._id, { note: 'Quản lý duyệt chênh lệch kho' })
     toast.success('Đã duyệt đợt kiểm kê và tự động cân bằng tồn kho!')

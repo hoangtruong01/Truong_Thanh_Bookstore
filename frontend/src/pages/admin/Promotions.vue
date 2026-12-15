@@ -69,13 +69,7 @@
 
       <!-- Actions -->
       <template #cell(actions)="{ row }">
-        <button
-          type="button"
-          class="text-red-500 hover:text-red-700 font-bold cursor-pointer"
-          @click="deletePromotion(row._id)"
-        >
-          Xóa
-        </button>
+        <RowActions :actions="promotionActions(row)" />
       </template>
     </DataTable>
 
@@ -225,6 +219,8 @@ import FilterBar from '@/components/FilterBar.vue'
 import DataTable, { type TableColumn } from '@/components/DataTable.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FormModal from '@/components/FormModal.vue'
+import RowActions from '@/components/RowActions.vue'
+import type { RowAction } from '@/components/rowActions'
 
 const toast = useToast()
 
@@ -240,7 +236,7 @@ const columns: TableColumn[] = [
   { key: 'minOrderValue', label: 'ĐƠN TỐI THIỂU' },
   { key: 'usage', label: 'ĐÃ DÙNG / GIỚI HẠN' },
   { key: 'status', label: 'TRẠNG THÁI' },
-  { key: 'actions', label: 'THAO TÁC', align: 'right' },
+  { key: 'actions', label: 'Thao tác' },
 ]
 
 const form = reactive({
@@ -307,8 +303,25 @@ async function handleSubmit() {
   }
 }
 
+function promotionActions(promo: Promotion): RowAction[] {
+  return [
+    {
+      key: 'delete',
+      label: 'Xóa',
+      icon: 'delete',
+      variant: 'danger',
+      confirm: {
+        title: 'Xóa mã giảm giá?',
+        message: `Bạn có chắc chắn muốn xóa mã giảm giá "${promo.code}"?`,
+        confirmText: 'Xóa mã',
+      },
+      onSelect: () => deletePromotion(promo._id),
+    },
+  ]
+}
+
+/** Đã xác nhận qua ConfirmModal của RowActions. */
 async function deletePromotion(id: string) {
-  if (!confirm('Bạn có chắc chắn muốn xóa mã giảm giá này?')) return
   try {
     await promotionService.delete(id)
     toast.success('Đã xóa mã giảm giá')

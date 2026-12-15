@@ -91,7 +91,7 @@
                 <th class="p-4 text-center">Số Mặt Hàng</th>
                 <th class="p-4">Điều Khoản</th>
                 <th class="p-4">Trạng Thái</th>
-                <th class="p-4 text-right">Thao Tác</th>
+                <th class="p-4 col-actions">Thao tác</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -131,37 +131,8 @@
                     {{ q.status }}
                   </span>
                 </td>
-                <td class="p-4 text-right space-x-1">
-                  <button
-                    v-if="q.status === 'DRAFT'"
-                    class="px-2 py-1 text-[11px] font-bold text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
-                    title="Duyệt báo giá"
-                    @click="handleApprove(q._id)"
-                  >
-                    Duyệt
-                  </button>
-                  <button
-                    v-if="q.status === 'DRAFT'"
-                    class="px-2 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                    title="Từ chối báo giá"
-                    @click="handleReject(q._id)"
-                  >
-                    Từ chối
-                  </button>
-                  <button
-                    v-if="q.status === 'APPROVED'"
-                    class="px-2 py-1 text-[11px] font-bold text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                    title="Tạo đơn PO từ báo giá này"
-                    @click="openCreatePOModal(q)"
-                  >
-                    Tạo PO
-                  </button>
-                  <button
-                    class="px-2 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                    @click="viewDetails(q)"
-                  >
-                    Chi tiết
-                  </button>
+                <td class="p-3 col-actions">
+                  <RowActions :actions="quotationActions(q)" />
                 </td>
               </tr>
             </tbody>
@@ -503,6 +474,8 @@ import { quotationService, type SupplierQuotation } from '@/services/quotation.s
 import { supplierService } from '@/services/supplier.service';
 import { productService } from '@/services/product.service';
 import { formatCurrency, formatDate } from '@/utils/helpers';
+import RowActions from '@/components/RowActions.vue';
+import type { RowAction } from '@/components/rowActions';
 
 const toast = useToast();
 
@@ -575,8 +548,51 @@ async function loadSuppliersAndProducts() {
   }
 }
 
+/**
+ * Thao tác theo trạng thái báo giá. Nháp: "Duyệt" là nút chính, "Từ chối" trong menu.
+ * Đã duyệt: "Tạo PO" là nút chính. "Chi tiết" luôn có (biểu tượng khi đã có nút chính).
+ */
+function quotationActions(q: SupplierQuotation): RowAction[] {
+  const s = q.status;
+  return [
+    {
+      key: 'approve',
+      label: 'Duyệt',
+      icon: 'approve',
+      variant: 'primary',
+      title: 'Duyệt báo giá',
+      hidden: s !== 'DRAFT',
+      confirm: {
+        title: 'Duyệt báo giá?',
+        message: `Phê duyệt báo giá "${q.quotationCode}".`,
+        confirmText: 'Duyệt báo giá',
+      },
+      onSelect: () => handleApprove(q._id),
+    },
+    {
+      key: 'create-po',
+      label: 'Tạo PO',
+      icon: 'order',
+      variant: 'primary',
+      title: 'Tạo đơn PO từ báo giá này',
+      hidden: s !== 'APPROVED',
+      onSelect: () => openCreatePOModal(q),
+    },
+    { key: 'view', label: 'Chi tiết', icon: 'view', onSelect: () => viewDetails(q) },
+    {
+      key: 'reject',
+      label: 'Từ chối',
+      icon: 'reject',
+      variant: 'danger',
+      title: 'Từ chối báo giá',
+      hidden: s !== 'DRAFT',
+      onSelect: () => handleReject(q._id), // hỏi lý do từ chối bằng hộp nhập
+    },
+  ];
+}
+
+/** Đã xác nhận qua ConfirmModal của RowActions. */
 async function handleApprove(id: string) {
-  if (!confirm('Bạn có chắc muốn duyệt báo giá này?')) return;
   try {
     await quotationService.approve(id);
     toast.success('Đã duyệt báo giá thành công!');

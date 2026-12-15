@@ -711,7 +711,7 @@ class _GlassNavItem extends StatelessWidget {
                         style: TextStyle(
                           color: palette.onPrimary,
                           fontSize: 8.5,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w800,
                           height: 1.1,
                         ),
                         textAlign: TextAlign.center,

@@ -232,7 +232,7 @@
                 <th class="py-3 px-4 text-right">Số tiền (VND)</th>
                 <th class="py-3 px-4">Đối tác / Người nộp nhận</th>
                 <th class="py-3 px-4 text-center">Trạng thái</th>
-                <th class="py-3 px-4 text-right">Thao tác</th>
+                <th class="py-3 px-4 col-actions">Thao tác</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
@@ -282,14 +282,8 @@
                     {{ statusLabel(entry.status) }}
                   </span>
                 </td>
-                <td class="py-3 px-4 text-right">
-                  <button
-                    v-if="entry.status === 'POSTED'"
-                    class="text-xs text-amber-600 hover:text-amber-700 font-semibold underline"
-                    @click="openReverseModal(entry)"
-                  >
-                    Hoàn đảo
-                  </button>
+                <td class="py-3 px-4 col-actions">
+                  <RowActions v-if="entry.status === 'POSTED'" :actions="entryActions(entry)" />
                   <span v-else class="text-xs text-gray-400">-</span>
                 </td>
               </tr>
@@ -313,7 +307,7 @@
                 <th class="py-3 px-4 text-right">Còn nợ phải trả</th>
                 <th class="py-3 px-4 text-center">Hạn thanh toán</th>
                 <th class="py-3 px-4 text-center">Trạng thái</th>
-                <th class="py-3 px-4 text-right">Hành động</th>
+                <th class="py-3 px-4 col-actions">Thao tác</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
@@ -352,14 +346,8 @@
                     {{ payableLabel(p.status) }}
                   </span>
                 </td>
-                <td class="py-3 px-4 text-right">
-                  <button
-                    v-if="p.status !== 'PAID'"
-                    class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg text-xs transition-colors"
-                    @click="openPayModal(p)"
-                  >
-                    Chi trả
-                  </button>
+                <td class="py-3 px-4 col-actions">
+                  <RowActions v-if="p.status !== 'PAID'" :actions="payableActions(p)" />
                   <span v-else class="text-xs text-emerald-600 font-bold">Đã tất toán</span>
                 </td>
               </tr>
@@ -410,7 +398,7 @@
                 <th class="py-3 px-4 text-right">Còn nợ</th>
                 <th class="py-3 px-4 text-center">Hạn trả</th>
                 <th class="py-3 px-4 text-center">Trạng thái</th>
-                <th class="py-3 px-4 text-right">Thao tác</th>
+                <th class="py-3 px-4 col-actions">Thao tác</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
@@ -445,14 +433,8 @@
                     {{ payableLabel(r.status) }}
                   </span>
                 </td>
-                <td class="py-3 px-4 text-right">
-                  <button
-                    v-if="r.status !== 'PAID'"
-                    class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg text-xs transition-colors cursor-pointer"
-                    @click="openCollectModal(r)"
-                  >
-                    Thu tiền
-                  </button>
+                <td class="py-3 px-4 col-actions">
+                  <RowActions v-if="r.status !== 'PAID'" :actions="receivableActions(r)" />
                   <span v-else class="text-xs text-emerald-600 font-bold">Đã thu đủ</span>
                 </td>
               </tr>
@@ -634,7 +616,7 @@
                 <th class="py-3 px-4">Tài Khoản Thụ Hưởng</th>
                 <th class="py-3 px-4 text-center">Lệch Soát</th>
                 <th class="py-3 px-4 text-center">Ngày Đối Soát</th>
-                <th class="py-3 px-4 text-right">Thao Tác</th>
+                <th class="py-3 px-4 col-actions">Thao tác</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100 dark:divide-gray-700 text-gray-700 dark:text-gray-300">
@@ -683,13 +665,8 @@
                 <td class="py-3 px-4 text-center text-xs text-gray-500">
                   {{ formatDate(batch.createdAt) }}
                 </td>
-                <td class="py-3 px-4 text-right">
-                  <button
-                    class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-gray-700 dark:text-gray-200 font-medium rounded-lg text-xs transition-colors cursor-pointer"
-                    @click="viewBatchDetails(batch)"
-                  >
-                    Chi tiết
-                  </button>
+                <td class="py-3 px-4 col-actions">
+                  <RowActions :actions="batchActions(batch)" />
                 </td>
               </tr>
             </tbody>
@@ -1271,6 +1248,8 @@ import {
   type CodReconciliationBatch,
   type PendingCodOrder,
 } from '@/services/finance.service';
+import RowActions from '@/components/RowActions.vue';
+import type { RowAction } from '@/components/rowActions';
 
 const toast = useToast();
 
@@ -1521,6 +1500,27 @@ async function submitCreateEntry() {
   } finally {
     submitting.value = false;
   }
+}
+
+/**
+ * Thao tác trên từng dòng của các bảng sổ quỹ. Dòng không còn thao tác nào
+ * (đã hoàn đảo / đã tất toán / đã thu đủ) vẫn hiện chữ trạng thái như trước.
+ */
+function entryActions(entry: CashEntry): RowAction[] {
+  // Mở hộp nhập lý do hoàn đảo; xác nhận nằm trong modal đó.
+  return [{ key: 'reverse', label: 'Hoàn đảo', icon: 'reverse', variant: 'danger', onSelect: () => openReverseModal(entry) }];
+}
+
+function payableActions(p: SupplierPayable): RowAction[] {
+  return [{ key: 'pay', label: 'Chi trả', icon: 'money', variant: 'success', onSelect: () => openPayModal(p) }];
+}
+
+function receivableActions(r: any): RowAction[] {
+  return [{ key: 'collect', label: 'Thu tiền', icon: 'money', variant: 'success', onSelect: () => openCollectModal(r) }];
+}
+
+function batchActions(batch: CodReconciliationBatch): RowAction[] {
+  return [{ key: 'view', label: 'Chi tiết', icon: 'view', onSelect: () => viewBatchDetails(batch) }];
 }
 
 function openReverseModal(entry: CashEntry) {

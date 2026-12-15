@@ -127,16 +127,16 @@ class _ShippingReturnTab extends StatelessWidget {
         const SizedBox(height: AppSpacing.lg),
         Text('Chính sách đổi trả trong 7 ngày', style: textTheme.titleMedium),
         const SizedBox(height: AppSpacing.md),
-        const _PolicyCard(
+        _PolicyCard(
           icon: Icons.assignment_return_outlined,
-          iconColor: Colors.amber,
+          iconColor: context.palette.warning,
           title: 'Điều kiện đổi trả sản phẩm',
           description:
               'Khách hàng được quyền gửi yêu cầu đổi/trả hàng trong vòng 7 ngày kể từ khi đơn hàng giao thành công nếu sách bị rách trang, lỗi in ấn, hoặc hàng bị hư hỏng trong quá trình vận chuyển.',
         ),
-        const _PolicyCard(
+        _PolicyCard(
           icon: Icons.verified_outlined,
-          iconColor: Color(0xFF10B981),
+          iconColor: context.palette.success,
           title: 'Quy trình hoàn tiền an toàn',
           description:
               'Khi cửa hàng nhận lại kiện hàng hoàn trả, tồn kho sẽ được tự động hoàn lại và tiền thanh toán sẽ được hoàn về cho khách theo đúng quy trình giao dịch.',
@@ -242,8 +242,11 @@ class _AboutTab extends StatelessWidget {
                       color: palette.primary,
                       borderRadius: const BorderRadius.all(Radius.circular(AppRadii.lg)),
                     ),
-                    child: const Center(
-                      child: Text('TT', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 18)),
+                    child: Center(
+                      child: Text(
+                        'TT',
+                        style: textTheme.titleLarge?.copyWith(color: palette.onPrimary, fontWeight: FontWeight.w800),
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.md),
@@ -251,7 +254,7 @@ class _AboutTab extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('NHÀ SÁCH TRƯỜNG THÀNH', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900)),
+                        Text('NHÀ SÁCH TRƯỜNG THÀNH', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
                         const SizedBox(height: AppSpacing.xxs),
                         Text('Dụng cụ học tập & Văn phòng phẩm chính hãng', style: textTheme.labelSmall),
                       ],

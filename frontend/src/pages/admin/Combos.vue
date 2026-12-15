@@ -55,7 +55,7 @@
                 <th class="py-4 px-6">Chi tiết giá</th>
                 <th class="py-4 px-6">Sản phẩm liên kết</th>
                 <th class="py-4 px-6">Trạng thái</th>
-                <th class="py-4 px-6 text-right">Thao tác</th>
+                <th class="py-4 px-6 col-actions">Thao tác</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 font-medium text-slate-800">
@@ -88,13 +88,8 @@
                     {{ combo.status ? 'Đang hoạt động' : 'Tạm khóa' }}
                   </span>
                 </td>
-                <td class="py-4 px-6 text-right space-x-3 whitespace-nowrap">
-                  <button class="text-blue-600 hover:text-blue-800 inline-block font-extrabold cursor-pointer" @click="openEditForm(combo)">
-                    Sửa
-                  </button>
-                  <button class="text-red-500 hover:text-red-700 inline-block font-extrabold cursor-pointer" @click="deleteCombo(combo._id)">
-                    Xóa
-                  </button>
+                <td class="py-3 px-6 col-actions">
+                  <RowActions :actions="comboActions(combo)" />
                 </td>
               </tr>
             </tbody>
@@ -401,6 +396,8 @@ import { categoryService } from '@/services/category.service'
 import { productService } from '@/services/product.service'
 import { formatCurrency } from '@/utils/helpers'
 import type { Category, Product } from '@/types'
+import RowActions from '@/components/RowActions.vue'
+import type { RowAction } from '@/components/rowActions'
 
 const formatNumberWithDots = (val: string | number | undefined | null): string => {
   if (val === undefined || val === null || val === '') return '';
@@ -685,8 +682,26 @@ async function handleSubmit() {
   }
 }
 
+function comboActions(combo: Category): RowAction[] {
+  return [
+    { key: 'edit', label: 'Sửa', icon: 'edit', onSelect: () => openEditForm(combo) },
+    {
+      key: 'delete',
+      label: 'Xóa',
+      icon: 'delete',
+      variant: 'danger',
+      confirm: {
+        title: 'Xóa combo?',
+        message: `Combo "${combo.name}" sẽ bị xóa. Các sản phẩm thuộc combo này sẽ bị mất phân nhóm.`,
+        confirmText: 'Xóa combo',
+      },
+      onSelect: () => deleteCombo(combo._id),
+    },
+  ]
+}
+
+/** Đã xác nhận qua ConfirmModal của RowActions. */
 async function deleteCombo(id: string) {
-  if (!confirm('Bạn có chắc chắn muốn xóa combo này? Các sản phẩm thuộc combo này sẽ bị mất phân nhóm.')) return
   try {
     await categoryService.delete(id)
     toast.success('Xóa combo thành công')

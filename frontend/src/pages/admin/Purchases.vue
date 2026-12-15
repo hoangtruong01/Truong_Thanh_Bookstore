@@ -100,7 +100,7 @@
                 <th class="p-4 text-right">Tổng tiền</th>
                 <th class="p-4">Trạng thái</th>
                 <th class="p-4">Ngày tạo</th>
-                <th class="p-4 text-right">Thao tác</th>
+                <th class="p-4 col-actions">Thao tác</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -137,52 +137,8 @@
                 <td class="p-4 text-slate-500">
                   {{ formatDate(po.createdAt) }}
                 </td>
-                <td class="p-4 text-right space-x-1.5 whitespace-nowrap">
-                  <!-- Xem chi tiết -->
-                  <button
-                    class="p-1.5 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
-                    title="Xem chi tiết"
-                    @click="openPODetailModal(po)"
-                  >
-                    👁️
-                  </button>
-
-                  <!-- Duyệt PO (DRAFT) -->
-                  <button
-                    v-if="po.status === 'DRAFT'"
-                    class="px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold rounded-lg border border-blue-200 cursor-pointer"
-                    @click="handleApprovePO(po)"
-                  >
-                    Duyệt
-                  </button>
-
-                  <!-- Gửi NCC (APPROVED) -->
-                  <button
-                    v-if="po.status === 'APPROVED'"
-                    class="px-2.5 py-1 bg-purple-50 text-purple-700 hover:bg-purple-100 font-bold rounded-lg border border-purple-200 cursor-pointer"
-                    @click="handleSendPO(po)"
-                  >
-                    Gửi NCC
-                  </button>
-
-                  <!-- Nhận hàng (SENT or PARTIALLY_RECEIVED) -->
-                  <button
-                    v-if="po.status === 'SENT' || po.status === 'PARTIALLY_RECEIVED'"
-                    class="px-2.5 py-1 bg-emerald-600 text-white hover:bg-emerald-700 font-bold rounded-lg shadow-xs cursor-pointer"
-                    @click="openReceiveGoodsModal(po)"
-                  >
-                    Nhận hàng
-                  </button>
-
-                  <!-- Hủy PO -->
-                  <button
-                    v-if="po.status === 'DRAFT' || po.status === 'APPROVED' || po.status === 'SENT'"
-                    class="p-1.5 text-red-600 hover:text-red-800 bg-red-50 hover:bg-red-100 rounded-lg cursor-pointer"
-                    title="Hủy đơn"
-                    @click="handleCancelPO(po)"
-                  >
-                    ✕
-                  </button>
+                <td class="p-3 col-actions">
+                  <RowActions :actions="poActions(po)" />
                 </td>
               </tr>
             </tbody>
@@ -206,7 +162,7 @@
                 <th class="p-4 text-right">Tổng giá trị nhận</th>
                 <th class="p-4">Người nhận</th>
                 <th class="p-4">Ngày nhận</th>
-                <th class="p-4 text-right">Thao tác</th>
+                <th class="p-4 col-actions">Thao tác</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -240,14 +196,8 @@
                 <td class="p-4 text-slate-500">
                   {{ formatDate(gr.receivedAt || gr.createdAt) }}
                 </td>
-                <td class="p-4 text-right">
-                  <button
-                    class="p-1.5 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
-                    title="Xem chi tiết"
-                    @click="openGRDetailModal(gr)"
-                  >
-                    👁️ Chi tiết
-                  </button>
+                <td class="p-3 col-actions">
+                  <RowActions :actions="[{ key: 'view', label: 'Chi tiết', icon: 'view', onSelect: () => openGRDetailModal(gr) }]" />
                 </td>
               </tr>
             </tbody>
@@ -560,6 +510,8 @@ import { supplierService } from '@/services/supplier.service'
 import { productService } from '@/services/product.service'
 import { useToast } from 'vue-toastification'
 import { formatCurrency } from '@/utils/helpers'
+import RowActions from '@/components/RowActions.vue'
+import type { RowAction } from '@/components/rowActions'
 
 const toast = useToast()
 
@@ -697,8 +649,58 @@ async function submitCreatePO() {
   }
 }
 
+/**
+ * Thao tác theo trạng thái PO. Bước kế tiếp của quy trình là nút chính;
+ * "Xem" là biểu tượng; "Hủy đơn" nằm trong menu (màu đỏ).
+ */
+function poActions(po: any): RowAction[] {
+  const s = po.status
+  return [
+    {
+      key: 'approve',
+      label: 'Duyệt',
+      icon: 'approve',
+      variant: 'primary',
+      hidden: s !== 'DRAFT',
+      confirm: { title: 'Duyệt đơn đặt mua?', message: `Phê duyệt đơn "${po.poCode}".`, confirmText: 'Duyệt đơn' },
+      onSelect: () => handleApprovePO(po),
+    },
+    {
+      key: 'send',
+      label: 'Gửi NCC',
+      icon: 'send',
+      variant: 'primary',
+      hidden: s !== 'APPROVED',
+      confirm: {
+        title: 'Gửi đơn cho nhà cung cấp?',
+        message: `Chuyển đơn "${po.poCode}" sang trạng thái Đã gửi nhà cung cấp.`,
+        confirmText: 'Đã gửi',
+      },
+      onSelect: () => handleSendPO(po),
+    },
+    {
+      key: 'receive',
+      label: 'Nhận hàng',
+      icon: 'receive',
+      variant: 'success',
+      hidden: s !== 'SENT' && s !== 'PARTIALLY_RECEIVED',
+      onSelect: () => openReceiveGoodsModal(po),
+    },
+    { key: 'view', label: 'Xem chi tiết', icon: 'view', placement: 'inline', onSelect: () => openPODetailModal(po) },
+    {
+      key: 'cancel',
+      label: 'Hủy đơn',
+      icon: 'cancel',
+      variant: 'danger',
+      placement: 'menu',
+      hidden: !['DRAFT', 'APPROVED', 'SENT'].includes(s),
+      onSelect: () => handleCancelPO(po), // hỏi lý do hủy bằng hộp nhập
+    },
+  ]
+}
+
+/** Đã xác nhận qua ConfirmModal của RowActions. */
 async function handleApprovePO(po: any) {
-  if (!confirm(`Xác nhận phê duyệt đơn đặt mua "${po.poCode}"?`)) return
   try {
     await purchaseService.approvePurchaseOrder(po._id, { note: 'Duyệt đơn đặt mua' })
     toast.success('Đã duyệt đơn PO!')
@@ -708,8 +710,8 @@ async function handleApprovePO(po: any) {
   }
 }
 
+/** Đã xác nhận qua ConfirmModal của RowActions. */
 async function handleSendPO(po: any) {
-  if (!confirm(`Xác nhận chuyển đơn "${po.poCode}" sang trạng thái ĐÃ GỬI NHÀ CUNG CẤP?`)) return
   try {
     await purchaseService.sendPurchaseOrder(po._id, 'Đã gửi qua email/zalo cho NCC')
     toast.success('Đã gửi đơn PO!')

@@ -93,7 +93,7 @@
               <th class="py-3 px-4 text-center">Tệp Đính Kèm</th>
               <th class="py-3 px-4">Trạng Thái</th>
               <th class="py-3 px-4">Ngày Lập</th>
-              <th class="py-3 px-4 text-right">Thao Tác</th>
+              <th class="py-3 px-4 col-actions">Thao tác</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -135,25 +135,8 @@
               <td class="py-3 px-4 text-slate-400 font-mono text-[11px]">
                 {{ formatDate(doc.createdAt) }}
               </td>
-              <td class="py-3 px-4 text-right">
-                <div class="flex items-center justify-end gap-1.5">
-                  <button
-                    v-if="doc.status === 'DRAFT'"
-                    class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 font-bold rounded-md text-[11px] transition-colors cursor-pointer"
-                    title="Ghi sổ chính thức - Đóng băng không sửa đổi"
-                    @click="postDocument(doc)"
-                  >
-                    Ghi Sổ
-                  </button>
-                  <button
-                    v-if="doc.status === 'POSTED'"
-                    class="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300 font-bold rounded-md text-[11px] transition-colors cursor-pointer"
-                    title="Hoàn đảo chứng từ và tạo chứng từ đối ứng"
-                    @click="reverseDocument(doc)"
-                  >
-                    Hoàn Đảo
-                  </button>
-                </div>
+              <td class="py-3 px-4 col-actions">
+                <RowActions :actions="documentActions(doc)" />
               </td>
             </tr>
           </tbody>
@@ -323,6 +306,8 @@ import documentService, {
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import FormModal from '@/components/FormModal.vue'
+import RowActions from '@/components/RowActions.vue'
+import type { RowAction } from '@/components/rowActions'
 import { useToast } from 'vue-toastification'
 import { formatCurrency } from '@/utils/helpers'
 
@@ -407,9 +392,42 @@ async function submitCreateDocument() {
   }
 }
 
+/**
+ * Thao tác theo trạng thái chứng từ: DRAFT → "Ghi sổ" (nút chính, có hỏi lại);
+ * POSTED → "Hoàn đảo" (đỏ, nằm trong menu, hỏi lý do bằng hộp nhập).
+ */
+function documentActions(doc: ERPDocument): RowAction[] {
+  const code = doc.documentNumber || doc.title
+  return [
+    {
+      key: 'post',
+      label: 'Ghi sổ',
+      icon: 'book',
+      variant: 'primary',
+      title: 'Ghi sổ chính thức - Đóng băng không sửa đổi',
+      hidden: doc.status !== 'DRAFT',
+      confirm: {
+        title: 'Ghi sổ chứng từ?',
+        message: `Ghi sổ chứng từ ${code}. Sau khi ghi sổ, chứng từ sẽ bị đóng băng.`,
+        confirmText: 'Ghi sổ',
+      },
+      onSelect: () => postDocument(doc),
+    },
+    {
+      key: 'reverse',
+      label: 'Hoàn đảo',
+      icon: 'reverse',
+      variant: 'danger',
+      title: 'Hoàn đảo chứng từ và tạo chứng từ đối ứng',
+      hidden: doc.status !== 'POSTED',
+      onSelect: () => reverseDocument(doc), // hỏi lý do bằng hộp nhập
+    },
+  ]
+}
+
+/** Đã xác nhận qua ConfirmModal của RowActions. */
 async function postDocument(doc: ERPDocument) {
   const code = doc.documentNumber || doc.title
-  if (!confirm(`Xác nhận ghi sổ chứng từ ${code}? Sau khi ghi sổ, chứng từ sẽ bị đóng băng.`)) return
   try {
     await documentService.post(doc._id)
     toast.success(`Chứng từ ${code} đã được ghi sổ chính thức (POSTED)`)

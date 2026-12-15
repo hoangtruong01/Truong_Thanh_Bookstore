@@ -64,7 +64,7 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               const HomeSearchPill(),
               const HeroBannerCarousel(),
-              const SizedBox(height: 18),
+              const SizedBox(height: AppSpacing.xl),
               const HomeTrustBar(),
               if (deals.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.xl),
@@ -72,13 +72,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 // truyền `endsAt` → đồng hồ đếm ngược được ẩn.
                 FlashSaleSection(products: deals),
               ],
-              const SizedBox(height: 22),
+              const SizedBox(height: AppSpacing.xxl),
               FeaturedCategoriesSection(
                 categories: productProvider.categories,
                 isLoading: productProvider.isLoading,
                 onRetry: productProvider.fetchCategories,
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: AppSpacing.xxl),
               NewProductsSection(
                 products: productProvider.products,
                 isLoading: productProvider.isLoading,

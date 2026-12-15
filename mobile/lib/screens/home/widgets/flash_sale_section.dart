@@ -91,7 +91,7 @@ class _FlashSaleCountdownState extends State<FlashSaleCountdown> {
     final textTheme = Theme.of(context).textTheme;
     final separator = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3),
-      child: Text(':', style: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w900)),
+      child: Text(':', style: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800)),
     );
 
     return Semantics(
@@ -145,7 +145,7 @@ class _TimerBlock extends StatelessWidget {
         value,
         style: Theme.of(context).textTheme.labelMedium?.copyWith(
               color: scheme.onInverseSurface,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w800,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
       ),
@@ -276,7 +276,7 @@ class DealHeader extends StatelessWidget {
                     child: Text(
                       // Chỉ dùng lời lẽ "giờ vàng" khi server cấp hạn thật (endsAt).
                       endsAt != null ? 'Giờ vàng giá sốc' : 'Ưu đãi đang diễn ra',
-                      style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
+                      style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
                     ),
                   ),
                   Text(

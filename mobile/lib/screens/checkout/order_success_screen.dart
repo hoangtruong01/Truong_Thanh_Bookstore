@@ -123,7 +123,7 @@ class OrderSuccessScreen extends StatelessWidget {
                     children: [
                       Expanded(child: Text('Tổng thanh toán', style: textTheme.titleSmall)),
                       Text(Formatters.formatCurrency(data.total),
-                          style: textTheme.titleMedium?.copyWith(color: palette.primaryText, fontWeight: FontWeight.w900)),
+                          style: textTheme.titleMedium?.copyWith(color: palette.primaryText, fontWeight: FontWeight.w800)),
                     ],
                   ),
                 ],

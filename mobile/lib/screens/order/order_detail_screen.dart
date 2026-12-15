@@ -143,7 +143,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Giữ đơn')),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+              style: FilledButton.styleFrom(
+                backgroundColor: context.palette.danger,
+                foregroundColor: context.palette.onPrimary,
+              ),
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('Xác nhận hủy'),
             ),

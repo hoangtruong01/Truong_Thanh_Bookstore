@@ -511,7 +511,7 @@
                 <th class="py-2.5 px-3 text-right">Hiển thị</th>
                 <th class="py-2.5 px-3 text-right">Click</th>
                 <th class="py-2.5 px-3 text-right">Chuyển đổi sàn</th>
-                <th class="py-2.5 px-3 text-center">Thao tác</th>
+                <th class="py-2.5 px-3 col-actions">Thao tác</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 font-medium text-slate-800">
@@ -534,13 +534,8 @@
                 <td class="py-2.5 px-3 text-right">{{ item.impressions.toLocaleString('vi-VN') }}</td>
                 <td class="py-2.5 px-3 text-right">{{ item.clicks.toLocaleString('vi-VN') }}</td>
                 <td class="py-2.5 px-3 text-right">{{ item.providerConversions || 0 }}</td>
-                <td class="py-2.5 px-3 text-center">
-                  <button
-                    class="text-blue-600 hover:underline font-bold text-[10px] cursor-pointer"
-                    @click="promptMapCampaign(item.campaignId)"
-                  >
-                    Gắn mã
-                  </button>
+                <td class="py-2.5 px-3 col-actions">
+                  <RowActions :actions="adsActions(item)" />
                 </td>
               </tr>
             </tbody>
@@ -656,6 +651,8 @@ import { ref, reactive, onMounted } from 'vue';
 import { socialService, type SocialPost, type SocialAccount, type GenerateContentResult } from '../../services/social.service';
 import { adsService, type AdsPerformanceItem, type AdsSummary, type BlendedRoasResult } from '../../services/ads.service';
 import { productService } from '../../services/product.service';
+import RowActions from '@/components/RowActions.vue';
+import type { RowAction } from '@/components/rowActions';
 
 const activeTab = ref<'posts' | 'generator' | 'accounts' | 'ads'>('posts');
 
@@ -937,6 +934,11 @@ function openSyncAdsModal() {
       providerConversions: 18,
     }).then(() => fetchAdsData());
   }
+}
+
+/** Gắn chiến dịch quảng cáo ngoài với mã chiến dịch nội bộ (hỏi mã bằng hộp nhập). */
+function adsActions(item: AdsPerformanceItem): RowAction[] {
+  return [{ key: 'map', label: 'Gắn mã', icon: 'link', variant: 'primary', onSelect: () => promptMapCampaign(item.campaignId) }];
 }
 
 function promptMapCampaign(campaignId: string) {

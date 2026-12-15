@@ -287,18 +287,19 @@ class AppTheme {
     final base = (brightness == Brightness.dark ? typography.white : typography.black)
         .apply(bodyColor: p.textPrimary, displayColor: p.textPrimary);
 
-    TextStyle style(double size, FontWeight weight, double height, Color color) => TextStyle(
+    // Tiêu đề lớn giãn chữ âm nhẹ cho gọn mắt; chữ nội dung giữ 0.
+    TextStyle style(double size, FontWeight weight, double height, Color color, [double tracking = 0]) => TextStyle(
           fontSize: size,
           fontWeight: weight,
           height: height,
-          letterSpacing: 0,
+          letterSpacing: tracking,
           color: color,
         );
 
     return GoogleFonts.outfitTextTheme(
       base.copyWith(
-        headlineSmall: style(22, FontWeight.w800, 1.25, p.textPrimary),
-        titleLarge: style(18, FontWeight.w800, 1.3, p.textPrimary),
+        headlineSmall: style(22, FontWeight.w700, 1.25, p.textPrimary, -0.3),
+        titleLarge: style(18, FontWeight.w700, 1.3, p.textPrimary, -0.2),
         titleMedium: style(16, FontWeight.w700, 1.35, p.textPrimary),
         titleSmall: style(14, FontWeight.w700, 1.4, p.textPrimary),
         bodyLarge: style(14, FontWeight.w500, 1.45, p.textPrimary),

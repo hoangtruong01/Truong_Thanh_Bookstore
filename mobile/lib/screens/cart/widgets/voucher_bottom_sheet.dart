@@ -202,7 +202,7 @@ class _VoucherTicket extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(promo.code,
-                                style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w900)),
+                                style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
                             const SizedBox(height: AppSpacing.xxs),
                             Text(headline,
                                 style: textTheme.labelMedium?.copyWith(color: palette.primaryText)),

@@ -218,7 +218,7 @@ class CartPricingSummary extends StatelessWidget {
               child: Text(
                 Formatters.formatCurrency(cart.total),
                 key: const ValueKey('pricing-total'),
-                style: textTheme.titleLarge?.copyWith(color: palette.primaryText, fontWeight: FontWeight.w900),
+                style: textTheme.titleLarge?.copyWith(color: palette.primaryText, fontWeight: FontWeight.w800),
               ),
             ),
           ],

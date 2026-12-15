@@ -515,7 +515,7 @@
               <th class="py-3 px-3">Thu ngân</th>
               <th class="py-3 px-3 text-right">Tổng tiền</th>
               <th class="py-3 px-3 text-center">Trạng thái</th>
-              <th class="py-3 px-3 text-center">Thao tác</th>
+              <th class="py-3 px-3 col-actions">Thao tác</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
@@ -540,22 +540,8 @@
                   {{ ord.status === 'COMPLETED' ? 'Hoàn tất' : ord.status === 'PARTIALLY_RETURNED' ? 'Đã trả 1 phần' : ord.status === 'RETURNED' ? 'Đã trả toàn bộ' : 'Đã hủy' }}
                 </span>
               </td>
-              <td class="py-3 px-3 text-center space-x-2">
-                <button
-                  type="button"
-                  class="text-blue-600 hover:text-blue-800 font-bold text-xs cursor-pointer"
-                  @click="previewInvoice(ord)"
-                >
-                  Xem & In
-                </button>
-                <button
-                  v-if="ord.status !== 'RETURNED' && ord.status !== 'CANCELLED'"
-                  type="button"
-                  class="text-red-600 hover:text-red-800 font-bold text-xs cursor-pointer"
-                  @click="openRefundModal(ord)"
-                >
-                  Đổi trả
-                </button>
+              <td class="py-3 px-3 col-actions">
+                <RowActions :actions="historyActions(ord)" />
               </td>
             </tr>
           </tbody>
@@ -843,6 +829,8 @@ import { useToast } from 'vue-toastification'
 import posService from '@/services/pos.service'
 import { productService } from '@/services/product.service'
 import { getStoreInfo } from '@/services/store-info.service'
+import RowActions from '@/components/RowActions.vue'
+import type { RowAction } from '@/components/rowActions'
 
 const toast = useToast()
 
@@ -1274,6 +1262,21 @@ async function fetchHistory() {
   } finally {
     loadingHistory.value = false
   }
+}
+
+/** "Xem & In" là nút chính; "Đổi trả" (đỏ) chỉ hiện khi hóa đơn chưa trả toàn bộ / chưa hủy. */
+function historyActions(ord: any): RowAction[] {
+  return [
+    { key: 'print', label: 'Xem & In', icon: 'print', onSelect: () => previewInvoice(ord) },
+    {
+      key: 'refund',
+      label: 'Đổi trả',
+      icon: 'return',
+      variant: 'danger',
+      hidden: ord.status === 'RETURNED' || ord.status === 'CANCELLED',
+      onSelect: () => openRefundModal(ord),
+    },
+  ]
 }
 
 function previewInvoice(ord: any) {

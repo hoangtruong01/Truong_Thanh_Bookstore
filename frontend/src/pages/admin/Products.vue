@@ -119,7 +119,7 @@
               <th class="py-4 px-6">Kho</th>
               <th class="py-4 px-6">Đã bán</th>
               <th class="py-4 px-6">Trạng thái</th>
-              <th class="py-4 px-6 text-right">Thao tác</th>
+              <th class="py-4 px-6 col-actions">Thao tác</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-150 font-medium text-slate-800">
@@ -181,13 +181,8 @@
                   {{ getProductStatusLabel(prod.status) }}
                 </span>
               </td>
-              <td class="py-4 px-6 text-right space-x-3 whitespace-nowrap">
-                <router-link :to="`/admin/products/${prod._id}/edit`" class="text-blue-600 hover:text-blue-800 inline-block font-extrabold">
-                  Sửa
-                </router-link>
-                <button class="text-red-500 hover:text-red-700 inline-block font-extrabold cursor-pointer" @click="deleteProduct(prod._id)">
-                  Xóa
-                </button>
+              <td class="py-3 px-6 col-actions">
+                <RowActions :actions="productActions(prod)" />
               </td>
             </tr>
           </tbody>
@@ -563,6 +558,8 @@ import { formatCurrency } from '@/utils/helpers'
 import type { Product, Category } from '@/types'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import RowActions from '@/components/RowActions.vue'
+import type { RowAction } from '@/components/rowActions'
 
 const toast = useToast()
 
@@ -681,8 +678,26 @@ function changePage(page: number) {
   }
 }
 
+function productActions(prod: Product): RowAction[] {
+  return [
+    { key: 'edit', label: 'Sửa', icon: 'edit', to: `/admin/products/${prod._id}/edit` },
+    {
+      key: 'delete',
+      label: 'Xóa',
+      icon: 'delete',
+      variant: 'danger',
+      confirm: {
+        title: 'Xóa sản phẩm?',
+        message: `Sản phẩm "${prod.name}" sẽ bị xóa khỏi danh sách bán.`,
+        confirmText: 'Xóa sản phẩm',
+      },
+      onSelect: () => deleteProduct(prod._id),
+    },
+  ]
+}
+
+/** Đã xác nhận qua ConfirmModal của RowActions. */
 async function deleteProduct(id: string) {
-  if (!confirm('Bạn có chắc chắn muốn xóa sản phẩm này?')) return
   try {
     await productService.delete(id)
     toast.success('Xóa sản phẩm thành công')

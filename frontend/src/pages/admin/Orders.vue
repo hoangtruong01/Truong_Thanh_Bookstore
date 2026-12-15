@@ -74,13 +74,7 @@
 
           <!-- Action -->
           <template #cell(actions)="{ row }">
-            <button
-              type="button"
-              class="text-[#dc2626] hover:text-red-700 font-extrabold cursor-pointer"
-              @click.stop="selectOrder(row)"
-            >
-              Chi tiết
-            </button>
+            <RowActions :actions="orderActions(row)" />
           </template>
         </DataTable>
       </div>
@@ -351,6 +345,8 @@ import type { Order } from '@/types'
 import FilterBar, { type FilterTab } from '@/components/FilterBar.vue'
 import DataTable, { type TableColumn } from '@/components/DataTable.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import RowActions from '@/components/RowActions.vue'
+import type { RowAction } from '@/components/rowActions'
 
 const toast = useToast()
 
@@ -391,7 +387,7 @@ const columns: TableColumn[] = [
   { key: 'payment', label: 'THANH TOÁN' },
   { key: 'total', label: 'TỔNG TIỀN' },
   { key: 'orderStatus', label: 'TRẠNG THÁI' },
-  { key: 'actions', label: 'HÀNH ĐỘNG', align: 'right' },
+  { key: 'actions', label: 'Thao tác' },
 ]
 
 const STATUS_LABELS: Record<string, string> = {
@@ -481,6 +477,11 @@ function onTabChange(tabVal: string) {
   currentTab.value = tabVal
   currentPage.value = 1
   fetchOrders()
+}
+
+/** "Chi tiết" mở bảng chi tiết bên phải; nút trung tính, không dùng màu đỏ thương hiệu. */
+function orderActions(row: Order): RowAction[] {
+  return [{ key: 'view', label: 'Chi tiết', icon: 'view', onSelect: () => selectOrder(row) }]
 }
 
 function selectOrder(order: Order) {

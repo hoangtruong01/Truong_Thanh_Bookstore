@@ -65,7 +65,7 @@ class _BrandMark extends StatelessWidget {
                     'TT',
                     style: textTheme.labelLarge?.copyWith(
                       color: palette.onPrimary,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
@@ -85,7 +85,7 @@ class _BrandMark extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: textTheme.titleMedium?.copyWith(
                   color: palette.primaryText,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w800,
                   height: 1.1,
                 ),
               ),

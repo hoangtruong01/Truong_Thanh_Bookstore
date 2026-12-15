@@ -146,22 +146,22 @@ class ProductGridCard extends StatelessWidget {
                     top: AppSpacing.sm,
                     left: AppSpacing.sm,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 3),
                       decoration: BoxDecoration(
                         color: palette.primary,
-                        borderRadius: AppRadii.badge,
+                        borderRadius: const BorderRadius.all(Radius.circular(AppRadii.pill)),
                       ),
                       child: Text(
                         '-$discount%',
                         style: textTheme.labelSmall?.copyWith(
                           color: palette.onPrimary,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
                   ),
 
-                // Heart Button (Top Right): ~30px visual, 48x48 hit area (padded tap target).
+                // Heart Button (Top Right): 36px visual, 48x48 hit area (padded tap target).
                 Positioned(
                   top: 0,
                   right: 0,
@@ -172,14 +172,14 @@ class ProductGridCard extends StatelessWidget {
                     child: IconButton(
                       key: ValueKey('wishlist-toggle-${product.id}'),
                       onPressed: () => _toggleFavorite(context, wishlistProvider, isFav),
-                      iconSize: 16,
-                      padding: const EdgeInsets.all(6),
-                      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                      iconSize: 18,
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                       style: IconButton.styleFrom(
                         tapTargetSize: MaterialTapTargetSize.padded,
-                        backgroundColor: palette.surface.withValues(alpha: 0.9),
-                        side: BorderSide(color: palette.border),
-                        minimumSize: const Size(30, 30),
+                        backgroundColor: palette.surface.withValues(alpha: 0.92),
+                        side: BorderSide(color: palette.border.withValues(alpha: 0.6)),
+                        minimumSize: const Size(36, 36),
                       ),
                       icon: Icon(
                         isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
@@ -240,7 +240,7 @@ class ProductGridCard extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: textTheme.titleSmall?.copyWith(
                                   color: palette.primaryText,
-                                  fontWeight: FontWeight.w900,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
                             ],

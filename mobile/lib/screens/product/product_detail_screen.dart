@@ -293,8 +293,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // 1. Image carousel
+            // Ảnh gần vuông theo bề rộng máy (giới hạn 280–440) thay vì cao cố định 320.
             Container(
-              height: 320,
+              height: MediaQuery.sizeOf(context).width.clamp(280.0, 440.0),
               width: double.infinity,
               color: palette.surface,
               child: Stack(
@@ -341,7 +342,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           '-$discount%',
                           style: textTheme.labelMedium?.copyWith(
                             color: palette.onPrimary,
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ),
@@ -396,7 +397,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         Formatters.formatCurrency(product.effectivePrice),
                         style: textTheme.headlineSmall?.copyWith(
                           color: palette.primaryText,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                       if (product.hasDiscount)
@@ -558,17 +559,17 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   max: product.stock,
                   onChanged: (value) => setState(() => _quantity = value),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: SizedBox(
-                    height: 46,
+                    height: 48,
                     child: OutlinedButton(
                       onPressed: product.isInStock ? () => _addToCart() : null,
                       style: OutlinedButton.styleFrom(
                         backgroundColor: palette.accentSoft,
                         foregroundColor: palette.accent,
                         side: BorderSide(color: palette.accentBorder),
-                        padding: EdgeInsets.zero,
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
                       ),
                       child: const Text('Thêm vào giỏ', maxLines: 1),
                     ),
@@ -577,10 +578,12 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: SizedBox(
-                    height: 46,
+                    height: 48,
                     child: ElevatedButton(
                       onPressed: product.isInStock ? () => _addToCart(navigateToCheckout: true) : null,
-                      style: ElevatedButton.styleFrom(padding: EdgeInsets.zero),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                      ),
                       child: Text(product.isInStock ? 'Mua ngay' : 'Hết hàng', maxLines: 1),
                     ),
                   ),
@@ -686,7 +689,7 @@ class RatingBreakdownView extends StatelessWidget {
             children: [
               Text(
                 breakdown.average.toStringAsFixed(1),
-                style: textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
+                style: textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: AppSpacing.xxs),
               _Stars(rating: breakdown.average, size: 14),
@@ -946,7 +949,7 @@ class _QuantityStepper extends StatelessWidget {
           IconButton(
             tooltip: 'Giảm số lượng',
             icon: const Icon(Icons.remove, size: 16),
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 46),
             padding: EdgeInsets.zero,
             onPressed: canDecrease ? () => onChanged(quantity - 1) : null,
           ),
@@ -961,7 +964,7 @@ class _QuantityStepper extends StatelessWidget {
           IconButton(
             tooltip: canIncrease || !enabled ? 'Tăng số lượng' : 'Đã đạt số lượng tồn kho',
             icon: const Icon(Icons.add, size: 16),
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 46),
             padding: EdgeInsets.zero,
             onPressed: canIncrease ? () => onChanged(quantity + 1) : null,
           ),

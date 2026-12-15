@@ -462,3 +462,31 @@ header {
 
 
 
+
+/* ------------------------------------------------------------------
+ * Cột "Thao tác" của bảng admin (RowActions): căn phải, không xuống dòng,
+ * ghim bên phải khi bảng cuộn ngang để trên điện thoại vẫn bấm được.
+ * ------------------------------------------------------------------ */
+.col-actions {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  width: 1%;
+  white-space: nowrap;
+  text-align: right !important;
+  background-color: #ffffff;
+  box-shadow: -10px 0 12px -12px rgb(15 23 42 / 0.18);
+}
+thead .col-actions {
+  background-color: #f8fafc;
+}
+tr:hover > td.col-actions {
+  background-color: #f8fafc;
+}
+.dark .col-actions,
+.dark tr:hover > td.col-actions {
+  background-color: #111827;
+}
+.dark thead .col-actions {
+  background-color: #1f2937;
+}

@@ -142,37 +142,7 @@
 
       <!-- Actions Column -->
       <template #cell(actions)="{ row }">
-        <div class="flex items-center justify-end gap-2">
-          <!-- Toggle visibility button -->
-          <button
-            type="button"
-            :class="[
-              row.isVisible !== false ? 'text-amber-600 hover:text-amber-700' : 'text-emerald-600 hover:text-emerald-700',
-              'font-bold cursor-pointer'
-            ]"
-            @click="toggleVisibility(row)"
-          >
-            {{ row.isVisible !== false ? 'Ẩn' : 'Hiện' }}
-          </button>
-
-          <!-- Reply button -->
-          <button
-            type="button"
-            class="text-[#dc2626] hover:text-[#b91c1c] font-bold cursor-pointer"
-            @click="openReplyModal(row)"
-          >
-            {{ row.adminReply ? 'Sửa trả lời' : 'Trả lời' }}
-          </button>
-
-          <!-- Delete button -->
-          <button
-            type="button"
-            class="text-slate-400 hover:text-red-600 font-bold cursor-pointer"
-            @click="confirmDelete(row)"
-          >
-            Xóa
-          </button>
-        </div>
+        <RowActions :actions="reviewActions(row)" />
       </template>
     </DataTable>
 
@@ -224,6 +194,8 @@ import DataTable, { type TableColumn } from '@/components/DataTable.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import FormModal from '@/components/FormModal.vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
+import RowActions from '@/components/RowActions.vue'
+import type { RowAction } from '@/components/rowActions'
 
 const toast = useToast()
 const reviews = ref<any[]>([])
@@ -246,7 +218,7 @@ const columns: TableColumn[] = [
   { key: 'rating', label: 'ĐÁNH GIÁ' },
   { key: 'content', label: 'NỘI DUNG' },
   { key: 'status', label: 'TRẠNG THÁI' },
-  { key: 'actions', label: 'THAO TÁC', align: 'right' },
+  { key: 'actions', label: 'Thao tác' },
 ]
 
 const showReplyModal = ref(false)
@@ -288,6 +260,29 @@ function handleFilterChange() {
 function changePage(page: number) {
   filters.page = page
   fetchReviews()
+}
+
+/**
+ * Trả lời là thao tác chính; Ẩn/Hiện là biểu tượng.
+ * "Xóa" vẫn mở ConfirmModal riêng của trang (confirmDelete → submitDelete).
+ */
+function reviewActions(rev: any): RowAction[] {
+  const visible = rev.isVisible !== false
+  return [
+    {
+      key: 'reply',
+      label: rev.adminReply ? 'Sửa trả lời' : 'Trả lời',
+      icon: 'reply',
+      onSelect: () => openReplyModal(rev),
+    },
+    {
+      key: 'visibility',
+      label: visible ? 'Ẩn' : 'Hiện',
+      icon: visible ? 'hide' : 'show',
+      onSelect: () => toggleVisibility(rev),
+    },
+    { key: 'delete', label: 'Xóa', icon: 'delete', variant: 'danger', onSelect: () => confirmDelete(rev) },
+  ]
 }
 
 async function toggleVisibility(rev: any) {

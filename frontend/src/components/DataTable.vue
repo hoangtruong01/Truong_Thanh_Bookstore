@@ -36,6 +36,7 @@
               :class="[
                 'py-3.5 px-5',
                 col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left',
+                col.key === 'actions' ? 'col-actions' : '',
                 col.headerClass || ''
               ]"
               :style="{ width: col.width }"
@@ -61,6 +62,7 @@
               :class="[
                 'py-3.5 px-5 align-middle',
                 col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left',
+                col.key === 'actions' ? 'col-actions' : '',
                 col.cellClass || ''
               ]"
             >

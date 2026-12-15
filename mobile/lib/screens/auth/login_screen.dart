@@ -81,7 +81,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       alignment: Alignment.center,
                       child: Text(
                         'TT',
-                        style: textTheme.headlineSmall?.copyWith(color: palette.onPrimary, fontWeight: FontWeight.w900),
+                        style: textTheme.headlineSmall?.copyWith(color: palette.onPrimary, fontWeight: FontWeight.w800),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
