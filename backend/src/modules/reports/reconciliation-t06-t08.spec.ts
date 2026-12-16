@@ -434,6 +434,7 @@ describe('T06–T08: Chốt ca, kiểm kê, công nợ và đối soát tài ch�
         {
           _id: new Types.ObjectId(),
           entryCode: 'PT261110-0001',
+          category: 'POS_REVENUE',
           direction: 'IN',
           amount: 100000,
           postedAt: new Date('2026-11-10T09:00:00.000+07:00'),
@@ -446,6 +447,7 @@ describe('T06–T08: Chốt ca, kiểm kê, công nợ và đối soát tài ch�
         {
           _id: new Types.ObjectId(),
           entryCode: 'PC261112-0001',
+          category: 'REFUND',
           direction: 'OUT',
           amount: 20000,
           postedAt: new Date('2026-11-12T14:30:00.000+07:00'),
@@ -460,6 +462,7 @@ describe('T06–T08: Chốt ca, kiểm kê, công nợ và đối soát tài ch�
       mockPosOrderModel = {
         find: jest.fn().mockImplementation((query) => {
           return {
+            select: jest.fn().mockReturnThis(),
             lean: jest.fn().mockReturnValue({
               exec: jest.fn().mockImplementation(async () => {
                 // Nếu query theo createdAt (lấy đơn tạo trong khoảng)
@@ -479,6 +482,7 @@ describe('T06–T08: Chốt ca, kiểm kê, công nợ và đối soát tài ch�
 
       mockOrderModel = {
         find: jest.fn().mockReturnValue({
+          select: jest.fn().mockReturnThis(),
           lean: jest.fn().mockReturnValue({
             exec: jest.fn().mockResolvedValue([]),
           }),
@@ -524,24 +528,24 @@ describe('T06–T08: Chốt ca, kiểm kê, công nợ và đối soát tài ch�
       expect(day12).toBeDefined();
 
       // Ngày 10:
-      // - Doanh thu theo đơn: 100k gross, net 80k
+      // - Doanh thu theo đơn: 100k gross, net 100k
       // - Dòng tiền thực tế: Thu 100k, Chi 0k -> Net Cash = +100k
       expect(day10?.orderBasis.grossRevenue).toBe(100000);
-      expect(day10?.orderBasis.netRevenue).toBe(80000);
+      expect(day10?.orderBasis.netRevenue).toBe(100000);
       expect(day10?.cashBasis.salesCashInflow).toBe(100000);
       expect(day10?.cashBasis.refundCashOutflow).toBe(0);
       expect(day10?.cashBasis.netCashFlow).toBe(100000);
-      expect(day10?.timingDifference).toBe(-20000); // 80k - 100k
+      expect(day10?.timingDifference).toBe(0);
 
       // Ngày 12:
-      // - Doanh thu mới: 0k, net = 0k
+      // - Doanh thu mới: 0k, hoàn theo ngày: net = -20k
       // - Dòng tiền thực tế: Thu 0k, Chi hoàn tiền 20k -> Net Cash = -20k
       expect(day12?.orderBasis.grossRevenue).toBe(0);
-      expect(day12?.orderBasis.netRevenue).toBe(0);
+      expect(day12?.orderBasis.netRevenue).toBe(-20000);
       expect(day12?.cashBasis.salesCashInflow).toBe(0);
       expect(day12?.cashBasis.refundCashOutflow).toBe(20000);
       expect(day12?.cashBasis.netCashFlow).toBe(-20000);
-      expect(day12?.timingDifference).toBe(20000); // 0k - (-20k)
+      expect(day12?.timingDifference).toBe(0);
     });
 
     it('T08-02: Toàn kỳ Ngày 10 -> Ngày 12 đối chiếu CÂN BẰNG 100% giữa Doanh thu thuần và Dòng tiền thuần', async () => {
@@ -570,7 +574,7 @@ describe('T06–T08: Chốt ca, kiểm kê, công nợ và đối soát tài ch�
       expect(summary.cumulativeDifference).toBe(0);
       expect(summary.isBalanced).toBe(true);
       expect(recon.reconciliationAuditNotes).toContain(
-        'Đối chiếu cân bằng 100%',
+        'khớp dòng tiền bán hàng đã ghi sổ',
       );
     });
   });

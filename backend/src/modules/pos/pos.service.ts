@@ -2166,15 +2166,25 @@ export class PosService {
     };
   }
 
-  async getShiftClosingById(id: string): Promise<any> {
+  async getShiftClosingById(
+    id: string,
+    user: { _id: string; role?: string },
+  ): Promise<any> {
     if (!this.shiftClosingModel) {
       throw new NotFoundException('Shift closing feature not available');
     }
     if (!Types.ObjectId.isValid(id)) {
       throw new BadRequestException('ID biên bản chốt ca không hợp lệ');
     }
+    const filter: Record<string, unknown> = { _id: id };
+    if (user.role !== UserRole.ADMIN && user.role !== UserRole.SUPER_ADMIN) {
+      if (!Types.ObjectId.isValid(user._id)) {
+        throw new ForbiddenException('Không có quyền xem biên bản chốt ca');
+      }
+      filter.cashier = new Types.ObjectId(user._id);
+    }
     const record = await this.shiftClosingModel
-      .findById(id)
+      .findOne(filter)
       .populate('cashier', 'name fullName email')
       .populate('handoverTo', 'name fullName email')
       .exec();

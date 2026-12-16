@@ -1,4 +1,6 @@
 # 📋 DANH MỤC TASK CHƯA LÀM — TRƯỜNG THÀNH BOOKSTORE
+
+> **Workforce 2026-12-16:** nhóm đầu DI-07 và WF-SEC-01 đã có bản vá + unit test, chưa VERIFIED với Mongo/HTTP thật. Các task HRM/KPI/B2B/Commission/Payroll/Mobile/AI được theo dõi tập trung tại [AI_TECHNICAL_BACKLOG.md](ai/AI_TECHNICAL_BACKLOG.md); không thay thế P0 hiện hữu.
 > **Cập nhật:** 2026-09-22  
 > **Mục đích:** Tổng hợp tất cả task chưa hoàn thành, chia theo mức độ ưu tiên, mô tả chi tiết nghiệp vụ và kỹ thuật để bất kỳ developer/AI nào cũng nhận việc được ngay.  
 > **Tham khảo:** Kiến trúc và nghiệp vụ dự án xem tại [`PROJECT_OVERVIEW.md`](PROJECT_OVERVIEW.md)

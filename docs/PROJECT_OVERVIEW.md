@@ -1,4 +1,6 @@
 # 📚 TRƯỜNG THÀNH BOOKSTORE — TÀI LIỆU TỔNG QUAN & CẨM NANG DỰ ÁN TOÀN DIỆN
+
+> **Bổ sung 2026-12-16:** Workforce đang ở giai đoạn nền tảng, xem [audit](ai/WORKFORCE_CURRENT_STATE_AUDIT.md) và [thiết kế/API](ai/WORKFORCE_ARCHITECTURE.md). Module `/api/workforce` có hồ sơ Employee cơ bản, self-service, attribution nháp/duyệt và transactional audit; quản lý chỉ ADMIN/SUPER_ADMIN, STAFF chỉ hồ sơ của mình. Đối soát `GET /reports/financial-reconciliation` dùng RevenueMetrics DI-01 và CashEntry đã ghi sổ; bổ sung `cashBasisSource`, `revenueIncludesShipping`, `limitations`. Chi tiết POS Shift giới hạn STAFF theo cashier. Chưa có engine KPI/commission/payroll được nghiệm thu.
 > **Phiên bản tài liệu:** 5.0 — Cập nhật 2026-09-22  
 > **Đối tượng:** Thực tập sinh (Intern), Lập trình viên mới (New Developer), Quản lý dự án (PM) & Trợ lý AI (AI Agents).  
 > **Mục tiêu:** Cung cấp tài liệu tra cứu duy nhất (Single Source of Truth) giúp bất kỳ ai đọc hiểu 100% kiến trúc, cấu hình môi trường, quy tắc nghiệp vụ, trạng thái hiện tại của dự án và tiếp tục phát triển/bảo trì hệ thống ngay lập tức mà không gặp rào cản.

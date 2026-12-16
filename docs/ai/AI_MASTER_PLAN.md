@@ -60,3 +60,11 @@ Xem `DEFERRED_INTEGRATIONS.md`. Thiếu API vận chuyển hoặc thanh toán kh
 **NOT STARTED.** Chưa đọc tài liệu chính thức của Shopify Sidekick, Odoo, ERPNext, MISA AMIS, KiotViet, Sapo, SAP, Dynamics 365, NetSuite, FAHASA, Tiki trong phiên này. Không trích dẫn nguồn nào khi chưa đọc.
 
 Khi nghiên cứu, ghi rõ từng điểm là "đã xác minh từ tài liệu chính thức (kèm link)" hay "đề xuất do nhóm thiết kế".
+
+## 8. Trụ cột Workforce (bổ sung 2026-12-16)
+
+Mở rộng HRM, retail/wholesale KPI, B2B sales, commission, payroll và AI Workforce Intelligence theo yêu cầu chủ dự án. Kế thừa Users/POS/CRM/Pricing/Finance và BusinessToolRegistry; không tạo hệ thống song song.
+
+Thứ tự: tiếp tục P0 data integrity → Employee/Sales Attribution → KPI theo vị trí → Commission → Payroll → Finance/Accounting → Admin (duyệt mockup) → Mobile Business → AI read-only. Không tự quyết định tỷ lệ hoa hồng, lương, thuế/bảo hiểm hoặc quyền lợi nhân viên.
+
+Audit: [WORKFORCE_CURRENT_STATE_AUDIT.md](WORKFORCE_CURRENT_STATE_AUDIT.md). Thiết kế, API, acceptance matrix và các chính sách cần xác nhận: [WORKFORCE_ARCHITECTURE.md](WORKFORCE_ARCHITECTURE.md). Nhóm đầu có Employee cơ bản/attribution backend và sửa DI-07/ownership chốt ca; các engine KPI/commission/payroll **chưa triển khai**. Giữ nguyên danh sách tích hợp tạm hoãn.

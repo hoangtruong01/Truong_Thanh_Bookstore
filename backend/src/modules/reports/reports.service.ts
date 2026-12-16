@@ -15,7 +15,6 @@ import {
   OrderSource,
   OrderStatus,
   PaymentMethod,
-  PaymentStatus,
   InventoryTransactionType,
 } from '../../common/enums';
 import {
@@ -49,6 +48,7 @@ import { escapeRegex } from '../../common/security/security.sanitizer';
 import {
   CashEntry,
   CashEntryDocument,
+  CashEntryCategory,
   CashEntryDirection,
   CashEntryStatus,
 } from '../finance/schemas/cash-entry.schema';
@@ -1153,7 +1153,7 @@ export class ReportsService {
    *
    * Giải quyết yêu cầu đối soát chu kỳ:
    * Ví dụ fixture: Khách mua 100.000 đ ngày 10, hoàn tiền 20.000 đ ngày 12
-   * - Ngày 10: Doanh thu theo đơn = 100k (hoặc net 80k theo vòng đời), Tiền thực thu = +100k
+   * - Ngày 10: Doanh thu ghi nhận = 100k, tiền ghi sổ thu bán hàng = +100k
    * - Ngày 12: Doanh thu mới = 0k, Giảm trừ hoàn tiền = -20k, Tiền thực chi hoàn = -20k
    * - Toàn kỳ: Doanh thu thuần 80k = Dòng tiền thực tế thuần 80k (Đối chiếu cân bằng 100%).
    */
@@ -1190,6 +1190,9 @@ export class ReportsService {
       isBalanced: boolean;
     };
     reconciliationAuditNotes: string;
+    cashBasisSource: 'POSTED_CASH_ENTRIES';
+    revenueIncludesShipping: boolean;
+    limitations: string[];
   }> {
     const vnOffset = 7 * 60 * 60 * 1000;
     const nowVN = new Date(Date.now() + vnOffset);
@@ -1206,63 +1209,26 @@ export class ReportsService {
     const end = parseVnDayEnd(toDate);
     assertValidDateOrder(start, end);
 
-    // 1. Thu thập dữ liệu đơn hàng (POS và Online) tạo trong khoảng thời gian
-    const posOrders = this.posOrderModel
-      ? await this.posOrderModel
-          .find({
-            status: { $ne: POSOrderStatus.CANCELLED },
-            createdAt: { $gte: start, $lte: end },
-          })
-          .lean()
-          .exec()
-      : [];
-
-    const onlineOrders = this.orderModel
-      ? await this.orderModel
-          .find({
-            orderStatus: { $ne: OrderStatus.CANCELLED },
-            createdAt: { $gte: start, $lte: end },
-          })
-          .lean()
-          .exec()
-      : [];
-
-    // 2. Thu thập tất cả các nghiệp vụ hoàn tiền phát sinh trong khoảng thời gian
-    // (kể cả trên đơn tạo trước ngày start)
-    const posRefundOrders = this.posOrderModel
-      ? await this.posOrderModel
-          .find({
-            'refundHistory.refundedAt': { $gte: start, $lte: end },
-          })
-          .lean()
-          .exec()
-      : [];
-
-    const onlineRefundOrders = this.orderModel
-      ? await this.orderModel
-          .find({
-            'refundHistory.refundedAt': { $gte: start, $lte: end },
-          })
-          .lean()
-          .exec()
-      : [];
-
-    // 3. Thu thập dữ liệu CashEntry sổ quỹ (nếu có)
+    // DI-07: use the same recognition/refund dates as DI-01.
+    const revenue = await this.revenueMetrics.getDailyRows(start, end);
+    const salesCategories = [
+      CashEntryCategory.POS_REVENUE,
+      CashEntryCategory.ONLINE_REVENUE,
+      CashEntryCategory.WHOLESALE_COLLECTION,
+    ];
     const cashEntries = this.entryModel
       ? await this.entryModel
           .find({
             isDeleted: false,
-            status: { $ne: CashEntryStatus.CANCELLED },
-            $or: [
-              { postedAt: { $gte: start, $lte: end } },
-              { createdAt: { $gte: start, $lte: end } },
-            ],
+            // Preserve the original posting and its reversal on their own dates.
+            status: { $in: [CashEntryStatus.POSTED, CashEntryStatus.REVERSED] },
+            category: { $in: [...salesCategories, CashEntryCategory.REFUND] },
+            postedAt: { $gte: start, $lte: end },
           })
           .lean()
           .exec()
       : [];
 
-    // Khởi tạo map theo từng ngày
     const daysMap = new Map<
       string,
       {
@@ -1289,92 +1255,47 @@ export class ReportsService {
       return rec;
     };
 
-    // Đưa POS Orders vào map
-    for (const ord of posOrders) {
-      const d = new Date(new Date(ord.createdAt).getTime() + vnOffset)
-        .toISOString()
-        .slice(0, 10);
-      const dayRec = getOrInitDay(d);
-      dayRec.orderCount++;
-      dayRec.grossRevenue += ord.finalAmount || 0;
-      dayRec.orderRefunds += ord.totalRefundedAmount || 0;
-
-      // Tiền thực thu từ đơn POS (nếu không dùng cashEntries)
-      if (ord.paymentMethod !== PaymentMethod.CREDIT) {
-        dayRec.salesCashInflow += ord.finalAmount || 0;
-      } else {
-        dayRec.salesCashInflow += ord.paidAmount || 0;
-      }
+    for (const row of revenue.rows) {
+      const day = getOrInitDay(row._id);
+      day.orderCount = row.count;
+      day.grossRevenue =
+        row.grossSales + (revenue.includeShipping ? row.shippingFee : 0);
+      day.orderRefunds = row.refund;
     }
 
-    // Đưa Online Orders vào map
-    for (const ord of onlineOrders) {
-      const d = new Date(new Date(ord.createdAt).getTime() + vnOffset)
-        .toISOString()
-        .slice(0, 10);
-      const dayRec = getOrInitDay(d);
-      dayRec.orderCount++;
-      dayRec.grossRevenue += ord.total || 0;
-      dayRec.orderRefunds += (ord as any).totalRefundedAmount || 0;
-
-      if (ord.paymentStatus === PaymentStatus.PAID) {
-        dayRec.salesCashInflow += ord.total || 0;
-      }
+    // Only posted cashbook entries evidence cash. Credit refunds may reduce debt.
+    for (const entry of cashEntries) {
+      const postedTime = new Date(entry.postedAt).getTime();
+      if (
+        entry.isDeleted ||
+        ![CashEntryStatus.POSTED, CashEntryStatus.REVERSED].includes(
+          entry.status,
+        ) ||
+        !Number.isFinite(postedTime) ||
+        postedTime < start.getTime() ||
+        postedTime > end.getTime()
+      )
+        continue;
+      const isSale = salesCategories.includes(entry.category);
+      const isRefund = entry.category === CashEntryCategory.REFUND;
+      if (!isSale && !isRefund) continue;
+      if (
+        ![CashEntryDirection.IN, CashEntryDirection.OUT].includes(
+          entry.direction,
+        )
+      )
+        continue;
+      const day = getOrInitDay(
+        new Date(postedTime + vnOffset).toISOString().slice(0, 10),
+      );
+      const signedAmount =
+        entry.direction === CashEntryDirection.IN
+          ? entry.amount
+          : -entry.amount;
+      if (isSale) day.salesCashInflow += signedAmount;
+      else day.refundCashOutflow -= signedAmount;
     }
 
-    // Ghi nhận tiền hoàn thực tế theo ngày phát sinh hoàn (Actual Cash Outflow Date)
-    for (const ord of posRefundOrders) {
-      for (const rh of ord.refundHistory || []) {
-        const refTime = new Date(rh.refundedAt).getTime();
-        if (refTime >= start.getTime() && refTime <= end.getTime()) {
-          const refDateStr = new Date(refTime + vnOffset)
-            .toISOString()
-            .slice(0, 10);
-          const dayRec = getOrInitDay(refDateStr);
-          dayRec.refundCashOutflow += rh.totalRefundAmount || 0;
-        }
-      }
-    }
-
-    for (const ord of onlineRefundOrders) {
-      for (const rh of (ord as any).refundHistory || []) {
-        const refTime = new Date(rh.refundedAt).getTime();
-        if (refTime >= start.getTime() && refTime <= end.getTime()) {
-          const refDateStr = new Date(refTime + vnOffset)
-            .toISOString()
-            .slice(0, 10);
-          const dayRec = getOrInitDay(refDateStr);
-          dayRec.refundCashOutflow +=
-            rh.refundAmount || rh.totalRefundAmount || 0;
-        }
-      }
-    }
-
-    // Nếu có CashEntries thực tế từ sổ quỹ, đối chiếu và ưu tiên số liệu sổ quỹ
-    if (cashEntries.length > 0) {
-      const cashbookDaily = new Map<string, { in: number; out: number }>();
-      for (const ent of cashEntries) {
-        const entDate =
-          (ent as any).postedAt || (ent as any).createdAt || new Date();
-        const d = new Date(new Date(entDate).getTime() + vnOffset)
-          .toISOString()
-          .slice(0, 10);
-        const cur = cashbookDaily.get(d) || { in: 0, out: 0 };
-        if (ent.direction === CashEntryDirection.IN) {
-          cur.in += ent.amount;
-        } else if (ent.direction === CashEntryDirection.OUT) {
-          cur.out += ent.amount;
-        }
-        cashbookDaily.set(d, cur);
-      }
-      for (const [d, cb] of cashbookDaily.entries()) {
-        const dayRec = getOrInitDay(d);
-        if (cb.in > 0) dayRec.salesCashInflow = cb.in;
-        if (cb.out > 0) dayRec.refundCashOutflow = cb.out;
-      }
-    }
-
-    // Sắp xếp ngày tăng dần
     const sortedDates = Array.from(daysMap.keys()).sort();
 
     let totalGrossRevenue = 0;
@@ -1440,9 +1361,21 @@ export class ReportsService {
         cumulativeDifference,
         isBalanced,
       },
+      cashBasisSource: 'POSTED_CASH_ENTRIES',
+      revenueIncludesShipping: revenue.includeShipping,
+      limitations: [
+        'Chỉ tính phiếu bán hàng, thu công nợ khách và hoàn tiền đã ghi sổ; không suy diễn dòng tiền từ giá trị đơn.',
+        'Chứng từ thiếu hoặc sai phân loại không được tính; số dư bằng 0 không chứng minh dữ liệu đầy đủ.',
+        'Phiếu gốc đã đảo và phiếu đảo tính theo ngày ghi sổ riêng; khoản đảo có thể làm dòng thu/chi âm.',
+        ...(revenue.includeShipping
+          ? []
+          : [
+              'Doanh thu không gồm phí ship nhưng dòng tiền ghi sổ gồm toàn bộ tiền đã thu/hoàn.',
+            ]),
+      ],
       reconciliationAuditNotes: isBalanced
-        ? 'Đối chiếu cân bằng 100%: Tổng doanh thu thuần theo đơn khớp hoàn toàn với tổng dòng tiền thực tế thuần trong kỳ.'
-        : `Chênh lệch đối chiếu kỳ: ${cumulativeDifference.toLocaleString('vi-VN')} đ (cần kiểm tra đơn mua nợ chưa thanh toán hoặc phiếu chi hoàn chưa đối soát).`,
+        ? 'Tổng doanh thu thuần khớp dòng tiền bán hàng đã ghi sổ trong kỳ. Không xác nhận tính đầy đủ của chứng từ.'
+        : `Chênh lệch đối chiếu kỳ: ${cumulativeDifference.toLocaleString('vi-VN')} đ (cần kiểm tra công nợ, thời điểm ghi sổ, phí ship và chứng từ còn thiếu).`,
     };
   }
 }

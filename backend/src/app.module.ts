@@ -46,6 +46,7 @@ import { WarehousesModule } from './modules/warehouses/warehouses.module';
 import { SeoModule } from './modules/seo/seo.module';
 import { DocumentsModule } from './modules/documents/documents.module';
 import { AiModule } from './modules/ai/ai.module';
+import { WorkforceModule } from './modules/workforce/workforce.module';
 
 @Module({
   imports: [
@@ -127,6 +128,7 @@ import { AiModule } from './modules/ai/ai.module';
     SeoModule,
     DocumentsModule,
     AiModule,
+    WorkforceModule,
   ],
   controllers: [AppController],
   providers: [

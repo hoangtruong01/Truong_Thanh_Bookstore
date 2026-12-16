@@ -20,7 +20,7 @@
 | DI-01 | Chuẩn hóa định nghĩa doanh thu dùng chung | TESTED (backend, unit) | Đã chốt Q1 | Dashboard, báo cáo doanh thu, summary và AI dùng `RevenueMetricsService`; phí ship theo cấu hình admin (`GET/PATCH /reports/settings`, PATCH chỉ ADMIN); hoàn tiền trừ vào ngày hoàn; giá vốn trừ hàng trả nhập lại kho | Đã có fixture: ship, giảm giá, hoàn một phần, hoàn khác ngày/khác tháng, hủy sau thanh toán, POS đa đơn vị, hàng trả hỏng. **Còn:** UI bật/tắt trong Reports (DI-01-UI, chờ duyệt mockup); integration với Mongo thật; tăng trưởng (`getGrowthStats`) và doanh thu theo danh mục chưa theo định nghĩa mới (DI-01b) |
 | DI-01-UI | Công tắc "Doanh thu gồm phí ship" + cột Phí ship/Hoàn tiền trong màn Báo cáo | TESTED (Vitest) | Mockup đã duyệt 15/12/2026 | `RevenueDefinitionCard.vue` (công tắc ADMIN, nhãn chỉ đọc cho STAFF, xác nhận trước khi đổi, lịch sử); Reports.vue thêm cột Phí ship, dòng tổng, dải phân tích, trạng thái tải/trống | 12 test Vitest. **Còn:** xem thử trên trình duyệt với dữ liệu thật |
 | DI-01b | Đưa tỷ lệ tăng trưởng doanh thu và doanh thu theo danh mục về cùng định nghĩa DI-01 | NOT STARTED | DI-01 | Tăng trưởng tính từ `RevenueMetricsService`; danh mục công bố rõ cách phân bổ | Unit |
-| DI-07 | Sửa đối soát tài chính: chỉ lấy phiếu thu/chi bán hàng và hoàn tiền | NOT STARTED | DI-01 | Lương/góp vốn/trả NCC không còn bị tính vào dòng tiền bán hàng | Fixture có phiếu lương + phiếu bán |
+| DI-07 | Sửa đối soát tài chính: chỉ lấy phiếu thu/chi bán hàng và hoàn tiền | TESTED (unit, 2026-12-16) | DI-01 | Dùng doanh thu DI-01; cash basis chỉ phiếu bán/thu nợ/hoàn đã ghi sổ, giữ dấu và ngày phiếu đảo; không suy đoán cash từ đơn; metadata giới hạn dữ liệu | Fixture lương/NCC/góp vốn, installment, đảo thu/hoàn, postedAt, ship; Mongo integration BLOCKED |
 | DI-11 | Đảo phiếu thu/chi phải khôi phục công nợ NCC/khách | NOT STARTED | — | Đảo phiếu trả NCC thì công nợ quay về chưa trả, trong cùng transaction, idempotent | Unit + integration |
 | SEC-HIST-01 🔑 | Xác nhận đã thu hồi Atlas password + Gemini key từng bị commit | BLOCKED | Chủ dự án (quyền Atlas/Google Cloud) | Chủ dự án xác nhận bằng văn bản | — |
 | SEC-02 | Test liệt kê route không guard, so với allowlist public | NOT STARTED | — | CI fail khi có route mới không guard và chưa vào allowlist | Mở rộng `route-coverage.spec.ts` |
@@ -53,3 +53,23 @@
 
 ## P3 — Nâng cao
 AI Operations (cảnh báo bất thường), Workflow có phê duyệt (Level 3–4), ML nâng cao: **NOT STARTED**. Chỉ làm sau khi P0/P1 có số liệu đáng tin.
+
+## Workforce — bổ sung 2026-12-16, không thay thế P0 hiện hữu
+
+| ID | Việc | Trạng thái | Dependency / nghiệm thu |
+|---|---|---|---|
+| WF-AUDIT-01 | Audit nguồn dữ liệu và kế thừa kiến trúc | IMPLEMENTED (source audit) | WORKFORCE_CURRENT_STATE_AUDIT; chưa xác minh DB thật |
+| WF-SEC-01 | Chặn IDOR chi tiết POS Shift | TESTED (unit) | Query theo cashier STAFF; ADMIN/SUPER_ADMIN theo quyền hiện hữu; còn HTTP/JWT E2E |
+| WF-HR-01 | Employee profile liên kết User | IN PROGRESS (backend cơ bản) | Có CRUD hạn chế + self, unique code/user, transaction audit; chưa contract/compensation/quyền HR theo scope/UI |
+| WF-ATTR-01 | Sales attribution có lịch sử/revision | IN PROGRESS (backend) | Có DRAFT/APPROVED, policyReference do admin xác nhận, ≤100%, CAS, audit, unallocated; chưa KPI/commission consumer hoặc UI |
+| WF-TIME-01 | Schedule/attendance/leave/overtime/self-service | DESIGNED | HR; approval + audit, không suy ra giờ công từ POS |
+| WF-KPI-01 | KPI retail/wholesale theo vị trí | DESIGNED | DI-01b/02/08/11, attribution, targets/weights được duyệt; thiếu dữ liệu/target 0 rõ ràng |
+| WF-B2B-01 | Territory/assignment/visits/pipeline/quotation | DESIGNED | Kế thừa CRM/Pricing/Credit/POS; scope khách hàng |
+| WF-COM-01 | Commission policy + accrual/adjustment/reversal | DESIGNED | KPI/attribution, DI-11; policy được duyệt; unique source event; refund/retry/partial collection |
+| WF-PAY-01 | Payroll period/workflow/payslip | DESIGNED | HR/time/commission; xác minh pháp lý + chính sách; lock, adjustment, ownership, idempotency |
+| WF-FIN-01 | Payroll payable/posting/payment | DESIGNED | Payroll + ACC-01; phân biệt chi phí và cash SALARY_EXPENSE |
+| WF-UI-01 | Trung tâm nhân sự/hiệu suất | NOT STARTED | Mockup phải duyệt trước implementation; bộ lọc và drill-down nguồn |
+| WF-MOB-01 | Workspace nhân viên Flutter | NOT STARTED | API theo quyền + duyệt UI; giữ Mobile Commerce |
+| WF-AI-01 | Workforce BusinessTools read-only | DESIGNED | Service số liệu đã nghiệm thu; scope/minimization; không LLM tính lương |
+
+Business rules, quyết định còn thiếu và test matrix: `WORKFORCE_ARCHITECTURE.md`. Không đánh dấu engine hoàn thành chỉ vì có thiết kế.

@@ -159,8 +159,11 @@ export class PosController {
   @ApiOperation({
     summary: 'T06: Xem chi tiết biên bản chốt ca thu ngân theo ID',
   })
-  getShiftClosingById(@Param('id') id: string) {
-    return this.posService.getShiftClosingById(id);
+  getShiftClosingById(
+    @Param('id') id: string,
+    @CurrentUser() user: { _id: string; role?: string },
+  ) {
+    return this.posService.getShiftClosingById(id, user);
   }
 
   @Get('reconcile/cashbook')

@@ -5,6 +5,33 @@
 
 ## Điểm bắt đầu cho phiên tiếp theo
 
+### Checkpoint mới nhất — 2026-12-16 (Workforce foundation)
+
+- Đã fetch `origin`, fast-forward `main` tới `80c65a9`. Giữ nguyên thay đổi có sẵn ở `backend/src/modules/data-exchange/data-exchange.service.ts` và `.claude/`. Các mô tả working tree 15/12 bên dưới chỉ là lịch sử, không thay thế `git status` thực tế.
+- DI-07: đối soát dùng RevenueMetrics DI-01 và phiếu bán/thu nợ/hoàn đã ghi sổ, signed reversals, postedAt; bỏ suy đoán cash theo đơn. API trả thêm nguồn/giới hạn. Không mở thêm tool AI cho đối soát.
+- WF-SEC-01: chi tiết POS Shift lọc theo cashier STAFF; ca ngoài quyền trả 404.
+- `workforce/` + AppModule: Employee cơ bản (User link, code, department/position/store labels, thời gian làm việc), self profile, attribution POS/ONLINE DRAFT → APPROVED, total ≤100%, CAS revision, audit append-only trong transaction. Chi tiết API: `WORKFORCE_ARCHITECTURE.md`.
+- Admin-only cho quản lý và audit; STAFF chỉ self profile. Chưa contract/compensation, delegated HR/branch scope, time/KPI/commission/payroll, UI/mobile hoặc Workforce AI. Không tính tiền hay áp tỷ lệ lương/thưởng.
+- Không chạy migration/seed, không ghi DB thật, không commit/push/deploy. Collections/index mới chỉ được khai báo trong code.
+- Tiếp theo: Mongo integration cho query/unique indexes/transaction/rollback và HTTP JWT; tiếp tục DI-11, DI-01b/02/08 trước dữ liệu KPI; mở rộng HR theo dependency và chính sách ở backlog. UI cần mockup được duyệt.
+
+**Kiểm chứng cuối nhóm (chạy sau khi hoàn thiện code theo yêu cầu):**
+
+| Lệnh / phạm vi | Kết quả |
+|---|---|
+| `backend: npm.cmd test -- --runInBand --silent` | **PASS: 119 suites, 1450 tests** |
+| `backend: npx.cmd tsc --noEmit` | **PASS** |
+| `backend: npm.cmd run build` | **PASS** |
+| ESLint file thay đổi của nhóm (`workforce`, AppModule, POS, Reports + specs) | **PASS: 0 errors** (`--quiet`; không khẳng định 0 warnings) |
+| `backend: npm.cmd run lint` | **FAIL: 1 error, 3481 warnings**. Lỗi Prettier do hai dấu cách đầu dòng 1 ở `data-exchange.service.ts`, đã có trước phiên và giữ nguyên; không sửa phần người dùng đang làm |
+| `git diff --check` | **PASS** |
+| Mongo integration / transaction / unique indexes | **BLOCKED**: Docker daemon không hoạt động; không có mongod trong PATH |
+| HTTP/JWT E2E; browser; Flutter; AI provider | **NOT RUN** trong nhóm backend này |
+
+13 test mới Workforce kiểm quyền self/admin, whitelist, tài khoản hợp lệ, khoảng ngày, CAS, fail khi audit lỗi, online unallocated, salesperson khác cashier, tổng tỷ lệ/trùng/invalid, nguồn thật, locked record, approve/retry và DTO. Các unit dùng mock, không thay thế bằng chứng transaction rollback/concurrency trên Mongo thật. POS thêm 6 test ownership; Reports thêm 6 test đối soát và cập nhật 2 fixture theo DI-01.
+
+### Ghi chú lịch sử 2026-12-15
+
 1. `git status` — có 3 file test frontend người dùng đang sửa dở và stash `wip_uncommitted_from_c74d75d3`: **không đụng vào**.
 2. Thay đổi của phiên 2026-12-15 **chưa commit** (xem danh sách file bên dưới). Hỏi người dùng trước khi commit.
 3. Việc nên làm tiếp, theo thứ tự:
