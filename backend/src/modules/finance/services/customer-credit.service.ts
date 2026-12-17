@@ -287,7 +287,15 @@ export class CustomerCreditService {
     const overdueReceivable = await this.receivableModel
       .findOne({
         customer: new Types.ObjectId(customerId),
-        status: { $ne: CustomerReceivableStatus.PAID },
+        // FIN-AUD-16: chỉ khoản còn nợ thật mới chặn bán chịu; công nợ đã HỦY
+        // (hoặc đã về 0 do hoàn hàng) không còn là nợ quá hạn.
+        status: {
+          $in: [
+            CustomerReceivableStatus.UNPAID,
+            CustomerReceivableStatus.PARTIALLY_PAID,
+          ],
+        },
+        remainingAmount: { $gt: 0 },
         dueDate: { $lt: now },
         isDeleted: false,
       })

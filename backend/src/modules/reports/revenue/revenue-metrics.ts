@@ -107,6 +107,12 @@ export interface RevenueDayRow {
   grossCogs: number;
   returnedCogs: number;
   grossProfit: number;
+  /**
+   * DI-02: số dòng hàng bán trong ngày không có giá vốn chụp lúc bán (costPrice ≤ 0
+   * hoặc thiếu). Giá vốn các dòng này đang được tính bằng 0 nên `grossProfit`
+   * bị thổi phồng; > 0 nghĩa là lợi nhuận gộp chưa đủ căn cứ cho KPI/hoa hồng.
+   */
+  missingCostLines: number;
 }
 
 interface Acc {
@@ -119,6 +125,7 @@ interface Acc {
   refundShipping: number;
   grossCogs: number;
   returnedCogs: number;
+  missingCostLines: number;
 }
 
 const n = (v: unknown): number => {
@@ -147,6 +154,15 @@ export function onlineRecognitionDate(
     return null;
   }
   return order.createdAt ?? null;
+}
+
+/** DI-02: dòng có số lượng bán > 0 nhưng không có giá vốn dương. */
+export function countMissingCostLines(
+  items?: Array<{ costPrice?: number; quantity?: number }>,
+): number {
+  return (items || []).filter(
+    (it) => n(it.quantity) > 0 && !(n(it.costPrice) > 0),
+  ).length;
 }
 
 function onlineGrossCogs(order: OnlineOrderLike): number {
@@ -209,6 +225,7 @@ export function buildDailyRevenueRows(
         refundShipping: 0,
         grossCogs: 0,
         returnedCogs: 0,
+        missingCostLines: 0,
       };
       days.set(key, acc);
     }
@@ -227,6 +244,7 @@ export function buildDailyRevenueRows(
     acc.grossSales += Math.max(0, n(order.total) - shipping);
     acc.shippingFee += shipping;
     acc.grossCogs += onlineGrossCogs(order);
+    acc.missingCostLines += countMissingCostLines(order.items);
   }
 
   // 2. Online: tiền hoàn theo ngày hoàn
@@ -261,6 +279,7 @@ export function buildDailyRevenueRows(
           (n(it.baseQuantity) || n(it.quantity) * (n(it.conversionRatio) || 1)),
       0,
     );
+    acc.missingCostLines += countMissingCostLines(order.items);
 
     // Hóa đơn cũ có tiền hoàn nhưng không có lịch sử hoàn: không biết ngày hoàn,
     // trừ vào ngày bán như trước.
@@ -319,6 +338,7 @@ export function buildDailyRevenueRows(
         grossCogs,
         returnedCogs,
         grossProfit: total - cogs,
+        missingCostLines: a.missingCostLines,
       };
     });
 }

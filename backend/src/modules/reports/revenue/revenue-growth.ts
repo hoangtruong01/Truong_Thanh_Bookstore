@@ -64,14 +64,29 @@ export function growthWindows(range: unknown, now: Date): GrowthWindows {
 }
 
 /**
- * % tăng trưởng làm tròn 0,1. Giữ quy ước cũ khi kỳ trước = 0 (100 nếu kỳ này > 0,
- * ngược lại 0). Mẫu số lấy giá trị tuyệt đối để kỳ trước âm (hoàn nhiều hơn bán)
- * vẫn cho dấu đúng chiều.
+ * Trạng thái của tỷ lệ tăng trưởng:
+ *  - OK: kỳ trước > 0, tỷ lệ có nghĩa.
+ *  - NO_BASELINE: kỳ trước = 0 (hoặc số không hợp lệ) — không có mốc so sánh.
+ *  - NEGATIVE_BASELINE: kỳ trước âm (hoàn nhiều hơn bán) — % không còn ý nghĩa kinh tế.
+ * Hai trạng thái sau trả rate = null thay vì quy ước 100% / chia |kỳ trước|,
+ * để dashboard và AI không diễn giải sai.
  */
-export function growthRate(current: number, previous: number): number {
-  if (previous === 0) return current > 0 ? 100 : 0;
-  return Math.round(((current - previous) / Math.abs(previous)) * 1000) / 10;
+export type GrowthStatus = 'OK' | 'NO_BASELINE' | 'NEGATIVE_BASELINE';
+
+export function growthStatus(current: number, previous: number): GrowthStatus {
+  if (!Number.isFinite(current) || !Number.isFinite(previous)) {
+    return 'NO_BASELINE';
+  }
+  if (previous === 0) return 'NO_BASELINE';
+  if (previous < 0) return 'NEGATIVE_BASELINE';
+  return 'OK';
+}
+
+/** % tăng trưởng làm tròn 0,1; null khi growthStatus khác 'OK'. */
+export function growthRate(current: number, previous: number): number | null {
+  if (growthStatus(current, previous) !== 'OK') return null;
+  return Math.round(((current - previous) / previous) * 1000) / 10;
 }
 
 export const GROWTH_DEFINITION =
-  'Tăng trưởng = (kỳ này − kỳ trước) / |kỳ trước|. Doanh thu thuần theo định nghĩa DI-01 (Online + POS + Sỉ, trừ hoàn vào ngày hoàn, phí ship theo cấu hình). Số đơn = số đơn được ghi nhận doanh thu trong kỳ. Kỳ trước có cùng thời lượng đã trôi qua, theo giờ Việt Nam.';
+  'Tăng trưởng = (kỳ này − kỳ trước) / kỳ trước, làm tròn 0,1%. Kỳ trước = 0 → null (NO_BASELINE); kỳ trước âm → null (NEGATIVE_BASELINE). Doanh thu thuần theo định nghĩa DI-01 (Online + POS + Sỉ, trừ hoàn vào ngày hoàn, phí ship theo cấu hình). Số đơn = số đơn được ghi nhận doanh thu trong kỳ. Kỳ trước có cùng thời lượng đã trôi qua, theo giờ Việt Nam.';

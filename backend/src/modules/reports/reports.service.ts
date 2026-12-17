@@ -60,6 +60,7 @@ import { ReportSettingsService } from './report-settings.service';
 import {
   GROWTH_DEFINITION,
   growthRate,
+  growthStatus,
   growthWindows,
 } from './revenue/revenue-growth';
 import { CategoryRevenueRow } from './revenue/category-revenue';
@@ -385,6 +386,9 @@ export class ReportsService {
         aov: aov,
         revenueGrowthRate: growth.revenueGrowthRate,
         ordersGrowthRate: growth.ordersGrowthRate,
+        // DI-01b: null khi kỳ trước = 0 hoặc âm; lý do nằm ở *GrowthStatus
+        revenueGrowthStatus: growth.revenueGrowthStatus,
+        ordersGrowthStatus: growth.ordersGrowthStatus,
       },
       orderStatusStats,
       categoryRevenue,
@@ -400,8 +404,8 @@ export class ReportsService {
    * DI-01b: tăng trưởng doanh thu / số đơn từ `RevenueMetricsService` (Online + POS + Sỉ),
    * so cùng kỳ theo giờ Việt Nam. Thay cho `OrdersService.getGrowthStats` (chỉ online).
    */
-  async getGrowth(range: unknown = 'month') {
-    const w = growthWindows(range, new Date());
+  async getGrowth(range: unknown = 'month', now: Date = new Date()) {
+    const w = growthWindows(range, now);
     const [current, previous] = await Promise.all([
       this.revenueMetrics.getDailyRows(w.current.start, w.current.end, 'ALL'),
       this.revenueMetrics.getDailyRows(w.previous.start, w.previous.end, 'ALL'),
@@ -423,7 +427,9 @@ export class ReportsService {
         orders: prev.count,
       },
       revenueGrowthRate: growthRate(cur.total, prev.total),
+      revenueGrowthStatus: growthStatus(cur.total, prev.total),
       ordersGrowthRate: growthRate(cur.count, prev.count),
+      ordersGrowthStatus: growthStatus(cur.count, prev.count),
       includeShipping: current.includeShipping,
       definition: GROWTH_DEFINITION,
     };
@@ -589,6 +595,8 @@ export class ReportsService {
         salesCogs: number;
       }
     >();
+    let costFallbackTxCount = 0;
+    let missingCostTxCount = 0;
     for (const tx of periodTx) {
       const pid = tx.product.toString();
       if (!txInPeriodByProduct.has(pid)) {
@@ -606,11 +614,17 @@ export class ReportsService {
       } else if (tx.type === InventoryTransactionType.SALE) {
         const qty = Math.abs(tx.change || 0);
         entry.exports += qty;
-        const txUnitCost =
-          tx.costPrice !== undefined && tx.costPrice > 0
-            ? tx.costPrice
-            : invMap.get(pid)?.costPrice || 0;
+        const hasSnapshotCost = tx.costPrice !== undefined && tx.costPrice > 0;
+        const txUnitCost = hasSnapshotCost
+          ? tx.costPrice
+          : invMap.get(pid)?.costPrice || 0;
         entry.salesCogs += qty * txUnitCost;
+        // DI-02: phiếu xuất bán không chụp giá vốn (POS hiện không ghi costPrice)
+        // → đang dùng giá vốn HIỆN TẠI, không phải giá vốn lúc bán.
+        if (!hasSnapshotCost) {
+          costFallbackTxCount += 1;
+          if (!txUnitCost) missingCostTxCount += 1;
+        }
       } else if (tx.type === InventoryTransactionType.DAMAGE) {
         entry.damages += Math.abs(tx.change || 0);
       } else if (tx.type === InventoryTransactionType.ADJUSTMENT) {
@@ -807,7 +821,23 @@ export class ReportsService {
         totalCogs,
         totalGrossProfit,
         overallGrossMargin,
+        // DI-02: mức độ tin cậy của giá vốn trong báo cáo này
+        costFallbackTxCount,
+        missingCostTxCount,
       },
+      limitations: [
+        ...(costFallbackTxCount > 0
+          ? [
+              `${costFallbackTxCount} phiếu xuất bán không có giá vốn chụp lúc bán; giá vốn các phiếu này đang lấy theo giá vốn hiện tại nên lãi gộp lịch sử có thể sai.`,
+            ]
+          : []),
+        ...(missingCostTxCount > 0
+          ? [
+              `${missingCostTxCount} phiếu xuất bán không có cả giá vốn hiện tại; giá vốn được tính bằng 0 nên lãi gộp bị thổi phồng.`,
+            ]
+          : []),
+        'Doanh thu theo sản phẩm chưa theo định nghĩa DI-01: online tính số lượng × đơn giá theo ngày tạo đơn (chưa trừ giảm giá cấp đơn, gồm đơn đã xác nhận chưa giao); POS trừ hàng đã trả về ngày bán. Không dùng làm căn cứ KPI/hoa hồng (DI-02b).',
+      ],
     };
   }
 

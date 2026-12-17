@@ -9,7 +9,10 @@ import {
   CustomerCreditProfile,
   CreditStatus,
 } from '../schemas/customer-credit-profile.schema';
-import { CustomerReceivable } from '../schemas/customer-receivable.schema';
+import {
+  CustomerReceivable,
+  CustomerReceivableStatus,
+} from '../schemas/customer-receivable.schema';
 import { User } from '../../users/schemas/user.schema';
 import { StaffPermission, UserRole } from '../../../common/enums';
 
@@ -196,6 +199,40 @@ describe('CustomerCreditService (TASK AR-01)', () => {
       await expect(
         service.checkCreditEligibility(new Types.ObjectId().toString(), 500000),
       ).rejects.toThrow('có khoản nợ quá hạn chưa thanh toán');
+    });
+
+    it('FIN-AUD-16: chỉ khoản còn nợ (UNPAID/PARTIALLY_PAID, còn tiền) mới chặn; công nợ đã HỦY quá hạn không chặn', async () => {
+      mockCreditProfileModel.findOne.mockReturnValue({
+        exec: jest.fn().mockResolvedValue({
+          creditStatus: CreditStatus.APPROVED,
+          creditLimit: 50000000,
+          currentExposure: 0,
+          paymentTermDays: 30,
+        }),
+      });
+      // Mongo không trả về khoản CANCELLED vì bộ lọc mới loại trừ trạng thái này.
+      mockReceivableModel.findOne.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(null),
+      });
+
+      const res = await service.checkCreditEligibility(
+        new Types.ObjectId().toString(),
+        500000,
+      );
+      expect(res.eligible).toBe(true);
+
+      const filter = mockReceivableModel.findOne.mock.calls[0][0];
+      expect(filter.status).toEqual({
+        $in: [
+          CustomerReceivableStatus.UNPAID,
+          CustomerReceivableStatus.PARTIALLY_PAID,
+        ],
+      });
+      expect(filter.status.$in).not.toContain(
+        CustomerReceivableStatus.CANCELLED,
+      );
+      expect(filter.remainingAmount).toEqual({ $gt: 0 });
+      expect(filter.dueDate.$lt).toBeInstanceOf(Date);
     });
   });
 

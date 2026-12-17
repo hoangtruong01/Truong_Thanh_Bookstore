@@ -1,5 +1,6 @@
 import {
   growthRate,
+  growthStatus,
   growthWindows,
   normalizeGrowthRange,
 } from './revenue-growth';
@@ -43,20 +44,33 @@ describe('growthWindows', () => {
   });
 });
 
-describe('growthRate', () => {
-  it('giữ quy ước cũ khi kỳ trước = 0', () => {
-    expect(growthRate(100, 0)).toBe(100);
-    expect(growthRate(0, 0)).toBe(0);
-    expect(growthRate(-5, 0)).toBe(0);
-  });
-
-  it('làm tròn 0,1%', () => {
+describe('growthRate / growthStatus', () => {
+  it('(hiện tại − trước) / trước × 100, làm tròn 0,1%', () => {
     expect(growthRate(1_020_000, 800_000)).toBe(27.5);
     expect(growthRate(2, 3)).toBe(-33.3);
+    expect(growthRate(110_000_000, 100_000_000)).toBe(10);
+    expect(growthStatus(110, 100)).toBe('OK');
   });
 
-  it('kỳ trước âm (hoàn nhiều hơn bán) vẫn cho dấu đúng chiều', () => {
-    expect(growthRate(100_000, -50_000)).toBe(300);
-    expect(growthRate(-100_000, -50_000)).toBe(-100);
+  it('kỳ trước = 0 → null + NO_BASELINE, không trả 100% hay Infinity', () => {
+    expect(growthRate(5_000_000, 0)).toBeNull();
+    expect(growthRate(0, 0)).toBeNull();
+    expect(growthStatus(5_000_000, 0)).toBe('NO_BASELINE');
+  });
+
+  it('kỳ trước âm (hoàn nhiều hơn bán) → null + NEGATIVE_BASELINE', () => {
+    expect(growthRate(100_000, -50_000)).toBeNull();
+    expect(growthStatus(100_000, -50_000)).toBe('NEGATIVE_BASELINE');
+  });
+
+  it('kỳ hiện tại âm vẫn tính được khi kỳ trước dương', () => {
+    expect(growthRate(-50, 100)).toBe(-150);
+    expect(growthStatus(-50, 100)).toBe('OK');
+  });
+
+  it('giá trị không hữu hạn → null', () => {
+    expect(growthRate(Number.NaN, 100)).toBeNull();
+    expect(growthRate(100, Number.POSITIVE_INFINITY)).toBeNull();
+    expect(growthStatus(Number.NaN, 100)).toBe('NO_BASELINE');
   });
 });

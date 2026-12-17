@@ -221,6 +221,8 @@ describe('ReportsService', () => {
       expect(result.kpis.aov).toBe(250000);
       expect(result.kpis.revenueGrowthRate).toBe(25.0);
       expect(result.kpis.ordersGrowthRate).toBe(25.0);
+      expect(result.kpis.revenueGrowthStatus).toBe('OK');
+      expect(result.growth.ordersGrowthStatus).toBe('OK');
       expect(mockOrdersService.getGrowthStats).not.toHaveBeenCalled();
       expect(result.growth).toMatchObject({
         range: 'month',

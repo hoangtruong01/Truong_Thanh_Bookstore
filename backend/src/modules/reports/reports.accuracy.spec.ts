@@ -583,6 +583,25 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
     });
   });
 
+  describe('DI-01b: getGrowth theo RevenueMetrics', () => {
+    it('day: hôm nay 900.000 so với hôm qua 120.000 cùng khung giờ → +650%', async () => {
+      const growth = await reportsService.getGrowth('day');
+      expect(growth.current.revenue).toBe(900000);
+      expect(growth.previous.revenue).toBe(120000);
+      expect(growth.revenueGrowthRate).toBe(650);
+      expect(growth.revenueGrowthStatus).toBe('OK');
+      expect(mockOrdersService.getGrowthStats).not.toHaveBeenCalled();
+    });
+
+    it('day: kỳ trước kết thúc đúng 24 giờ trước thời điểm hiện tại', async () => {
+      const fixedNow = new Date();
+      const growth = await reportsService.getGrowth('day', fixedNow);
+      expect(growth.previous.end.getTime()).toBe(
+        fixedNow.getTime() - 24 * 60 * 60 * 1000,
+      );
+    });
+  });
+
   describe('4. Comprehensive getSummary() KPIs verification', () => {
     it('should produce exact matching KPIs and distributions in getSummary', async () => {
       interface SummaryResult {
@@ -593,8 +612,15 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
           lowStockCount: number;
           newCustomers: number;
           aov: number;
-          revenueGrowthRate: number;
-          ordersGrowthRate: number;
+          revenueGrowthRate: number | null;
+          ordersGrowthRate: number | null;
+          revenueGrowthStatus: string;
+          ordersGrowthStatus: string;
+        };
+        growth: {
+          current: { revenue: number; orders: number };
+          previous: { revenue: number; orders: number };
+          revenueGrowthStatus: string;
         };
         orderStatusStats: Array<{ _id: string; count: number }>;
       }
@@ -610,19 +636,18 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
       expect(summary.kpis.newCustomers).toBe(5);
       expect(summary.kpis.aov).toBe(255000);
       // DI-01b: tăng trưởng tính từ RevenueMetricsService. Mọi đơn seed nằm trong
-      // 30 ngày gần nhất, kỳ trước không có doanh thu → quy ước 100%.
-      expect(summary.kpis.revenueGrowthRate).toBe(100);
-      expect(summary.kpis.ordersGrowthRate).toBe(100);
-      const growth = (
-        summary as unknown as {
-          growth: {
-            current: { revenue: number; orders: number };
-            previous: { revenue: number; orders: number };
-          };
-        }
-      ).growth;
-      expect(growth.current).toMatchObject({ revenue: 1020000, orders: 6 });
-      expect(growth.previous).toMatchObject({ revenue: 0, orders: 0 });
+      // 2 ngày gần nhất: kỳ 30 ngày hiện tại = 900.000 + 120.000; kỳ trước trống
+      // → không có mốc so sánh, trả null + NO_BASELINE thay vì quy ước 100%.
+      expect(summary.growth.current).toMatchObject({
+        revenue: 1020000,
+        orders: 6,
+      });
+      expect(summary.growth.previous).toMatchObject({ revenue: 0, orders: 0 });
+      expect(summary.kpis.revenueGrowthRate).toBeNull();
+      expect(summary.kpis.ordersGrowthRate).toBeNull();
+      expect(summary.kpis.revenueGrowthStatus).toBe('NO_BASELINE');
+      expect(summary.kpis.ordersGrowthStatus).toBe('NO_BASELINE');
+      expect(summary.growth.revenueGrowthStatus).toBe('NO_BASELINE');
       expect(mockOrdersService.getGrowthStats).not.toHaveBeenCalled();
 
       // Order status distribution check

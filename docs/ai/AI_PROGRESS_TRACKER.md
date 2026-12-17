@@ -5,9 +5,28 @@
 
 ## Điểm bắt đầu cho phiên tiếp theo
 
-### Checkpoint mới nhất — 2026-12-17 (DI-01b)
+### Checkpoint mới nhất — 2026-12-17 (hợp nhất DI-01b Codex + Claude, nhánh `merge/di01b-unified`)
 
-- **Tăng trưởng:** `ReportsService.getGrowth(range)` thay `OrdersService.getGrowthStats` trong `/reports/summary`. Doanh thu/số đơn từ `RevenueMetricsService` (Online + POS + Sỉ). Kỳ theo giờ VN: N ngày lịch gồm hôm nay; kỳ trước cùng thời lượng (so cùng kỳ). Kỳ trước = 0 giữ quy ước 100/0; mẫu số |kỳ trước|. Response thêm `growth` (kỳ, doanh thu, số đơn, định nghĩa), `kpis.*GrowthRate` giữ tên.
+Nhánh tạo từ `ebac566` (Codex, `feat/di11-di08-sec02`) trong worktree `tt-wt-di01b`, áp phần việc Claude làm trên `c97aedf`. Chưa commit/push/merge.
+
+- **Giữ của Codex:** cửa sổ kỳ `growthWindows` (N ngày lịch VN gồm hôm nay, kỳ trước cùng thời lượng), `normalizeGrowthRange`, `ReportsService.getGrowth` + `growth` cấp cao nhất trong `/reports/summary`, doanh thu danh mục theo DI-01, `@deprecated` cho `getGrowthStats`.
+- **Giữ của Claude:** kỳ trước = 0 → `null` + `NO_BASELINE`; kỳ trước âm → `null` + `NEGATIVE_BASELINE` (bỏ quy ước 100% và mẫu số |kỳ trước|). `getGrowth` và `kpis` thêm `revenueGrowthStatus/ordersGrowthStatus`. `getGrowth(range, now?)` nhận `now` để test. Bỏ `getRevenueGrowth`/`kpis.growth` (trùng với `getGrowth`).
+- **DI-02 (một phần):** `missingCostLines` trong RevenueDayRow/RevenueTotals; báo cáo lợi nhuận theo sản phẩm có `costFallbackTxCount/missingCostTxCount` + `limitations`; công cụ AI công bố giới hạn.
+- **FIN-AUD-16:** `checkCreditEligibility` chỉ coi UNPAID/PARTIALLY_PAID còn nợ là quá hạn.
+- Không có client nào đọc `*GrowthRate` (Admin `Reports.vue` gán nhưng không render; Flutter không dùng) → đổi sang `null` không làm vỡ giao diện.
+- **Còn mở:** DI-02b (lợi nhuận theo sản phẩm theo DI-01; phiếu xuất POS không ghi costPrice), FIN-AUD-20 (kỳ tính AOV, chờ chủ cửa hàng), review độc lập DI-11/DI-08/SEC-02, DI-11b/11c/12, Mongo integration.
+
+| Lệnh (worktree, nhánh hợp nhất) | Kết quả |
+|---|---|
+| `npx jest --testTimeout=15000 --silent` | **PASS 126 suites / 1512 tests** (Codex `ebac566`: 125/1504; +1 file, +8 test; assertion growth 100%/|kỳ trước| của Codex sửa theo quy ước null) |
+| `npx tsc --noEmit` | PASS |
+| ESLint các file thay đổi | PASS 0 errors (124 warning `any` có sẵn) |
+| `git diff --check` | PASS |
+| Mongo replica set / HTTP E2E / trình duyệt | BLOCKED / NOT RUN (Docker daemon tắt, không có mongod) |
+
+### Checkpoint — 2026-12-17 (DI-01b, Codex `ebac566`)
+
+- **Tăng trưởng:** `ReportsService.getGrowth(range)` thay `OrdersService.getGrowthStats` trong `/reports/summary`. Doanh thu/số đơn từ `RevenueMetricsService` (Online + POS + Sỉ). Kỳ theo giờ VN: N ngày lịch gồm hôm nay; kỳ trước cùng thời lượng (so cùng kỳ). ~~Kỳ trước = 0 giữ quy ước 100/0; mẫu số |kỳ trước|.~~ (đã thay ở bản hợp nhất, xem checkpoint trên) Response thêm `growth` (kỳ, doanh thu, số đơn, định nghĩa), `kpis.*GrowthRate` giữ tên.
 - **Danh mục:** `RevenueMetricsService.getCategoryRevenue` + hàm thuần `revenue/category-revenue.ts`. Chỉ tiền hàng; online (tổng − ship) chia theo đơn giá × SL; POS chia theo thành tiền dòng; hoàn trừ vào ngày hoàn; làm tròn phần dư lớn nhất. Mỗi dòng thêm `sales`, `refund` (bổ sung, không đổi `category/revenue`). Danh mục POS lấy theo danh mục hiện tại của sản phẩm. Hành vi đổi: online không còn cộng phí ship vào danh mục và đã trừ hoàn tiền; tên dự phòng POS "Văn Phòng Phẩm & Khác" → "Khác".
 - Công cụ AI `get_category_revenue` công bố định nghĩa/giới hạn mới.
 - **Tiếp theo:** DI-05/06, DI-11-DATA 🔑, Mongo integration. AI-UI-01 chờ duyệt mockup.

@@ -44,6 +44,8 @@ export interface RevenueTotals {
   grossCogs: number;
   returnedCogs: number;
   grossProfit: number;
+  /** DI-02: tổng số dòng hàng thiếu giá vốn trong kỳ (xem RevenueDayRow). */
+  missingCostLines: number;
 }
 
 const ONLINE_SALE_FIELDS =
@@ -332,6 +334,7 @@ export class RevenueMetricsService {
       grossCogs: 0,
       returnedCogs: 0,
       grossProfit: 0,
+      missingCostLines: 0,
     };
     for (const r of rows) {
       for (const key of Object.keys(totals) as Array<keyof RevenueTotals>) {

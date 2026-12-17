@@ -102,6 +102,8 @@ interface RevenueRow {
   cogs: number;
   grossProfit: number;
   count: number;
+  /** DI-02: dòng hàng thiếu giá vốn lúc bán (giá vốn đang tính = 0). */
+  missingCostLines?: number;
 }
 
 const dateRangeProps = {
@@ -185,6 +187,7 @@ export class ReportBusinessTools implements OnModuleInit {
             cogs: acc.cogs + (r.cogs || 0),
             grossProfit: acc.grossProfit + (r.grossProfit || 0),
             count: acc.count + (r.count || 0),
+            missingCostLines: acc.missingCostLines + (r.missingCostLines || 0),
           }),
           {
             subtotal: 0,
@@ -195,6 +198,7 @@ export class ReportBusinessTools implements OnModuleInit {
             cogs: 0,
             grossProfit: 0,
             count: 0,
+            missingCostLines: 0,
           },
         );
         const rounded = Object.fromEntries(
@@ -216,6 +220,11 @@ export class ReportBusinessTools implements OnModuleInit {
             ...REVENUE_LIMITATIONS,
             ...(rows.length === 0
               ? ['Không có đơn nào được ghi nhận trong kỳ này.']
+              : []),
+            ...(totals.missingCostLines > 0
+              ? [
+                  `${totals.missingCostLines} dòng hàng trong kỳ không có giá vốn lúc bán (đang tính giá vốn = 0): giá vốn bị thiếu và lợi nhuận gộp, biên lãi gộp đang cao hơn thực tế.`,
+                ]
               : []),
           ],
           data: {
@@ -345,13 +354,14 @@ export class ReportBusinessTools implements OnModuleInit {
           definitions: {
             revenue:
               'Doanh thu dòng hàng = đơn giá × số lượng (chưa trừ giảm giá cấp đơn, chưa trừ hàng trả).',
-            cogs: 'Giá vốn từ giao dịch xuất kho bán hàng trong kỳ; thiếu thì dùng giá vốn hiện tại.',
+            cogs: 'Giá vốn từ giao dịch xuất kho bán hàng trong kỳ; phiếu xuất không chụp giá vốn thì dùng giá vốn hiện tại (xem summary.costFallbackTxCount).',
             grossProfit: 'revenue − cogs',
             grossMargin: 'grossProfit / revenue × 100 (%)',
           },
           limitations: [
             'Báo cáo này tính doanh thu và giá vốn trên hai tập dữ liệu khác nhau, nên lãi/lỗ từng sản phẩm chỉ mang tính tham khảo (DI-02).',
             'Chỉ xếp hạng trong tối đa 100 sản phẩm đầu tiên của báo cáo.',
+            ...((report as { limitations?: string[] }).limitations || []),
             ...(report.total > 100
               ? [
                   `Báo cáo có ${report.total} sản phẩm; kết quả xếp hạng chưa bao phủ toàn bộ.`,
