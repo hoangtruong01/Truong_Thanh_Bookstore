@@ -29,6 +29,17 @@ export class PayablePaymentRecord {
 
   @Prop({ type: String, trim: true })
   note?: string;
+
+  // DI-11: đánh dấu khi phiếu chi của lần thanh toán này bị hoàn đảo.
+  // Giữ bản ghi để còn vết kiểm toán; số tiền đã được cộng lại vào công nợ.
+  @Prop({ type: Date })
+  reversedAt?: Date;
+
+  @Prop({ type: Types.ObjectId, ref: 'CashEntry' })
+  reversalEntry?: Types.ObjectId;
+
+  @Prop({ type: String, trim: true })
+  reversalEntryCode?: string;
 }
 
 export const PayablePaymentRecordSchema =
@@ -84,3 +95,5 @@ export const SupplierPayableSchema =
 SupplierPayableSchema.index({ supplier: 1, status: 1 });
 SupplierPayableSchema.index({ dueDate: 1, status: 1 });
 SupplierPayableSchema.index({ invoiceCode: 1, isDeleted: 1 });
+// DI-11: tìm khoản công nợ từ phiếu chi khi hoàn đảo
+SupplierPayableSchema.index({ 'paymentHistory.cashEntry': 1 });

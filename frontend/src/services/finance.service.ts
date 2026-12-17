@@ -47,9 +47,23 @@ export interface SupplierPayable {
     amount: number;
     paidAt: string;
     note?: string;
+    /** DI-11: có khi phiếu chi của lần thanh toán này đã bị hoàn đảo */
+    reversedAt?: string;
+    reversalEntryCode?: string;
   }>;
   note?: string;
   createdAt: string;
+}
+
+/** DI-11: công nợ được khôi phục khi hoàn đảo phiếu trả NCC / thu nợ khách sỉ */
+export interface ReversalDebtAdjustment {
+  kind: 'SUPPLIER_PAYABLE' | 'CUSTOMER_RECEIVABLE';
+  debtId: string;
+  invoiceCode: string;
+  restoredAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  status: string;
 }
 
 export interface CodReconciliationItem {
@@ -131,7 +145,11 @@ export const financeService = {
     return api.post('/finance/entries', data).then((res) => res.data?.data ?? res.data);
   },
 
-  reverseEntry(id: string, reason: string, idempotencyKey?: string): Promise<{ original: CashEntry; reversal: CashEntry }> {
+  reverseEntry(
+    id: string,
+    reason: string,
+    idempotencyKey?: string,
+  ): Promise<{ original: CashEntry; reversal: CashEntry; debtAdjustment?: ReversalDebtAdjustment | null }> {
     return api.post(`/finance/entries/${id}/reverse`, { reason, idempotencyKey }).then((res) => res.data?.data ?? res.data);
   },
 

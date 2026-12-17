@@ -854,6 +854,9 @@
         <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-2">Hoàn Đảo Phiếu Thu Chi</h3>
         <p class="text-xs text-gray-500 mb-4">
           Chứng từ <strong class="text-red-600">{{ reversingEntry.entryCode }}</strong> ({{ formatCurrency(reversingEntry.amount) }}) đã ghi sổ. Việc hoàn đảo sẽ tạo phiếu đối ứng để bù trừ số dư.
+          <template v-if="DEBT_LINKED_CATEGORIES.includes(reversingEntry.category)">
+            Nếu phiếu này dùng để {{ reversingEntry.category === 'SUPPLIER_PAYMENT' ? 'trả nợ nhà cung cấp' : 'thu nợ khách hàng' }}, số tiền sẽ được cộng lại vào khoản công nợ tương ứng.
+          </template>
         </p>
 
         <form class="space-y-4" @submit.prevent="submitReverseEntry">
@@ -1267,6 +1270,9 @@ const loadingEntries = ref(false);
 const showCreateEntryModal = ref(false);
 const reversingEntry = ref<CashEntry | null>(null);
 const reversalReason = ref('');
+// Một key cho mỗi lần mở hộp thoại: gửi lại (mạng chập chờn) trả đúng phiếu đảo cũ
+const reversalIdempotencyKey = ref('');
+const DEBT_LINKED_CATEGORIES = ['SUPPLIER_PAYMENT', 'WHOLESALE_COLLECTION'];
 
 const entriesFilter = ref({
   search: '',
@@ -1526,17 +1532,31 @@ function batchActions(batch: CodReconciliationBatch): RowAction[] {
 function openReverseModal(entry: CashEntry) {
   reversingEntry.value = entry;
   reversalReason.value = '';
+  reversalIdempotencyKey.value = `reverse_${entry._id}_${Date.now()}`;
 }
 
 async function submitReverseEntry() {
-  if (!reversingEntry.value) return;
+  if (!reversingEntry.value || submitting.value) return;
   submitting.value = true;
   try {
-    await financeService.reverseEntry(reversingEntry.value._id, reversalReason.value);
-    toast.success('Hoàn đảo phiếu thành công');
+    const result = await financeService.reverseEntry(
+      reversingEntry.value._id,
+      reversalReason.value,
+      reversalIdempotencyKey.value || undefined,
+    );
+    const debt = result?.debtAdjustment;
+    toast.success(
+      debt
+        ? `Hoàn đảo phiếu thành công. Đã cộng lại ${formatCurrency(debt.restoredAmount)} vào công nợ ${debt.invoiceCode} (còn ${formatCurrency(debt.remainingAmount)}).`
+        : 'Hoàn đảo phiếu thành công',
+    );
     reversingEntry.value = null;
     fetchAccounts();
     fetchEntries();
+    if (debt) {
+      if (debt.kind === 'SUPPLIER_PAYABLE') fetchPayables();
+      else fetchReceivables();
+    }
   } catch (err: any) {
     toast.error(err?.response?.data?.message || 'Không thể hoàn đảo phiếu');
   } finally {

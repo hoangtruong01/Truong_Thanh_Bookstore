@@ -29,6 +29,17 @@ export class ReceivablePaymentRecord {
 
   @Prop({ type: String, trim: true })
   note?: string;
+
+  // DI-11: đánh dấu khi phiếu thu của lần thu nợ này bị hoàn đảo.
+  // Giữ bản ghi để còn vết kiểm toán; số tiền đã được cộng lại vào công nợ.
+  @Prop({ type: Date })
+  reversedAt?: Date;
+
+  @Prop({ type: Types.ObjectId, ref: 'CashEntry' })
+  reversalEntry?: Types.ObjectId;
+
+  @Prop({ type: String, trim: true })
+  reversalEntryCode?: string;
 }
 
 export const ReceivablePaymentRecordSchema = SchemaFactory.createForClass(
@@ -94,3 +105,5 @@ export const CustomerReceivableSchema =
 CustomerReceivableSchema.index({ customer: 1, status: 1 });
 CustomerReceivableSchema.index({ dueDate: 1, status: 1 });
 CustomerReceivableSchema.index({ invoiceCode: 1, isDeleted: 1 });
+// DI-11: tìm khoản công nợ từ phiếu thu khi hoàn đảo
+CustomerReceivableSchema.index({ 'collectionHistory.cashEntry': 1 });

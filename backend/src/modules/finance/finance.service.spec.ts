@@ -1513,6 +1513,10 @@ describe('FinanceService', () => {
           currentBalance: 8000000,
         }),
       });
+      // DI-11: phiếu thu lập tay, không gắn khoản công nợ nào
+      mockReceivableModel.findOne.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(null),
+      });
 
       const res = await service.reverseEntry(
         entryId,
@@ -1523,6 +1527,11 @@ describe('FinanceService', () => {
       expect(res.original.status).toBe(CashEntryStatus.REVERSED);
       expect(res.reversal.direction).toBe(CashEntryDirection.OUT);
       expect(res.reversal.amount).toBe(2000000);
+      expect(res.debtAdjustment).toBeNull();
+      expect(mockReceivableModel.findOne).toHaveBeenCalledWith({
+        'collectionHistory.cashEntry': originalEntry._id,
+        isDeleted: false,
+      });
       expect(mockAccountModel.findOneAndUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           _id: accountId,

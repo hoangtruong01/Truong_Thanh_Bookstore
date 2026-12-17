@@ -53,6 +53,36 @@ import { PaginatedResult, paginate } from '../../common/dto/pagination.dto';
 import { rethrowIfTransactionUnsupported } from '../../common/utils/transaction.util';
 import { assertValidDateOrder } from '../../common/utils/date-range.util';
 
+/**
+ * DI-11: Công nợ được khôi phục khi hoàn đảo phiếu chi trả NCC hoặc phiếu thu
+ * nợ khách sỉ. Trả kèm kết quả `reverseEntry` (trường bổ sung, không đổi
+ * các trường cũ).
+ */
+export type ReversalDebtKind = 'SUPPLIER_PAYABLE' | 'CUSTOMER_RECEIVABLE';
+
+export interface ReversalDebtAdjustment {
+  kind: ReversalDebtKind;
+  debtId: string;
+  invoiceCode: string;
+  restoredAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  status: string;
+}
+
+type ReversalDebtLink =
+  | { kind: 'SUPPLIER_PAYABLE'; doc: SupplierPayableDocument }
+  | { kind: 'CUSTOMER_RECEIVABLE'; doc: CustomerReceivableDocument };
+
+/** Trạng thái công nợ sau khi số đã trả/đã thu thay đổi (giá trị chuỗi dùng chung cho AP/AR). */
+function debtStatusAfterChange(
+  paidAmount: number,
+  remainingAmount: number,
+): 'PAID' | 'PARTIALLY_PAID' | 'UNPAID' {
+  if (remainingAmount <= 0) return 'PAID';
+  return paidAmount > 0 ? 'PARTIALLY_PAID' : 'UNPAID';
+}
+
 @Injectable()
 export class FinanceService {
   private readonly logger = new Logger(FinanceService.name);
@@ -431,7 +461,11 @@ export class FinanceService {
     id: string,
     dto: ReverseCashEntryDto,
     userId: string,
-  ): Promise<{ original: CashEntryDocument; reversal: CashEntryDocument }> {
+  ): Promise<{
+    original: CashEntryDocument;
+    reversal: CashEntryDocument;
+    debtAdjustment?: ReversalDebtAdjustment | null;
+  }> {
     if (!Types.ObjectId.isValid(id)) {
       throw new BadRequestException('ID phiếu thu chi không hợp lệ');
     }
@@ -519,6 +553,9 @@ export class FinanceService {
         );
       }
     }
+
+    // 4b. DI-11: Xác định khoản công nợ mà phiếu này đã thanh toán/thu (nếu có)
+    const debtLink = await this.resolveReversalDebtLink(original);
 
     // 5. Khởi tạo transaction session
     let session: ClientSession | null = null;
@@ -659,11 +696,31 @@ export class FinanceService {
         );
       }
 
+      // 5e. DI-11: Khôi phục công nợ trong cùng transaction với phiếu đảo
+      const debtAdjustment = debtLink
+        ? await this.restoreDebtForReversal(
+            debtLink,
+            original,
+            savedReversal,
+            session,
+          )
+        : null;
+
       if (isTransactionActive && session) {
         await session.commitTransaction();
       }
 
-      return { original: finalOriginal, reversal: savedReversal };
+      if (debtAdjustment) {
+        this.logger.log(
+          `DI-11: phiếu ${original.entryCode} hoàn đảo bởi ${savedReversal.entryCode}, khôi phục ${debtAdjustment.restoredAmount} vào công nợ ${debtAdjustment.invoiceCode}`,
+        );
+      }
+
+      return {
+        original: finalOriginal,
+        reversal: savedReversal,
+        debtAdjustment,
+      };
     } catch (err: any) {
       if (isTransactionActive && session) {
         await session.abortTransaction();
@@ -715,6 +772,210 @@ export class FinanceService {
         await session.endSession();
       }
     }
+  }
+
+  /**
+   * DI-11: Tìm khoản công nợ có lịch sử thanh toán/thu trỏ tới phiếu `cashEntryId`.
+   * Chỉ phiếu tạo bởi paySupplier / collectCustomerPayment mới có liên kết này;
+   * phiếu lập tay cùng danh mục không làm thay đổi công nợ khi đảo.
+   */
+  private async findDebtByCashEntry(
+    kind: ReversalDebtKind,
+    cashEntryId: Types.ObjectId,
+  ): Promise<ReversalDebtLink | null> {
+    if (kind === 'SUPPLIER_PAYABLE') {
+      const doc = await this.payableModel
+        .findOne({ 'paymentHistory.cashEntry': cashEntryId, isDeleted: false })
+        .exec();
+      return doc ? { kind, doc } : null;
+    }
+    const doc = await this.receivableModel
+      .findOne({ 'collectionHistory.cashEntry': cashEntryId, isDeleted: false })
+      .exec();
+    return doc ? { kind, doc } : null;
+  }
+
+  /**
+   * DI-11: Xác định và kiểm tra liên kết công nợ trước khi mở transaction.
+   * Từ chối các trường hợp chưa có quy tắc nghiệp vụ được duyệt thay vì đoán.
+   */
+  private async resolveReversalDebtLink(
+    original: CashEntryDocument,
+  ): Promise<ReversalDebtLink | null> {
+    let kind: ReversalDebtKind | null = null;
+    if (original.category === CashEntryCategory.SUPPLIER_PAYMENT) {
+      kind = 'SUPPLIER_PAYABLE';
+    } else if (original.category === CashEntryCategory.WHOLESALE_COLLECTION) {
+      kind = 'CUSTOMER_RECEIVABLE';
+    }
+    if (!kind) return null;
+
+    // Đảo một "phiếu đảo" của lần trả/thu công nợ sẽ làm công nợ lệch lần nữa.
+    if (original.reversalOf) {
+      const rootLink = await this.findDebtByCashEntry(
+        kind,
+        new Types.ObjectId(String(original.reversalOf)),
+      );
+      if (rootLink) {
+        throw new BadRequestException(
+          `Phiếu ${original.entryCode} là phiếu đảo của một lần ${kind === 'SUPPLIER_PAYABLE' ? 'trả nợ nhà cung cấp' : 'thu nợ khách hàng'} (công nợ ${rootLink.doc.invoiceCode}). Không hoàn đảo phiếu đảo; hãy lập lần ${kind === 'SUPPLIER_PAYABLE' ? 'thanh toán' : 'thu nợ'} mới trên khoản công nợ.`,
+        );
+      }
+      return null;
+    }
+
+    const link = await this.findDebtByCashEntry(
+      kind,
+      new Types.ObjectId(String(original._id)),
+    );
+    if (!link) return null;
+
+    const history: Array<{
+      cashEntry: Types.ObjectId;
+      amount: number;
+      reversedAt?: Date;
+    }> =
+      link.kind === 'SUPPLIER_PAYABLE'
+        ? link.doc.paymentHistory || []
+        : link.doc.collectionHistory || [];
+    const record = history.find(
+      (r) => String(r.cashEntry) === String(original._id),
+    );
+
+    if (record?.reversedAt) {
+      throw new ConflictException(
+        `Lịch sử công nợ ${link.doc.invoiceCode} đã ghi nhận phiếu ${original.entryCode} bị hoàn đảo trong khi phiếu vẫn ở trạng thái đã ghi sổ. Cần kiểm tra dữ liệu trước khi đảo.`,
+      );
+    }
+    if (record && Number(record.amount) !== Number(original.amount)) {
+      throw new ConflictException(
+        `Số tiền phiếu ${original.entryCode} (${original.amount.toLocaleString('vi-VN')} đ) khác số tiền trên lịch sử công nợ ${link.doc.invoiceCode} (${Number(record.amount).toLocaleString('vi-VN')} đ). Cần kiểm tra dữ liệu trước khi đảo.`,
+      );
+    }
+    if (String(link.doc.status) === 'CANCELLED') {
+      throw new BadRequestException(
+        `Khoản công nợ ${link.doc.invoiceCode} đã hủy. Chưa có quy tắc khôi phục công nợ đã hủy nên không thể hoàn đảo tự động phiếu ${original.entryCode}.`,
+      );
+    }
+    return link;
+  }
+
+  /** DI-11: findOneAndUpdate trên đúng collection công nợ, gắn session nếu có. */
+  private async updateDebtDoc(
+    kind: ReversalDebtKind,
+    filter: Record<string, any>,
+    update: Record<string, any>,
+    session: ClientSession | null,
+  ): Promise<SupplierPayableDocument | CustomerReceivableDocument | null> {
+    if (kind === 'SUPPLIER_PAYABLE') {
+      const query = this.payableModel.findOneAndUpdate(filter, update, {
+        new: true,
+      });
+      if (session && typeof query?.session === 'function') {
+        query.session(session);
+      }
+      return query.exec();
+    }
+    const query = this.receivableModel.findOneAndUpdate(filter, update, {
+      new: true,
+    });
+    if (session && typeof query?.session === 'function') {
+      query.session(session);
+    }
+    return query.exec();
+  }
+
+  /**
+   * DI-11: Cộng lại số tiền vào công nợ và đánh dấu bản ghi lịch sử đã đảo.
+   * - Cập nhật nguyên tử có điều kiện: bản ghi chưa đảo, công nợ chưa hủy,
+   *   đã trả/đã thu đủ để trừ. Không khớp -> ném lỗi để rollback cả phiếu đảo.
+   * - Khách sỉ: cộng lại dư nợ (currentExposure) mà lần thu nợ đã giảm.
+   */
+  private async restoreDebtForReversal(
+    link: ReversalDebtLink,
+    original: CashEntryDocument,
+    reversal: CashEntryDocument,
+    session: ClientSession | null,
+  ): Promise<ReversalDebtAdjustment> {
+    const amount = Number(original.amount);
+    const historyField =
+      link.kind === 'SUPPLIER_PAYABLE' ? 'paymentHistory' : 'collectionHistory';
+    const filter: Record<string, any> = {
+      _id: link.doc._id,
+      isDeleted: false,
+      status: { $ne: 'CANCELLED' },
+      paidAmount: { $gte: amount },
+      [historyField]: {
+        $elemMatch: {
+          cashEntry: original._id,
+          reversedAt: { $exists: false },
+        },
+      },
+    };
+    const update: Record<string, any> = {
+      $inc: { paidAmount: -amount, remainingAmount: amount },
+      $set: {
+        [`${historyField}.$.reversedAt`]: new Date(),
+        [`${historyField}.$.reversalEntry`]: reversal._id,
+        [`${historyField}.$.reversalEntryCode`]: reversal.entryCode,
+      },
+    };
+
+    const restored = await this.updateDebtDoc(
+      link.kind,
+      filter,
+      update,
+      session,
+    );
+    if (!restored) {
+      throw new ConflictException(
+        `Khoản công nợ ${link.doc.invoiceCode} vừa thay đổi hoặc lần ${link.kind === 'SUPPLIER_PAYABLE' ? 'thanh toán' : 'thu nợ'} này đã được đảo. Vui lòng tải lại và thử lại.`,
+      );
+    }
+
+    let finalDoc = restored;
+    const nextStatus = debtStatusAfterChange(
+      restored.paidAmount,
+      restored.remainingAmount,
+    );
+    if (String(restored.status) !== nextStatus) {
+      // CAS theo số tiền vừa ghi để không ghi đè trạng thái của thao tác khác
+      finalDoc =
+        (await this.updateDebtDoc(
+          link.kind,
+          {
+            _id: link.doc._id,
+            isDeleted: false,
+            paidAmount: restored.paidAmount,
+            remainingAmount: restored.remainingAmount,
+          },
+          { $set: { status: nextStatus } },
+          session,
+        )) || restored;
+    }
+
+    if (
+      link.kind === 'CUSTOMER_RECEIVABLE' &&
+      this.creditProfileModel &&
+      link.doc.customer
+    ) {
+      const profileUpdate = this.creditProfileModel.updateOne(
+        { customer: link.doc.customer },
+        { $inc: { currentExposure: amount } },
+      );
+      if (session) profileUpdate.session(session);
+      await profileUpdate.exec();
+    }
+
+    return {
+      kind: link.kind,
+      debtId: String(finalDoc._id),
+      invoiceCode: finalDoc.invoiceCode,
+      restoredAmount: amount,
+      paidAmount: finalDoc.paidAmount,
+      remainingAmount: finalDoc.remainingAmount,
+      status: String(finalDoc.status),
+    };
   }
 
   /**
