@@ -57,6 +57,12 @@ import {
   RevenueMetricsService,
 } from './revenue/revenue-metrics.service';
 import { ReportSettingsService } from './report-settings.service';
+import {
+  GROWTH_DEFINITION,
+  growthRate,
+  growthWindows,
+} from './revenue/revenue-growth';
+import { CategoryRevenueRow } from './revenue/category-revenue';
 
 interface LowStockReportItem {
   _id: { toString(): string } | string;
@@ -140,6 +146,7 @@ export class ReportsService {
         new ReportSettingsService(),
         this.orderModel,
         this.posOrderModel,
+        this.productModel,
       );
     }
     return this.revenueMetricsService;
@@ -361,7 +368,7 @@ export class ReportsService {
         this.getAdvancedDashboard(),
         this.getOrderStatusStats(),
         this.getCategoryRevenue(),
-        this.ordersService.getGrowthStats(range),
+        this.getGrowth(range),
       ]);
 
     const todayRev = dashboard.stats.todayRevenue || 0;
@@ -385,6 +392,40 @@ export class ReportsService {
       topSellingProducts: dashboard.bestSellingProducts,
       statusDistribution: advanced.statusDistribution,
       customerGrowth: advanced.customerGrowth,
+      growth,
+    };
+  }
+
+  /**
+   * DI-01b: tăng trưởng doanh thu / số đơn từ `RevenueMetricsService` (Online + POS + Sỉ),
+   * so cùng kỳ theo giờ Việt Nam. Thay cho `OrdersService.getGrowthStats` (chỉ online).
+   */
+  async getGrowth(range: unknown = 'month') {
+    const w = growthWindows(range, new Date());
+    const [current, previous] = await Promise.all([
+      this.revenueMetrics.getDailyRows(w.current.start, w.current.end, 'ALL'),
+      this.revenueMetrics.getDailyRows(w.previous.start, w.previous.end, 'ALL'),
+    ]);
+    const cur = RevenueMetricsService.sumRows(current.rows);
+    const prev = RevenueMetricsService.sumRows(previous.rows);
+    return {
+      range: w.range,
+      current: {
+        start: w.current.start,
+        end: w.current.end,
+        revenue: cur.total,
+        orders: cur.count,
+      },
+      previous: {
+        start: w.previous.start,
+        end: w.previous.end,
+        revenue: prev.total,
+        orders: prev.count,
+      },
+      revenueGrowthRate: growthRate(cur.total, prev.total),
+      ordersGrowthRate: growthRate(cur.count, prev.count),
+      includeShipping: current.includeShipping,
+      definition: GROWTH_DEFINITION,
     };
   }
 
@@ -394,96 +435,37 @@ export class ReportsService {
   }
 
   /**
-   * NEW-016: Cơ cấu doanh thu theo danh mục sản phẩm,
-   * phân bổ giảm giá cấp đơn theo từng dòng, khấu trừ trả hàng và tổng hợp cả POS & Online.
+   * DI-01b (thay NEW-016): doanh thu thuần tiền hàng theo danh mục, Online + POS + Sỉ,
+   * cùng tập đơn, ngày ghi nhận và quy tắc hoàn tiền với DI-01. Cách phân bổ công bố
+   * trong `revenue/category-revenue.ts` (CATEGORY_REVENUE_DEFINITION/LIMITATIONS).
+   * Không truyền ngày = toàn bộ lịch sử đến hiện tại (giữ hành vi cũ của dashboard).
    */
   async getCategoryRevenue(
     startDate?: string,
     endDate?: string,
     channel?: string,
-  ): Promise<{ category: string; revenue: number }[]> {
+  ): Promise<CategoryRevenueRow[]> {
     const start = startDate ? parseVnDayStart(startDate) : undefined;
     const end = endDate ? parseVnDayEnd(endDate) : undefined;
     assertValidDateOrder(start, end);
 
-    const categoryMap = new Map<string, number>();
+    const validChannels: RevenueChannel[] = [
+      'ALL',
+      'POS',
+      'WEB',
+      'MOBILE',
+      'WHOLESALE',
+    ];
+    const ch = validChannels.includes(channel as RevenueChannel)
+      ? (channel as RevenueChannel)
+      : 'ALL';
 
-    // 1. Kênh Online (nếu channel không giới hạn chỉ POS hoặc WHOLESALE)
-    if (channel !== 'POS' && channel !== 'WHOLESALE') {
-      const onlineSource =
-        channel === 'WEB'
-          ? OrderSource.WEB
-          : channel === 'MOBILE'
-            ? OrderSource.MOBILE
-            : undefined;
-
-      const onlineCatList = await this.ordersService.getCategoryRevenue(
-        start,
-        end,
-        onlineSource,
-      );
-
-      for (const row of onlineCatList) {
-        categoryMap.set(
-          row.category,
-          (categoryMap.get(row.category) || 0) + (row.revenue || 0),
-        );
-      }
-    }
-
-    // 2. Kênh POS (nếu channel không giới hạn chỉ WEB hoặc MOBILE)
-    if (channel !== 'WEB' && channel !== 'MOBILE' && this.posOrderModel) {
-      const posMatch: any = {
-        status: { $ne: POSOrderStatus.CANCELLED },
-      };
-      if (start && end) {
-        posMatch.createdAt = { $gte: start, $lte: end };
-      } else if (start) {
-        posMatch.createdAt = { $gte: start };
-      } else if (end) {
-        posMatch.createdAt = { $lte: end };
-      }
-
-      if (channel === 'WHOLESALE') {
-        posMatch.customerType = POSCustomerType.WHOLESALE;
-      } else if (channel === 'POS') {
-        posMatch.customerType = { $ne: POSCustomerType.WHOLESALE };
-      }
-
-      const posOrders = await this.posOrderModel
-        .find(posMatch)
-        .populate({
-          path: 'items.product',
-          populate: { path: 'category', select: 'name' },
-        })
-        .lean()
-        .exec();
-
-      for (const pOrder of posOrders) {
-        for (const it of pOrder.items || []) {
-          const catName =
-            (it.product as any)?.category?.name || 'Văn Phòng Phẩm & Khác';
-          const netUnitPrice =
-            it.netUnitPrice ||
-            (it.quantity > 0
-              ? Math.round(it.effectiveLineTotal / it.quantity)
-              : 0);
-          const activeQty = Math.max(
-            0,
-            it.quantity - (it.returnedQuantity || 0),
-          );
-          const lineNet = activeQty * netUnitPrice;
-
-          if (lineNet > 0) {
-            categoryMap.set(catName, (categoryMap.get(catName) || 0) + lineNet);
-          }
-        }
-      }
-    }
-
-    return Array.from(categoryMap.entries())
-      .map(([category, revenue]) => ({ category, revenue }))
-      .sort((a, b) => b.revenue - a.revenue);
+    const { rows } = await this.revenueMetrics.getCategoryRevenue(
+      start ?? new Date(0),
+      end ?? new Date(),
+      ch,
+    );
+    return rows;
   }
 
   /**

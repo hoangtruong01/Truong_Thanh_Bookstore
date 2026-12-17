@@ -15,7 +15,10 @@ describe('ReportsService', () => {
   let mockProductsService: any;
   let mockInventoryService: any;
   let mockCustomersService: any;
-  let mockRevenueMetrics: { getDailyRows: jest.Mock };
+  let mockRevenueMetrics: {
+    getDailyRows: jest.Mock;
+    getCategoryRevenue: jest.Mock;
+  };
 
   /** Fake Mongoose model: find(filter).select().lean().exec() → docs chosen by filter. */
   const fakeModel = (pick: (filter: Record<string, any>) => unknown[]) => ({
@@ -35,6 +38,19 @@ describe('ReportsService', () => {
       getDailyRows: jest.fn().mockResolvedValue({
         includeShipping: true,
         rows: [{ _id: '2026-08-30', total: 1500000, count: 3 }],
+      }),
+      getCategoryRevenue: jest.fn().mockResolvedValue({
+        includeShipping: true,
+        definition: 'x',
+        limitations: [],
+        rows: [
+          {
+            category: 'Sách Kỹ Năng',
+            revenue: 12750000,
+            sales: 13000000,
+            refund: 250000,
+          },
+        ],
       }),
     };
     mockOrdersService = {
@@ -187,24 +203,70 @@ describe('ReportsService', () => {
   });
 
   describe('getSummary & getCategoryRevenue', () => {
-    it('should compute comprehensive KPIs and category distribution with dynamic growth stats', async () => {
+    it('DI-01b: KPIs, category distribution and growth from RevenueMetricsService', async () => {
+      // Kỳ trước (bắt đầu > 31 ngày trước) 1.2tr/120 đơn; kỳ này 1.5tr/150 đơn.
+      const cutoff = Date.now() - 31 * 24 * 60 * 60 * 1000;
+      mockRevenueMetrics.getDailyRows.mockImplementation((start: Date) =>
+        Promise.resolve({
+          includeShipping: true,
+          rows:
+            start.getTime() < cutoff
+              ? [{ _id: 'p', total: 1200000, count: 120 }]
+              : [{ _id: 'c', total: 1500000, count: 150 }],
+        }),
+      );
       const result = await service.getSummary('month');
       expect(result.kpis.todayRevenue).toBe(1500000);
       expect(result.kpis.totalOrders).toBe(120);
       expect(result.kpis.aov).toBe(250000);
       expect(result.kpis.revenueGrowthRate).toBe(25.0);
       expect(result.kpis.ordersGrowthRate).toBe(25.0);
-      expect(mockOrdersService.getGrowthStats).toHaveBeenCalledWith('month');
+      expect(mockOrdersService.getGrowthStats).not.toHaveBeenCalled();
+      expect(result.growth).toMatchObject({
+        range: 'month',
+        current: { revenue: 1500000, orders: 150 },
+        previous: { revenue: 1200000, orders: 120 },
+        includeShipping: true,
+      });
+      // So cùng kỳ: kỳ trước có cùng thời lượng và kết thúc trước kỳ này.
+      const { current, previous } = result.growth;
+      expect(previous.end.getTime() - previous.start.getTime()).toBe(
+        current.end.getTime() - current.start.getTime(),
+      );
+      expect(previous.end.getTime()).toBeLessThan(current.start.getTime());
+      // Mọi lời gọi đều lấy ALL (Online + POS + Sỉ).
+      for (const call of mockRevenueMetrics.getDailyRows.mock.calls) {
+        expect(call[2]).toBe('ALL');
+      }
       expect(result.categoryRevenue.length).toBe(1);
       expect(result.categoryRevenue[0].category).toBe('Sách Kỹ Năng');
       expect(result.categoryRevenue[0].revenue).toBe(12750000);
     });
 
-    it('should delegate getCategoryRevenue to ordersService directly', async () => {
+    it('DI-01b: getCategoryRevenue lấy từ RevenueMetricsService, không còn từ OrdersService', async () => {
       const result = await service.getCategoryRevenue();
-      expect(mockOrdersService.getCategoryRevenue).toHaveBeenCalled();
+      expect(mockOrdersService.getCategoryRevenue).not.toHaveBeenCalled();
+      const [start, end, channel] =
+        mockRevenueMetrics.getCategoryRevenue.mock.calls[0];
+      expect((start as Date).getTime()).toBe(0);
+      expect((end as Date).getTime()).toBeLessThanOrEqual(Date.now());
+      expect(channel).toBe('ALL');
       expect(result.length).toBe(1);
       expect(result[0].category).toBe('Sách Kỹ Năng');
+    });
+
+    it('DI-01b: getCategoryRevenue dùng mốc ngày VN và kênh không hợp lệ quy về ALL', async () => {
+      await service.getCategoryRevenue('2026-09-01', '2026-09-05', 'FOO');
+      const [start, end, channel] =
+        mockRevenueMetrics.getCategoryRevenue.mock.calls[0];
+      expect((start as Date).toISOString()).toBe('2026-08-31T17:00:00.000Z');
+      expect((end as Date).toISOString()).toBe('2026-09-05T16:59:59.999Z');
+      expect(channel).toBe('ALL');
+
+      await service.getCategoryRevenue(undefined, undefined, 'WHOLESALE');
+      expect(mockRevenueMetrics.getCategoryRevenue.mock.calls[1][2]).toBe(
+        'WHOLESALE',
+      );
     });
   });
 
@@ -476,31 +538,56 @@ describe('ReportsService', () => {
       });
     });
 
-    it('NEW-016: category revenue aggregates both Online and POS categories', async () => {
-      const mockPOSOrderModel: any = {
-        find: jest.fn().mockReturnValue({
-          populate: jest.fn().mockReturnValue({
-            lean: jest.fn().mockReturnValue({
-              exec: jest.fn().mockResolvedValue([
-                {
-                  status: 'COMPLETED',
-                  items: [
-                    {
-                      quantity: 3,
-                      returnedQuantity: 1,
-                      effectiveLineTotal: 150000,
-                      netUnitPrice: 50000, // soldQty = 2 * 50k = 100k
-                      product: {
-                        name: 'Bút Bi',
-                        category: { name: 'Văn Phòng Phẩm' },
-                      },
-                    },
-                  ],
-                },
-              ]),
-            }),
-          }),
-        }),
+    it('NEW-016 / DI-01b: category revenue aggregates Online and POS through RevenueMetricsService', async () => {
+      const at = new Date('2026-09-03T03:00:00.000Z');
+      const pBut = new Types.ObjectId();
+      const pSach = new Types.ObjectId();
+      const posModel = fakeModel((f) =>
+        isRefundQuery(f)
+          ? []
+          : [
+              {
+                createdAt: at,
+                finalAmount: 150000,
+                items: [
+                  {
+                    product: pBut,
+                    quantity: 3,
+                    effectiveLineTotal: 150000,
+                    netUnitPrice: 50000,
+                  },
+                ],
+              },
+            ],
+      );
+      const orderModel = fakeModel((f) =>
+        isRefundQuery(f)
+          ? []
+          : [
+              {
+                total: 530000,
+                shippingFee: 30000,
+                orderStatus: OrderStatus.DELIVERED,
+                revenueRecognizedAt: at,
+                items: [{ product: pSach, price: 250000, quantity: 2 }],
+              },
+            ],
+      );
+      const productModel = {
+        find: jest.fn(() => ({
+          select: jest.fn(() => ({
+            populate: jest.fn(() => ({
+              lean: jest.fn(() => ({
+                exec: jest.fn(() =>
+                  Promise.resolve([
+                    { _id: pBut, category: { name: 'Văn Phòng Phẩm' } },
+                    { _id: pSach, category: { name: 'Sách Kỹ Năng' } },
+                  ]),
+                ),
+              })),
+            })),
+          })),
+        })),
       };
 
       const customReportsService = new ReportsService(
@@ -508,12 +595,12 @@ describe('ReportsService', () => {
         mockProductsService,
         mockInventoryService,
         mockCustomersService,
-        mockPOSOrderModel,
+        posModel as never,
+        orderModel as never,
+        undefined,
+        undefined,
+        productModel as never,
       );
-
-      mockOrdersService.getCategoryRevenue.mockResolvedValueOnce([
-        { category: 'Sách Kỹ Năng', revenue: 500000 },
-      ]);
 
       const result = await customReportsService.getCategoryRevenue(
         '2026-09-01',
@@ -521,13 +608,17 @@ describe('ReportsService', () => {
         'ALL',
       );
 
-      expect(result.length).toBe(2);
-      expect(result).toEqual(
-        expect.arrayContaining([
-          { category: 'Sách Kỹ Năng', revenue: 500000 },
-          { category: 'Văn Phòng Phẩm', revenue: 100000 },
-        ]),
-      );
+      expect(mockOrdersService.getCategoryRevenue).not.toHaveBeenCalled();
+      // Online: tổng 530k − ship 30k = 500k tiền hàng; POS: thực thu 150k.
+      expect(result).toEqual([
+        { category: 'Sách Kỹ Năng', revenue: 500000, sales: 500000, refund: 0 },
+        {
+          category: 'Văn Phòng Phẩm',
+          revenue: 150000,
+          sales: 150000,
+          refund: 0,
+        },
+      ]);
     });
   });
 

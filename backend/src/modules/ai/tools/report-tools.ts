@@ -2,6 +2,10 @@ import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
 import { StaffPermission } from '../../../common/enums';
 import { ReportSettingsService } from '../../reports/report-settings.service';
 import { ReportsService } from '../../reports/reports.service';
+import {
+  CATEGORY_REVENUE_DEFINITION,
+  CATEGORY_REVENUE_LIMITATIONS,
+} from '../../reports/revenue/category-revenue';
 import { BusinessTool, BusinessToolResult } from './business-tool.interface';
 import { BusinessToolRegistry } from './business-tool.registry';
 
@@ -269,12 +273,11 @@ export class ReportBusinessTools implements OnModuleInit {
             'ReportsService.getCategoryRevenue (GET /reports/category-revenue)',
           period: { start, end, timezone: VN_TZ },
           definitions: {
-            revenue:
-              'Doanh thu dòng hàng theo danh mục theo logic báo cáo danh mục hiện tại.',
+            revenue: CATEGORY_REVENUE_DEFINITION,
+            sales: 'Tiền hàng được ghi nhận trong kỳ (trước hoàn).',
+            refund: 'Tiền hàng hoàn trong kỳ, trừ vào ngày hoàn.',
           },
-          limitations: [
-            'Tổng theo danh mục có thể không khớp tuyệt đối với get_revenue_summary vì cách phân bổ giảm giá và phí ship khác nhau.',
-          ],
+          limitations: [...CATEGORY_REVENUE_LIMITATIONS],
           data: Array.isArray(rows) ? rows.slice(0, 50) : rows,
         };
       },

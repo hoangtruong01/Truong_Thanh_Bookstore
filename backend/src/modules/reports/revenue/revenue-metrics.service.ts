@@ -9,7 +9,19 @@ import {
   POSOrderDocument,
   POSOrderStatus,
 } from '../../pos/schemas/pos-order.schema';
+import {
+  Product,
+  ProductDocument,
+} from '../../products/schemas/product.schema';
 import { ReportSettingsService } from '../report-settings.service';
+import {
+  buildCategoryRevenue,
+  CATEGORY_REVENUE_DEFINITION,
+  CATEGORY_REVENUE_LIMITATIONS,
+  CategoryOnlineOrder,
+  CategoryPosOrder,
+  CategoryRevenueRow,
+} from './category-revenue';
 import {
   buildDailyRevenueRows,
   OnlineOrderLike,
@@ -43,9 +55,29 @@ const POS_SALE_FIELDS =
 const POS_REFUND_FIELDS =
   'items.product items.unit items.costPrice refundHistory.refundedAt refundHistory.totalRefundAmount refundHistory.items.product refundHistory.items.unit refundHistory.items.baseQuantity refundHistory.items.condition';
 
+// DI-01b: thêm trường dòng hàng để phân bổ doanh thu theo danh mục.
+const CATEGORY_ONLINE_SALE_FIELDS = `${ONLINE_SALE_FIELDS} items.product items.price items.categoryName`;
+const CATEGORY_ONLINE_REFUND_FIELDS = `${ONLINE_REFUND_FIELDS} items.product items.price items.categoryName`;
+const CATEGORY_POS_SALE_FIELDS = `${POS_SALE_FIELDS} items.lineTotal items.effectiveLineTotal items.netUnitPrice`;
+const CATEGORY_POS_REFUND_FIELDS = `${POS_REFUND_FIELDS} items.quantity items.lineTotal items.effectiveLineTotal refundHistory.items.refundAmount`;
+
+interface SourceFields {
+  onlineSale: string;
+  onlineRefund: string;
+  posSale: string;
+  posRefund: string;
+}
+
+export interface CategoryRevenueResult {
+  rows: CategoryRevenueRow[];
+  includeShipping: boolean;
+  definition: string;
+  limitations: string[];
+}
+
 /**
  * DI-01: Nguồn doanh thu duy nhất cho dashboard, báo cáo doanh thu và AI.
- * Định nghĩa chi tiết xem `revenue-metrics.ts`.
+ * Định nghĩa chi tiết xem `revenue-metrics.ts`; theo danh mục xem `category-revenue.ts`.
  */
 @Injectable()
 export class RevenueMetricsService {
@@ -57,6 +89,9 @@ export class RevenueMetricsService {
     @Optional()
     @InjectModel(POSOrder.name)
     private readonly posOrderModel?: Model<POSOrderDocument>,
+    @Optional()
+    @InjectModel(Product.name)
+    private readonly productModel?: Model<ProductDocument>,
   ) {}
 
   private onlineSourceFilter(channel: RevenueChannel): Record<string, unknown> {
@@ -76,99 +111,119 @@ export class RevenueMetricsService {
     return {};
   }
 
+  /**
+   * Bốn tập đơn của DI-01 trong kỳ: bán online, hoàn online, bán POS/Sỉ, hoàn POS/Sỉ.
+   * Báo cáo theo ngày và theo danh mục dùng cùng điều kiện lọc, chỉ khác trường lấy về.
+   */
+  private loadSources<O, P>(
+    start: Date,
+    end: Date,
+    channel: RevenueChannel,
+    fields: SourceFields,
+  ): Promise<[O[], O[], P[], P[]]> {
+    const range = { $gte: start, $lte: end };
+    const wantOnline = channel !== 'POS' && channel !== 'WHOLESALE';
+    const wantPos = channel !== 'WEB' && channel !== 'MOBILE';
+
+    return Promise.all([
+      wantOnline && this.orderModel
+        ? this.orderModel
+            .find({
+              ...this.onlineSourceFilter(channel),
+              $or: [
+                // Đơn đang hợp lệ: đã thanh toán hoặc đã giao/hoàn tất.
+                {
+                  orderStatus: {
+                    $nin: [OrderStatus.CANCELLED, OrderStatus.RETURNED],
+                  },
+                  $and: [
+                    {
+                      $or: [
+                        { paymentStatus: PaymentStatus.PAID },
+                        {
+                          orderStatus: {
+                            $in: [OrderStatus.DELIVERED, OrderStatus.COMPLETED],
+                          },
+                        },
+                      ],
+                    },
+                    {
+                      $or: [
+                        { revenueRecognizedAt: range },
+                        {
+                          revenueRecognizedAt: { $exists: false },
+                          createdAt: range,
+                        },
+                      ],
+                    },
+                  ],
+                },
+                // Đơn đã hủy/trả nhưng từng được ghi nhận doanh thu: vẫn tính vào
+                // ngày ghi nhận, tiền hoàn trừ vào ngày hoàn.
+                {
+                  orderStatus: {
+                    $in: [OrderStatus.CANCELLED, OrderStatus.RETURNED],
+                  },
+                  revenueRecognizedAt: range,
+                },
+              ],
+            })
+            .select(fields.onlineSale)
+            .lean<O[]>()
+            .exec()
+        : Promise.resolve([] as O[]),
+      wantOnline && this.orderModel
+        ? this.orderModel
+            .find({
+              ...this.onlineSourceFilter(channel),
+              'refundHistory.refundedAt': range,
+            })
+            .select(fields.onlineRefund)
+            .lean<O[]>()
+            .exec()
+        : Promise.resolve([] as O[]),
+      wantPos && this.posOrderModel
+        ? this.posOrderModel
+            .find({
+              ...this.posTypeFilter(channel),
+              status: { $ne: POSOrderStatus.CANCELLED },
+              createdAt: range,
+            })
+            .select(fields.posSale)
+            .lean<P[]>()
+            .exec()
+        : Promise.resolve([] as P[]),
+      wantPos && this.posOrderModel
+        ? this.posOrderModel
+            .find({
+              ...this.posTypeFilter(channel),
+              'refundHistory.refundedAt': range,
+            })
+            .select(fields.posRefund)
+            .lean<P[]>()
+            .exec()
+        : Promise.resolve([] as P[]),
+    ]);
+  }
+
   async getDailyRows(
     start: Date,
     end: Date,
     channel: RevenueChannel = 'ALL',
   ): Promise<{ rows: RevenueDayRow[]; includeShipping: boolean }> {
     const { revenueIncludesShipping } = await this.settings.get();
-    const range = { $gte: start, $lte: end };
-    const wantOnline = channel !== 'POS' && channel !== 'WHOLESALE';
-    const wantPos = channel !== 'WEB' && channel !== 'MOBILE';
-
     const [onlineSales, onlineRefunds, posSales, posRefunds] =
-      await Promise.all([
-        wantOnline && this.orderModel
-          ? this.orderModel
-              .find({
-                ...this.onlineSourceFilter(channel),
-                $or: [
-                  // Đơn đang hợp lệ: đã thanh toán hoặc đã giao/hoàn tất.
-                  {
-                    orderStatus: {
-                      $nin: [OrderStatus.CANCELLED, OrderStatus.RETURNED],
-                    },
-                    $and: [
-                      {
-                        $or: [
-                          { paymentStatus: PaymentStatus.PAID },
-                          {
-                            orderStatus: {
-                              $in: [
-                                OrderStatus.DELIVERED,
-                                OrderStatus.COMPLETED,
-                              ],
-                            },
-                          },
-                        ],
-                      },
-                      {
-                        $or: [
-                          { revenueRecognizedAt: range },
-                          {
-                            revenueRecognizedAt: { $exists: false },
-                            createdAt: range,
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                  // Đơn đã hủy/trả nhưng từng được ghi nhận doanh thu: vẫn tính vào
-                  // ngày ghi nhận, tiền hoàn trừ vào ngày hoàn.
-                  {
-                    orderStatus: {
-                      $in: [OrderStatus.CANCELLED, OrderStatus.RETURNED],
-                    },
-                    revenueRecognizedAt: range,
-                  },
-                ],
-              })
-              .select(ONLINE_SALE_FIELDS)
-              .lean<OnlineOrderLike[]>()
-              .exec()
-          : Promise.resolve([] as OnlineOrderLike[]),
-        wantOnline && this.orderModel
-          ? this.orderModel
-              .find({
-                ...this.onlineSourceFilter(channel),
-                'refundHistory.refundedAt': range,
-              })
-              .select(ONLINE_REFUND_FIELDS)
-              .lean<OnlineOrderLike[]>()
-              .exec()
-          : Promise.resolve([] as OnlineOrderLike[]),
-        wantPos && this.posOrderModel
-          ? this.posOrderModel
-              .find({
-                ...this.posTypeFilter(channel),
-                status: { $ne: POSOrderStatus.CANCELLED },
-                createdAt: range,
-              })
-              .select(POS_SALE_FIELDS)
-              .lean<PosOrderLike[]>()
-              .exec()
-          : Promise.resolve([] as PosOrderLike[]),
-        wantPos && this.posOrderModel
-          ? this.posOrderModel
-              .find({
-                ...this.posTypeFilter(channel),
-                'refundHistory.refundedAt': range,
-              })
-              .select(POS_REFUND_FIELDS)
-              .lean<PosOrderLike[]>()
-              .exec()
-          : Promise.resolve([] as PosOrderLike[]),
-      ]);
+      await this.loadSources<OnlineOrderLike, PosOrderLike>(
+        start,
+        end,
+        channel,
+        {
+          onlineSale: ONLINE_SALE_FIELDS,
+          onlineRefund: ONLINE_REFUND_FIELDS,
+          posSale: POS_SALE_FIELDS,
+          posRefund: POS_REFUND_FIELDS,
+        },
+      );
 
     return {
       includeShipping: revenueIncludesShipping,
@@ -182,6 +237,85 @@ export class RevenueMetricsService {
         posRefunds,
       }),
     };
+  }
+
+  /**
+   * DI-01b: doanh thu thuần tiền hàng theo danh mục, cùng tập đơn với getDailyRows.
+   * Cách phân bổ xem `category-revenue.ts`.
+   */
+  async getCategoryRevenue(
+    start: Date,
+    end: Date,
+    channel: RevenueChannel = 'ALL',
+  ): Promise<CategoryRevenueResult> {
+    const { revenueIncludesShipping } = await this.settings.get();
+    const [onlineSales, onlineRefunds, posSales, posRefunds] =
+      await this.loadSources<CategoryOnlineOrder, CategoryPosOrder>(
+        start,
+        end,
+        channel,
+        {
+          onlineSale: CATEGORY_ONLINE_SALE_FIELDS,
+          onlineRefund: CATEGORY_ONLINE_REFUND_FIELDS,
+          posSale: CATEGORY_POS_SALE_FIELDS,
+          posRefund: CATEGORY_POS_REFUND_FIELDS,
+        },
+      );
+
+    const categoryNames = await this.loadProductCategories([
+      ...[...onlineSales, ...onlineRefunds].flatMap((o) =>
+        (o.items || [])
+          .filter((it) => !it.categoryName)
+          .map((it) => it.product),
+      ),
+      ...[...posSales, ...posRefunds].flatMap((o) => [
+        ...(o.items || []).map((it) => it.product),
+        ...(o.refundHistory || []).flatMap((r) =>
+          (r.items || []).map((it) => it.product),
+        ),
+      ]),
+    ]);
+
+    return {
+      includeShipping: revenueIncludesShipping,
+      definition: CATEGORY_REVENUE_DEFINITION,
+      limitations: CATEGORY_REVENUE_LIMITATIONS,
+      rows: buildCategoryRevenue({
+        start,
+        end,
+        onlineSales,
+        onlineRefunds,
+        posSales,
+        posRefunds,
+        categoryOf: (id) => categoryNames.get(id),
+      }),
+    };
+  }
+
+  /** productId → tên danh mục hiện tại (một truy vấn cho cả kỳ). */
+  private async loadProductCategories(
+    ids: unknown[],
+  ): Promise<Map<string, string>> {
+    const map = new Map<string, string>();
+    const unique = [
+      ...new Set(
+        ids
+          .filter((id) => id !== undefined && id !== null && id !== '')
+          .map((id) => String(id)),
+      ),
+    ];
+    if (!this.productModel || unique.length === 0) return map;
+    const products = await this.productModel
+      .find({ _id: { $in: unique } })
+      .select('category')
+      .populate('category', 'name')
+      .lean<Array<{ _id: unknown; category?: { name?: string } | null }>>()
+      .exec();
+    for (const p of products) {
+      const name = p.category?.name;
+      if (name) map.set(String(p._id), name);
+    }
+    return map;
   }
 
   static sumRows(rows: RevenueDayRow[]): RevenueTotals {

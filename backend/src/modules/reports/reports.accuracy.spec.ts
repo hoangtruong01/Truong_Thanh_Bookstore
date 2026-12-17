@@ -509,15 +509,17 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
     it('should aggregate revenue by category without including cancelled or returned item revenues', async () => {
       const categoryRevenue = await reportsService.getCategoryRevenue();
 
-      // Realized items:
-      // Ord 1 (Sách Kỹ Năng): 140,000 * 2 = 280,000
-      // Ord 2 (Văn Phòng Phẩm): 250,000 * 2 = 500,000
-      // Ord 6 (Dụng Cụ Học Tập): 100,000 * 2 = 200,000
-      // Ord 7 (Sách Kỹ Năng): 120,000 * 1 = 120,000
-      // Expected totals:
-      // Văn Phòng Phẩm: 500,000 (Ord 3: 150k cancelled NOT included)
-      // Sách Kỹ Năng: 280,000 + 120,000 = 400,000 (Ord 4: 300k returned NOT included)
-      // Dụng Cụ Học Tập: 200,000 (Ord 5: 180k unpaid pending NOT included)
+      // DI-01b: đi qua RevenueMetricsService thật (không còn mock OrdersService),
+      // doanh thu thuần TIỀN HÀNG sau giảm giá cấp đơn, hoàn trừ vào ngày hoàn:
+      // Ord 1 (Sách Kỹ Năng): 280,000 − voucher 30,000 = 250,000
+      // Ord 2 (Văn Phòng Phẩm): 500,000 − điểm thưởng 50,000 = 450,000
+      // Ord 3 (Văn Phòng Phẩm): bán 150,000, hủy & hoàn cùng ngày → 0
+      // Ord 4 (Sách Kỹ Năng): bán 300,000, trả & hoàn cùng ngày → 0
+      // Ord 5 (chưa thanh toán) và Ord 8 (hủy, chưa từng ghi nhận): không tính
+      // Ord 6 (Dụng Cụ Học Tập): 200,000
+      // Ord 7 (Sách Kỹ Năng): 120,000
+      // → Văn Phòng Phẩm 450,000; Sách Kỹ Năng 370,000; Dụng Cụ Học Tập 200,000
+      //   Tổng 1,020,000 = doanh thu thuần DI-01 của cùng tập đơn (không có phí ship).
 
       const vanPhongPham = categoryRevenue.find(
         (c) => c.category === 'Văn Phòng Phẩm',
@@ -529,9 +531,13 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
         (c) => c.category === 'Dụng Cụ Học Tập',
       );
 
-      expect(vanPhongPham?.revenue).toBe(500000);
-      expect(sachKyNang?.revenue).toBe(400000);
+      expect(vanPhongPham?.revenue).toBe(450000);
+      expect(sachKyNang?.revenue).toBe(370000);
       expect(dungCu?.revenue).toBe(200000);
+      expect(categoryRevenue.reduce((s, c) => s + c.revenue, 0)).toBe(1020000);
+      // Hủy/trả cùng ngày: vẫn hiện tiền bán và tiền hoàn, không bị nuốt mất.
+      expect(vanPhongPham).toMatchObject({ sales: 600000, refund: 150000 });
+      expect(sachKyNang).toMatchObject({ sales: 670000, refund: 300000 });
 
       // Verify ranking: highest revenue first
       expect(categoryRevenue[0].category).toBe('Văn Phòng Phẩm');
@@ -603,8 +609,21 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
       expect(summary.kpis.lowStockCount).toBe(1);
       expect(summary.kpis.newCustomers).toBe(5);
       expect(summary.kpis.aov).toBe(255000);
-      expect(summary.kpis.revenueGrowthRate).toBe(27.5);
-      expect(summary.kpis.ordersGrowthRate).toBe(33.3);
+      // DI-01b: tăng trưởng tính từ RevenueMetricsService. Mọi đơn seed nằm trong
+      // 30 ngày gần nhất, kỳ trước không có doanh thu → quy ước 100%.
+      expect(summary.kpis.revenueGrowthRate).toBe(100);
+      expect(summary.kpis.ordersGrowthRate).toBe(100);
+      const growth = (
+        summary as unknown as {
+          growth: {
+            current: { revenue: number; orders: number };
+            previous: { revenue: number; orders: number };
+          };
+        }
+      ).growth;
+      expect(growth.current).toMatchObject({ revenue: 1020000, orders: 6 });
+      expect(growth.previous).toMatchObject({ revenue: 0, orders: 0 });
+      expect(mockOrdersService.getGrowthStats).not.toHaveBeenCalled();
 
       // Order status distribution check
       const statusCounts = summary.orderStatusStats.reduce(

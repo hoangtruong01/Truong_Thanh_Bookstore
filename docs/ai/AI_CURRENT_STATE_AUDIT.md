@@ -36,7 +36,7 @@ Trạng thái: 🟢 Có và hoạt động tốt · 🟡 Có nhưng cần tối 
 | Giữ hàng (reservation) | 🟠 | `reserveStock`/`releaseStock` là dead code; thực tế trừ kho ngay, tự hủy sau 24–48h (🔎). |
 | Nhập hàng / PO / trả NCC | 🟡 | Có transaction; một số lỗi trùng dòng và lệch đơn vị (🔎 DI-09). |
 | Kiểm kê | 🟡 | So với tồn chụp lúc tạo phiếu; cửa hàng bận rất khó duyệt (🔎 DI-10). |
-| Báo cáo doanh thu | 🟡 | DI-01 đã chuẩn hóa ở backend (15/12/2026); còn UI công tắc phí ship, tăng trưởng và doanh thu theo danh mục (DI-01b). |
+| Báo cáo doanh thu | 🟡 | DI-01 đã chuẩn hóa ở backend (15/12/2026); tăng trưởng và doanh thu theo danh mục đã cùng định nghĩa (DI-01b, 17/12). |
 | Lãi gộp theo sản phẩm | 🔴 | DI-02: doanh thu và giá vốn lấy từ hai tập dữ liệu khác nhau (🔎). |
 | Đối soát tài chính (cash vs accrual) | 🔴 | DI-07: ghi đè dòng tiền bán hàng bằng toàn bộ sổ quỹ. |
 | Sổ quỹ | 🟡 | Idempotency tốt; đảo phiếu đã khôi phục công nợ (DI-11, unit 17/12); đơn online không ghi sổ quỹ (🔎). |
@@ -109,7 +109,7 @@ Mức độ: **Critical / High / Medium / Low**. "Đã sửa" nghĩa là có cod
   - Online ghi nhận theo `revenueRecognizedAt`. Đơn đã ghi nhận rồi hủy/trả **không bị xóa khỏi ngày cũ**; tiền hoàn trừ vào `refundHistory.refundedAt`.
   - POS trừ từng lượt hoàn vào ngày hoàn; giá vốn chỉ giảm với hàng trả còn tốt (GOOD).
   - **Thay đổi số liệu so với trước:** đơn hủy sau khi đã thanh toán giờ hiện ở ngày bán và bị trừ ở ngày hoàn (trước đây biến mất khỏi ngày bán). Số đơn (`count`) gồm cả đơn sau đó bị hoàn.
-  - **Còn lại:** `getGrowthStats` (tỷ lệ tăng trưởng) và doanh thu theo danh mục vẫn theo logic cũ (DI-01b). Đơn đã thanh toán rồi hủy nhưng chưa hoàn tiền vẫn tính doanh thu đến khi hoàn.
+  - **DI-01b (17/12):** tỷ lệ tăng trưởng (`ReportsService.getGrowth`) và doanh thu theo danh mục dùng `RevenueMetricsService`. Danh mục chỉ tính tiền hàng (không phí ship), hoàn trừ vào ngày hoàn; `OrdersService.getGrowthStats` cũ (chỉ online) đánh dấu deprecated. Đơn đã thanh toán rồi hủy nhưng chưa hoàn tiền vẫn tính doanh thu đến khi hoàn.
 
 ### DI-07: Đối soát tài chính ghi đè dòng tiền bán hàng bằng toàn bộ sổ quỹ · High · ✅
 - **File:** `reports.service.ts`, `getFinancialReconciliation()` (khối `cashbookDaily`)

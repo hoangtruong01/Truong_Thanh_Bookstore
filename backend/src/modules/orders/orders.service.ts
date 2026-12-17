@@ -745,6 +745,11 @@ export class OrdersService {
     return result;
   }
 
+  /**
+   * @deprecated DI-01b: chỉ tính đơn online và dùng giờ máy chủ. Báo cáo dùng
+   * `ReportsService.getGrowth` (RevenueMetricsService, Online + POS + Sỉ, giờ VN).
+   * Giữ lại để tương thích; không dùng cho số liệu mới.
+   */
   async getGrowthStats(
     range: 'day' | 'week' | 'month' | 'year' = 'month',
   ): Promise<{

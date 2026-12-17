@@ -5,7 +5,14 @@
 
 ## Điểm bắt đầu cho phiên tiếp theo
 
-### Checkpoint mới nhất — 2026-12-17 (DI-11, DI-08, SEC-02)
+### Checkpoint mới nhất — 2026-12-17 (DI-01b)
+
+- **Tăng trưởng:** `ReportsService.getGrowth(range)` thay `OrdersService.getGrowthStats` trong `/reports/summary`. Doanh thu/số đơn từ `RevenueMetricsService` (Online + POS + Sỉ). Kỳ theo giờ VN: N ngày lịch gồm hôm nay; kỳ trước cùng thời lượng (so cùng kỳ). Kỳ trước = 0 giữ quy ước 100/0; mẫu số |kỳ trước|. Response thêm `growth` (kỳ, doanh thu, số đơn, định nghĩa), `kpis.*GrowthRate` giữ tên.
+- **Danh mục:** `RevenueMetricsService.getCategoryRevenue` + hàm thuần `revenue/category-revenue.ts`. Chỉ tiền hàng; online (tổng − ship) chia theo đơn giá × SL; POS chia theo thành tiền dòng; hoàn trừ vào ngày hoàn; làm tròn phần dư lớn nhất. Mỗi dòng thêm `sales`, `refund` (bổ sung, không đổi `category/revenue`). Danh mục POS lấy theo danh mục hiện tại của sản phẩm. Hành vi đổi: online không còn cộng phí ship vào danh mục và đã trừ hoàn tiền; tên dự phòng POS "Văn Phòng Phẩm & Khác" → "Khác".
+- Công cụ AI `get_category_revenue` công bố định nghĩa/giới hạn mới.
+- **Tiếp theo:** DI-05/06, DI-11-DATA 🔑, Mongo integration. AI-UI-01 chờ duyệt mockup.
+
+### Checkpoint — 2026-12-17 (DI-11, DI-08, SEC-02)
 
 - Baseline `main` = `origin/main` tại `c97aedf`. Giữ nguyên `backend/src/modules/data-exchange/data-exchange.service.ts` (người dùng sửa dở, không commit).
 - **DI-11:** `reverseEntry` khôi phục công nợ NCC/khách sỉ trong cùng transaction: tìm qua `paymentHistory/collectionHistory.cashEntry`, `$inc` ngược có điều kiện, đánh dấu `reversedAt/reversalEntry(Code)`, tính lại trạng thái, cộng lại `currentExposure`. Từ chối: công nợ đã hủy, lệch số tiền, đảo "phiếu đảo" của lần trả/thu nợ. Response thêm `debtAdjustment`. Màn Sổ quỹ: idempotency key cho mỗi lần đảo, thông báo số đã cộng lại, tải lại công nợ.
