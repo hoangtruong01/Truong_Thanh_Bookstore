@@ -21,9 +21,9 @@
 | DI-01-UI | Công tắc "Doanh thu gồm phí ship" + cột Phí ship/Hoàn tiền trong màn Báo cáo | TESTED (Vitest) | Mockup đã duyệt 15/12/2026 | `RevenueDefinitionCard.vue` (công tắc ADMIN, nhãn chỉ đọc cho STAFF, xác nhận trước khi đổi, lịch sử); Reports.vue thêm cột Phí ship, dòng tổng, dải phân tích, trạng thái tải/trống | 12 test Vitest. **Còn:** xem thử trên trình duyệt với dữ liệu thật |
 | DI-01b | Đưa tỷ lệ tăng trưởng doanh thu và doanh thu theo danh mục về cùng định nghĩa DI-01 | NOT STARTED | DI-01 | Tăng trưởng tính từ `RevenueMetricsService`; danh mục công bố rõ cách phân bổ | Unit |
 | DI-07 | Sửa đối soát tài chính: chỉ lấy phiếu thu/chi bán hàng và hoàn tiền | TESTED (unit, 2026-12-16) | DI-01 | Dùng doanh thu DI-01; cash basis chỉ phiếu bán/thu nợ/hoàn đã ghi sổ, giữ dấu và ngày phiếu đảo; không suy đoán cash từ đơn; metadata giới hạn dữ liệu | Fixture lương/NCC/góp vốn, installment, đảo thu/hoàn, postedAt, ship; Mongo integration BLOCKED |
-| DI-11 | Đảo phiếu thu/chi phải khôi phục công nợ NCC/khách | NOT STARTED | — | Đảo phiếu trả NCC thì công nợ quay về chưa trả, trong cùng transaction, idempotent | Unit + integration |
+| DI-11 | Đảo phiếu thu/chi phải khôi phục công nợ NCC/khách | TESTED (unit, 2026-12-17) | — | Đảo phiếu trả NCC thì công nợ quay về chưa trả, trong cùng transaction, idempotent | 13 test giả lập Mongo (pay/collect → reverse, retry key, đồng thời, rollback, lệch dữ liệu, công nợ hủy, phiếu tay, đảo phiếu đảo) + 4 Vitest. **Còn:** integration trên replica set (BLOCKED: không có Docker/Mongo) |
 | SEC-HIST-01 🔑 | Xác nhận đã thu hồi Atlas password + Gemini key từng bị commit | BLOCKED | Chủ dự án (quyền Atlas/Google Cloud) | Chủ dự án xác nhận bằng văn bản | — |
-| SEC-02 | Test liệt kê route không guard, so với allowlist public | NOT STARTED | — | CI fail khi có route mới không guard và chưa vào allowlist | Mở rộng `route-coverage.spec.ts` |
+| SEC-02 | Test liệt kê route không guard, so với allowlist public | TESTED (unit, 2026-12-17) | — | CI fail khi có route mới không guard và chưa vào allowlist | `public-route-allowlist.spec.ts` + `public-routes.allowlist.ts` (55 route có lý do). **Phát hiện & sửa:** webhook `POST /sales-channels/webhooks/:provider` bỏ qua chữ ký và dùng secret hardcode → fail-closed với `SALES_CHANNEL_WEBHOOK_SECRET` (10 test). **Còn:** đặt secret trên Render khi bật TikTok Shop; trình giả lập webhook trong Admin chỉ chạy ngoài production; `recommendations/personalized` thiếu OptionalJwt nên không cá nhân hóa |
 
 ## P1 — Trí tuệ kinh doanh cốt lõi
 
@@ -38,8 +38,9 @@
 | DOC-AI-01 | Đọc hóa đơn nhập Excel/XML → phiếu nhập nháp + màn đối chiếu | NOT STARTED | Mẫu file thật từ NCC 🔑 | Ưu tiên parser trước OCR/LLM |
 | ACC-01 🔑 | Đặc tả kế toán (CoA, bút toán, kỳ) | BLOCKED (đang khảo sát) | Chế độ kế toán áp dụng (TT133/TT200?) | Theo `docs/ACCOUNTING_TAX_REQUIREMENTS.md` |
 | DI-12 | `roundVnd()` dùng chung, `@IsInt` cho mọi số tiền, sửa múi giờ `setHours` | NOT STARTED | — | Thay đổi rộng, cần chia nhỏ |
-| DI-08 | Biên bản chốt ca lưu đúng `cashRefunded/transferRefunded` | NOT STARTED | — | `getSessionReport` trả thêm hai trường |
-| AI-TOOL-02 | Công cụ AI: công nợ quá hạn (aging), tồn lâu/chậm bán | NOT STARTED | DI-11 (công nợ đúng) | Quyền MANAGE_FINANCE / MANAGE_INVENTORY |
+| DI-08 | Biên bản chốt ca lưu đúng `cashRefunded/transferRefunded` | TESTED (unit, 2026-12-17) | — | Bản ghi hoàn POS mới lưu `debtReliefAmount/cashRefundAmount/refundAccountType`; báo cáo ca tách hoàn từ két / quỹ khác / trừ nợ; biên bản lưu doanh số gộp + hoàn tách riêng + `debtReliefRefunded`. Bản ghi cũ giữ cách tính cũ. `cashTotal/transferTotal/totalRefundedAmount` giữ nguyên ý nghĩa. **Thay đổi hành vi có chủ đích:** hoàn đơn bán nợ chi từ két giờ trừ vào tiền két dự kiến (trước đây bị tính là chuyển khoản). **Còn:** biên bản trước 17/12 lưu `cashSales` ròng và hoàn = 0, không sửa ngược; integration Mongo |
+| AI-TOOL-02 | Công cụ AI: công nợ quá hạn (aging), tồn lâu/chậm bán | NOT STARTED | DI-11 ✔ (unit) | Quyền MANAGE_FINANCE / MANAGE_INVENTORY. Công nợ đã đảo trước 17/12 vẫn sai cho đến khi đối soát dữ liệu cũ (xem DI-11-DATA) |
+| DI-11-DATA 🔑 | Rà các phiếu trả NCC/thu nợ đã bị đảo **trước** khi có DI-11 (công nợ vẫn ghi đã trả) | NOT STARTED | DI-11 | Chỉ đọc trước: liệt kê phiếu `REVERSED` có bản ghi lịch sử công nợ chưa `reversedAt`. Sửa dữ liệu là S3, cần chủ cửa hàng duyệt danh sách và backup trước |
 | AI-EVAL-01 | Bộ câu hỏi chuẩn + đáp án kỳ vọng từ fixture DB; đo grounding, từ chối đúng, chi phí/câu | NOT STARTED | AI-COP-01 | Chạy thủ công/định kỳ, không chạy trong CI mặc định (tốn tiền) |
 
 ## P2 — Trải nghiệm sản phẩm

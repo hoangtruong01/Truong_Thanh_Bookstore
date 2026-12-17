@@ -674,7 +674,12 @@ Hệ thống chạy Cron Job định kỳ 15 phút để tự động hủy đơ
   ├── Hoàn đảo phiếu an toàn (Reversal):
   │     ├── Không xóa phiếu gốc; chuyển trạng thái thành `REVERSED`
   │     ├── Tạo phiếu đảo đối ứng bù trừ số dư
-  │     └── Chống đảo lặp 2 lần bằng khóa cập nhật điều kiện nguyên tử
+  │     ├── Chống đảo lặp 2 lần bằng khóa cập nhật điều kiện nguyên tử
+  │     └── DI-11: phiếu do "Trả nợ NCC"/"Thu nợ khách sỉ" tạo ra → cộng lại số tiền vào công nợ
+  │           (paidAmount −, remainingAmount +, tính lại trạng thái; khách sỉ cộng lại currentExposure)
+  │           trong cùng transaction. Bản ghi lịch sử giữ nguyên, được đánh dấu reversedAt/reversalEntryCode.
+  │           Từ chối: công nợ đã hủy, số tiền phiếu ≠ lịch sử, đảo "phiếu đảo" của lần trả/thu nợ.
+  │           Response bổ sung `debtAdjustment` (null nếu phiếu không gắn công nợ).
   └── Xuất Excel Sổ Quỹ (CASH-01):
         ├── Dùng chung Shared Filter Query Builder giữa xem danh sách và xuất file
         ├── Hỗ trợ đầy đủ bộ lọc: Khoảng ngày, Sổ quỹ, Chiều Thu/Chi, Danh mục, Từ khóa tìm kiếm

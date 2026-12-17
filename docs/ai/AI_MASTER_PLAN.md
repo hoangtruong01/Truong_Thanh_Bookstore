@@ -32,7 +32,7 @@ Thành công được đo bằng việc chủ cửa hàng **ra quyết định �
 ```
 P0  Audit ✔ ─► AI Gateway ✔ ─► Copilot read-only ✔(backend) ─► UI Copilot (cần duyệt mockup)
      │
-     └► Data integrity: DI-03 ✔ · DI-11 · DI-01 ✔ ─► DI-07 · SEC-HIST-01🔑 · SEC-02
+     └► Data integrity: DI-03 ✔ · DI-11 ✔ · DI-01 ✔ ─► DI-07 · SEC-HIST-01🔑 · SEC-02
 P1  DI-05/06 ─► lead time NCC (PROC-01) ─► dự báo baseline (INV-FC-01) ─► gợi ý PO nháp (L3)
      Đọc hóa đơn Excel/XML (DOC-AI-01) ─► đối chiếu PO/GR ─► phiếu nhập nháp
      Đặc tả kế toán ACC-01🔑 ─► bút toán tự động từ chứng từ

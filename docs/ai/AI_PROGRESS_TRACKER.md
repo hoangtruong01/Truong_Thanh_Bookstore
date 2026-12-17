@@ -5,6 +5,17 @@
 
 ## Điểm bắt đầu cho phiên tiếp theo
 
+### Checkpoint mới nhất — 2026-12-17 (DI-11, DI-08, SEC-02)
+
+- Baseline `main` = `origin/main` tại `c97aedf`. Giữ nguyên `backend/src/modules/data-exchange/data-exchange.service.ts` (người dùng sửa dở, không commit).
+- **DI-11:** `reverseEntry` khôi phục công nợ NCC/khách sỉ trong cùng transaction: tìm qua `paymentHistory/collectionHistory.cashEntry`, `$inc` ngược có điều kiện, đánh dấu `reversedAt/reversalEntry(Code)`, tính lại trạng thái, cộng lại `currentExposure`. Từ chối: công nợ đã hủy, lệch số tiền, đảo "phiếu đảo" của lần trả/thu nợ. Response thêm `debtAdjustment`. Màn Sổ quỹ: idempotency key cho mỗi lần đảo, thông báo số đã cộng lại, tải lại công nợ.
+- **DI-08:** bản ghi hoàn POS lưu `debtReliefAmount/cashRefundAmount/refundAccountType`; báo cáo ca tách hoàn từ két / quỹ khác / trừ nợ; biên bản lưu doanh số gộp + hoàn tách riêng + `debtReliefRefunded`. Bản ghi cũ giữ cách tính cũ.
+- **SEC-02:** allowlist 55 route public + test. Sửa lỗ hổng webhook kênh bán (fail-closed, env mới `SALES_CHANNEL_WEBHOOK_SECRET`).
+- Không chạy migration/seed, không ghi DB thật, không deploy. Commit lên nhánh riêng theo yêu cầu người dùng.
+- **Tiếp theo:** DI-11-DATA 🔑 (rà phiếu đã đảo trước 17/12), DI-01b, DI-05/06, Mongo integration cho DI-11/DI-08. AI-UI-01 vẫn chờ duyệt mockup.
+
+**Kiểm chứng:** xem báo cáo phiên 17/12 (jest toàn bộ, tsc, build, lint, Vitest/typecheck/build frontend).
+
 ### Checkpoint mới nhất — 2026-12-16 (Workforce foundation)
 
 - Đã fetch `origin`, fast-forward `main` tới `80c65a9`. Giữ nguyên thay đổi có sẵn ở `backend/src/modules/data-exchange/data-exchange.service.ts` và `.claude/`. Các mô tả working tree 15/12 bên dưới chỉ là lịch sử, không thay thế `git status` thực tế.

@@ -69,7 +69,7 @@ Kết quả audit Phase 00 và các việc mới (DI-01…DI-12, AI-01, MKT-AI-0
 | **MKT-AI-01** | Landing page tự tạo đánh giá giả / giá gốc bịa | P0 | 🧪 Đã code + unit test |
 | **DI-03** | POS lỗi khi bán cùng SP 2 đơn vị tính hoặc hoàn trả đợt 2 (trùng reference sổ kho) | P0 | 🧪 Đã code + unit test, chờ CI replica set |
 | **DI-01** | Định nghĩa doanh thu không thống nhất giữa các báo cáo | P0 | ✅ Backend TESTED 15/12 (admin bật/tắt phí ship, hoàn trừ ngày hoàn). UI công tắc đã có (DI-01-UI). Còn DI-01b |
-| **DI-11** | Đảo phiếu thu/chi không khôi phục công nợ | P0 | ⬜ TODO |
+| **DI-11** | Đảo phiếu thu/chi không khôi phục công nợ | P0 | ✅ TESTED (unit) 17/12: khôi phục AP/AR + dư nợ tín dụng trong cùng transaction. Còn integration trên replica set |
 
 ---
 

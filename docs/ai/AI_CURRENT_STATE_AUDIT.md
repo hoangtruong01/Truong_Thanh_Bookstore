@@ -39,7 +39,7 @@ Trạng thái: 🟢 Có và hoạt động tốt · 🟡 Có nhưng cần tối 
 | Báo cáo doanh thu | 🟡 | DI-01 đã chuẩn hóa ở backend (15/12/2026); còn UI công tắc phí ship, tăng trưởng và doanh thu theo danh mục (DI-01b). |
 | Lãi gộp theo sản phẩm | 🔴 | DI-02: doanh thu và giá vốn lấy từ hai tập dữ liệu khác nhau (🔎). |
 | Đối soát tài chính (cash vs accrual) | 🔴 | DI-07: ghi đè dòng tiền bán hàng bằng toàn bộ sổ quỹ. |
-| Sổ quỹ | 🟡 | Idempotency tốt; đảo phiếu không khôi phục công nợ (DI-11); đơn online không ghi sổ quỹ (🔎). |
+| Sổ quỹ | 🟡 | Idempotency tốt; đảo phiếu đã khôi phục công nợ (DI-11, unit 17/12); đơn online không ghi sổ quỹ (🔎). |
 | Công nợ NCC / khách sỉ | 🟡 | Có. Xem DI-11. |
 | Kế toán kép (CoA, bút toán, sổ cái) | ⚪ | Không có (✅ grep không thấy). Đang ở bước đặc tả `ACC-01`. |
 | Đề xuất nhập hàng `getReorderSuggestions` | 🔴 | DI-05 (chỉ tính POS), DI-06 (lệch đơn vị hàng đang về). |
@@ -127,11 +127,13 @@ Mức độ: **Critical / High / Medium / Low**. "Đã sửa" nghĩa là có cod
 ### DI-06: Hàng đang về theo PO bị tính thiếu sau khi nhận một phần · High · 🔎
 - `(orderedQuantity − receivedQuantity) × ratio`, trong khi `receivedQuantity` được lưu theo đơn vị cơ bản (`goods-receipts.service.ts`).
 
-### DI-08: Biên bản chốt ca POS lưu tiền hoàn bằng 0 · Medium · ✅
+### DI-08: Biên bản chốt ca POS lưu tiền hoàn bằng 0 · Medium · ✅ (đã sửa 17/12, unit)
 - `closeShift()` đọc `sessionReport.cashRefunded`/`transferRefunded`, nhưng `getSessionReport()` không trả hai trường này. Còn `cashSales` được lưu sau khi đã trừ hoàn. `expectedCash` vẫn đúng; chỉ dữ liệu phân tích trên biên bản bị sai.
+- **Bổ sung khi sửa (17/12/2026):** `expectedCash` cũng lệch khi hoàn đơn **bán nợ**: phần trừ nợ không chi tiền và phần chi từ két đều bị tính là "chuyển khoản". Đã sửa cho lần hoàn mới (TESTED unit); bản ghi cũ không đủ dữ liệu để tách.
 
 ### DI-11: Đảo phiếu thu/chi không khôi phục công nợ · High · ✅ (không thấy code xử lý)
 - `finance.service.ts` `reverseEntry()` không đụng tới `SupplierPayable`/`CustomerReceivable`. Đảo một phiếu trả NCC thì công nợ vẫn ghi là đã trả.
+- **Đã sửa 17/12/2026 (TESTED unit):** `reverseEntry` tìm công nợ qua `paymentHistory.cashEntry`/`collectionHistory.cashEntry`, khôi phục trong cùng transaction, đánh dấu bản ghi lịch sử, cộng lại `currentExposure`. Dữ liệu đã đảo trước ngày sửa chưa được khôi phục (DI-11-DATA).
 
 ### DI-09, DI-10, DI-12 · Medium · 🔎
 - **DI-09:** nhập hàng/trả NCC trùng sản phẩm hai dòng bị bỏ qua hoặc 409; `lineTotal` tính cả hàng bị từ chối.
@@ -145,6 +147,7 @@ Mức độ: **Critical / High / Medium / Low**. "Đã sửa" nghĩa là có cod
 ### SEC-02: Route không gắn guard thì mặc định public · Medium · 🔎
 - Không có guard xác thực toàn cục, cũng không có decorator `@Public`. `route-coverage.spec.ts` chỉ bắt route có guard mà thiếu `@Permissions`.
 - **Đề xuất:** bổ sung test liệt kê mọi route không guard và so với danh sách public được duyệt.
+- **Đã làm 17/12/2026:** test allowlist (55 route public). Phát hiện webhook kênh bán chấp nhận request không chữ ký/chuỗi sandbox và secret mặc định viết cứng → có thể tạo đơn sàn giả. Đã sửa fail-closed.
 
 ### UX-01: Một số màn admin thiếu trạng thái loading/empty · Low · 🔎
 - `OptimizationCenter.vue`, `SalesChannels.vue`. Màu thương hiệu gắn cứng `#dc2626` thay vì dùng token.
