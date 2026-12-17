@@ -237,12 +237,13 @@ export class SalesChannelsService {
   }
 
   // --- 3. WEBHOOK INBOX & ORDER IMPORT (CHN-03) ---
+  // SEC-02: secret bắt buộc truyền vào (từ SALES_CHANNEL_WEBHOOK_SECRET), không có giá trị mặc định
   verifySignature(
     rawBody: string,
     signature: string,
-    secretKey = 'truongthanh_tts_default_secret',
+    secretKey: string,
   ): boolean {
-    if (!rawBody || !signature) return false;
+    if (!rawBody || !signature || !secretKey) return false;
     const computed = crypto
       .createHmac('sha256', secretKey)
       .update(rawBody)

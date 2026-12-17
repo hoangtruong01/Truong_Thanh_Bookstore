@@ -277,6 +277,11 @@ export class EnvironmentVariables {
   @IsOptional()
   PAYMENT_WEBHOOK_SECRET?: string;
 
+  // SEC-02: khóa HMAC xác thực webhook kênh bán (TikTok Shop). Thiếu -> webhook trả 503.
+  @IsString()
+  @IsOptional()
+  SALES_CHANNEL_WEBHOOK_SECRET?: string;
+
   @IsString()
   @IsOptional()
   VNPAY_PAYMENT_URL?: string;

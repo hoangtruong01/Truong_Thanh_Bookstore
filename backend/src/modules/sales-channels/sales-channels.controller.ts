@@ -8,8 +8,11 @@ import {
   UseGuards,
   Headers,
   UnauthorizedException,
+  ServiceUnavailableException,
   Request,
 } from '@nestjs/common';
+import { isProductionRuntime } from '../../config/runtime-env';
+import { checkChannelWebhookSignature } from './webhook-signature.policy';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -105,16 +108,20 @@ export class SalesChannelsController {
     @Headers('x-tts-signature') ttsSignature?: string,
   ) {
     const rawSignature = ttsSignature || authHeader || dto.signature;
-    if (rawSignature && rawSignature !== 'sandbox_test_signature') {
-      const isValid = this.channelsService.verifySignature(
-        JSON.stringify(dto.payload),
-        rawSignature,
-      );
-      if (!isValid && process.env.NODE_ENV === 'production') {
-        throw new UnauthorizedException(
-          'Chữ ký webhook TikTok Shop không hợp lệ',
-        );
+    // SEC-02: fail-closed, không còn bỏ qua khi thiếu chữ ký hoặc dùng secret mặc định
+    const decision = checkChannelWebhookSignature({
+      signature: rawSignature,
+      rawBody: JSON.stringify(dto.payload),
+      secret: process.env.SALES_CHANNEL_WEBHOOK_SECRET,
+      production: isProductionRuntime(),
+      verify: (raw, sig, secret) =>
+        this.channelsService.verifySignature(raw, sig, secret),
+    });
+    if (!decision.ok) {
+      if (decision.status === 503) {
+        throw new ServiceUnavailableException(decision.message);
       }
+      throw new UnauthorizedException(decision.message);
     }
 
     return this.channelsService.processWebhook(dto);
