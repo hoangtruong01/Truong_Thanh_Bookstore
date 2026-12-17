@@ -51,6 +51,11 @@ export class POSShiftClosing {
   @Prop({ required: true, default: 0 })
   transferRefunded: number;
 
+  // DI-08: phần hàng trả được trừ vào công nợ khách (không chi tiền). Biên bản trước 17/12/2026
+  // lưu cashSales/transferSales đã trừ hoàn và cashRefunded/transferRefunded = 0.
+  @Prop({ default: 0 })
+  debtReliefRefunded: number;
+
   @Prop({ required: true, default: 0 })
   totalRefundedAmount: number;
 

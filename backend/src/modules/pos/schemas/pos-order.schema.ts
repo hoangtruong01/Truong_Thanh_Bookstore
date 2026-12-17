@@ -146,6 +146,18 @@ export class POSRefundRecord {
   @Prop({ required: true, min: 0 })
   totalRefundAmount: number;
 
+  // DI-08: tách phần hoàn trừ vào công nợ và phần chi tiền thật (chỉ có ở lần hoàn từ 17/12/2026).
+  // Bản ghi cũ không có các trường này: báo cáo ca phân loại theo phương thức thanh toán của đơn.
+  @Prop({ type: Number, min: 0 })
+  debtReliefAmount?: number;
+
+  @Prop({ type: Number, min: 0 })
+  cashRefundAmount?: number;
+
+  /** Loại sổ quỹ đã chi tiền hoàn (CASH_DRAWER, BANK_ACCOUNT...); trống nếu không lập phiếu chi */
+  @Prop({ type: String })
+  refundAccountType?: string;
+
   @Prop({ required: true })
   reason: string;
 

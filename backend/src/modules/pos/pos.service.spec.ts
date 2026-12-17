@@ -1728,6 +1728,11 @@ describe('PosService (POS-01 to POS-12 & SPRINT 1 NEW-001 -> NEW-006)', () => {
 
       expect(refundedOrder).toBeDefined();
       expect(mockReceivableDoc.remainingAmount).toBe(50000);
+      // DI-08: toàn bộ 50k trừ vào công nợ, không chi tiền
+      const record: any = creditOrder.refundHistory[0];
+      expect(record.debtReliefAmount).toBe(50000);
+      expect(record.cashRefundAmount).toBe(0);
+      expect(record.refundAccountType).toBeUndefined();
       expect(
         mockCustomerCreditService.releaseCreditExposureAtomic,
       ).toHaveBeenCalledWith(customerId.toString(), 50000, expect.anything());
@@ -1959,6 +1964,15 @@ describe('PosService (POS-01 to POS-12 & SPRINT 1 NEW-001 -> NEW-006)', () => {
         adminUser,
       );
       expect(refunded).toBeDefined();
+      // DI-08: bản ghi hoàn lưu phần chi tiền và loại sổ quỹ đã chi
+      expect(cashOrder.refundHistory[0]).toEqual(
+        expect.objectContaining({
+          totalRefundAmount: 40000,
+          debtReliefAmount: 0,
+          cashRefundAmount: 40000,
+          refundAccountType: CashAccountType.CASH_DRAWER,
+        }),
+      );
       expect(mockFinanceService.createEntry).toHaveBeenCalledWith(
         expect.objectContaining({
           direction: CashEntryDirection.OUT,

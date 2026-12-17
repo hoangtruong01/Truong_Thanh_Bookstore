@@ -277,6 +277,12 @@ describe('T06–T08: Chốt ca, kiểm kê, công nợ và đối soát tài ch�
         expectedCash: 3000000, // opening 1tr + cash 2tr
         actualCash: 3000000,
         variance: 0,
+        // DI-08: hoàn 50k của đơn chuyển khoản -> chuyển khoản gộp 550k, ròng 500k
+        grossCashSales: 2000000,
+        grossTransferSales: 550000,
+        cashRefunded: 0,
+        transferRefunded: 50000,
+        debtReliefRefunded: 0,
       });
 
       const cashier = {
@@ -298,6 +304,10 @@ describe('T06–T08: Chốt ca, kiểm kê, công nợ và đối soát tài ch�
       expect(result.closingCode).toMatch(/^CA\d{6}-0005$/);
       expect(result.openingCash).toBe(1000000);
       expect(result.cashSales).toBe(2000000);
+      expect(result.transferSales).toBe(550000);
+      expect(result.cashRefunded).toBe(0);
+      expect(result.transferRefunded).toBe(50000);
+      expect(result.debtReliefRefunded).toBe(0);
       expect(result.expectedCash).toBe(3000000);
       expect(result.actualCash).toBe(3050000);
       expect(result.variance).toBe(50000); // Thừa 50.000 đ

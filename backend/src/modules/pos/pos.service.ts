@@ -85,6 +85,7 @@ import {
   PosLedgerReferenceAllocator,
   posRefundLedgerBase,
 } from './pos-ledger-reference';
+import { splitPosRefundForSession } from './pos-refund-split';
 
 @Injectable()
 export class PosService {
@@ -1565,6 +1566,7 @@ export class PosService {
         idempotencyKey: dto.idempotencyKey?.trim() || undefined,
         payloadHash: refundPayloadHash,
       });
+      const refundRecord = order.refundHistory[order.refundHistory.length - 1];
 
       // AR-T09: Nếu đơn hàng có công nợ khách hàng (customerReceivable), giảm trừ công nợ & hoàn trả hạn mức
       let debtRelief = 0;
@@ -1597,6 +1599,9 @@ export class PosService {
 
       // POS-CASH-01: Nếu hoàn tiền thực tế (vượt qua phần công nợ giảm trừ), tạo Phiếu Chi (CashEntry OUT)
       const cashRefund = Math.max(0, totalRefundAmount - debtRelief);
+      // DI-08: lưu phần trừ công nợ / phần chi tiền để biên bản chốt ca tính đúng tiền két
+      refundRecord.debtReliefAmount = debtRelief;
+      refundRecord.cashRefundAmount = cashRefund;
       if (cashRefund > 0 && this.financeService) {
         let refundAccount: CashAccountDocument | null = null;
         if (this.accountModel) {
@@ -1618,6 +1623,7 @@ export class PosService {
         }
 
         if (refundAccount) {
+          refundRecord.refundAccountType = refundAccount.type;
           const refundIdemp = dto.idempotencyKey
             ? `${dto.idempotencyKey}:refund`
             : undefined;
@@ -1843,6 +1849,13 @@ export class PosService {
     expectedCash?: number;
     actualCash?: number;
     variance?: number;
+    /** DI-08: doanh số tiền mặt/chuyển khoản trước khi trừ hoàn */
+    grossCashSales: number;
+    grossTransferSales: number;
+    /** DI-08: tiền hoàn chi từ két / từ quỹ khác; phần trừ vào công nợ khách */
+    cashRefunded: number;
+    transferRefunded: number;
+    debtReliefRefunded: number;
   }> {
     const vnOffsetMs = 7 * 60 * 60 * 1000;
     const nowVN = new Date(Date.now() + vnOffsetMs);
@@ -1924,6 +1937,7 @@ export class PosService {
     let sessionRefundRecordsCount = 0;
     let cashRefunded = 0;
     let transferRefunded = 0;
+    let debtReliefRefunded = 0;
 
     for (const ord of ordersInWindow) {
       if (ord.status !== POSOrderStatus.CANCELLED) {
@@ -2000,11 +2014,13 @@ export class PosService {
             sessionRefundedAmount += refRecord.totalRefundAmount;
             sessionRefundRecordsCount++;
 
-            if (ord.paymentMethod === PaymentMethod.CASH) {
-              cashRefunded += refRecord.totalRefundAmount;
-            } else {
-              transferRefunded += refRecord.totalRefundAmount;
-            }
+            const split = splitPosRefundForSession(
+              ord.paymentMethod,
+              refRecord,
+            );
+            cashRefunded += split.cash;
+            transferRefunded += split.transfer;
+            debtReliefRefunded += split.debtRelief;
           }
         }
       }
@@ -2036,6 +2052,11 @@ export class PosService {
       expectedCash,
       actualCash,
       variance,
+      grossCashSales: cashSales,
+      grossTransferSales: transferSales,
+      cashRefunded,
+      transferRefunded,
+      debtReliefRefunded,
     };
   }
 
@@ -2094,15 +2115,15 @@ export class PosService {
       endTime: new Date(sessionReport.endTime),
       closedAt: now,
       openingCash: sessionReport.openingCash || 0,
-      cashSales: sessionReport.cashTotal,
-      transferSales: sessionReport.transferTotal,
+      // DI-08: doanh số gộp + hoàn tách riêng, để expectedCash = mở ca + cashSales − cashRefunded
+      cashSales: sessionReport.grossCashSales,
+      transferSales: sessionReport.grossTransferSales,
       creditSales: sessionReport.creditTotal || 0,
       grossRevenue:
         sessionReport.totalRevenue + sessionReport.totalRefundedAmount,
-      cashRefunded:
-        (sessionReport as any).cashRefunded ||
-        (sessionReport.cashTotal < 0 ? Math.abs(sessionReport.cashTotal) : 0),
-      transferRefunded: (sessionReport as any).transferRefunded || 0,
+      cashRefunded: sessionReport.cashRefunded,
+      transferRefunded: sessionReport.transferRefunded,
+      debtReliefRefunded: sessionReport.debtReliefRefunded,
       totalRefundedAmount: sessionReport.totalRefundedAmount,
       netRevenue: sessionReport.totalRevenue,
       expectedCash,
