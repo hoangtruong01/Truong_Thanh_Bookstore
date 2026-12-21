@@ -949,6 +949,23 @@ describe('ALL QA FIXES VERIFICATION SUITE', () => {
       ).toBeGreaterThan(dayMatch.$lte.getTime() - dayMatch.$gte.getTime());
     });
 
+    it('DI-12-PER: range day dùng ngày lịch VN (không theo giờ server)', async () => {
+      // Jest chạy TZ=UTC (test/jest-global-tz.js) giống server production
+      jest.useFakeTimers({ now: new Date('2026-12-20T23:30:00.000Z') }); // 06:30 21/12 VN
+      try {
+        mockOrderModel.aggregate.mockResolvedValue([]);
+        await ordersService.getGrowthStats('day');
+        const [cur, prev] = mockOrderModel.aggregate.mock.calls.map(
+          (c: any[]) => c[0][0].$match.$and[0].$or[0].revenueRecognizedAt,
+        );
+        expect(cur.$gte.toISOString()).toBe('2026-12-20T17:00:00.000Z');
+        expect(prev.$gte.toISOString()).toBe('2026-12-19T17:00:00.000Z');
+        expect(prev.$lte.toISOString()).toBe('2026-12-20T16:59:59.999Z');
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('should compute real growth rates dynamically between two periods', async () => {
       mockOrderModel.aggregate
         .mockResolvedValueOnce([{ totalRevenue: 20000000, totalOrders: 100 }])

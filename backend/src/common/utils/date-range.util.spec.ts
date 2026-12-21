@@ -3,6 +3,7 @@ import {
   assertValidDateOrder,
   parseVnDayEnd,
   parseVnDayStart,
+  vnDayStartOf,
   vnRangeEnd,
   vnRangeStart,
 } from './date-range.util';
@@ -66,5 +67,20 @@ describe('date-range.util (DI-12: múi giờ Việt Nam)', () => {
         vnRangeEnd('2026-12-21'),
       ),
     ).not.toThrow();
+  });
+
+  it('DI-12-PER vnDayStartOf: nửa đêm giờ VN của ngày chứa thời điểm, có lùi ngày', () => {
+    // 21/12 06:30 VN = 20/12 23:30 UTC → ngày VN 21/12
+    const at = new Date('2026-12-20T23:30:00.000Z');
+    expect(vnDayStartOf(at).toISOString()).toBe('2026-12-20T17:00:00.000Z');
+    expect(vnDayStartOf(at, -1).toISOString()).toBe('2026-12-19T17:00:00.000Z');
+    // đúng nửa đêm VN thuộc ngày mới
+    expect(
+      vnDayStartOf(new Date('2026-12-20T17:00:00.000Z')).toISOString(),
+    ).toBe('2026-12-20T17:00:00.000Z');
+    // 1ms trước nửa đêm VN vẫn thuộc ngày cũ
+    expect(
+      vnDayStartOf(new Date('2026-12-20T16:59:59.999Z')).toISOString(),
+    ).toBe('2026-12-19T17:00:00.000Z');
   });
 });

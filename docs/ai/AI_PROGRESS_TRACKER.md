@@ -20,7 +20,8 @@
 - DI-12-RND (21/12): `roundVnd()` + áp tại POS (đơn giá, dòng, chiết khấu). Jest 134 suites/1570 tests PASS.
 - INV-FC-01 (21/12): nền tảng dự báo WMA + SS/ROP + backtest, trả `forecast` (applied=false) trong đề xuất nhập; tham số env `INV_FC_*` chờ duyệt. Jest 135 suites/1588 tests PASS (1 lần `config/trust-proxy.spec.ts` flaky khi chạy cả bộ, chạy lại PASS).
 - DI-12-COMPAT (21/12): endpoint audit chỉ đọc `GET /finance/audits/non-integer-money` + e2e Mongo (CI). Jest 136 suites/1595 tests PASS.
-- **Tiếp theo:** DI-12-PER, rồi Workforce (WF-*) phần nền tảng kỹ thuật (module `workforce` đã tồn tại — đọc trước).
+- DI-12-PER (21/12): ngày VN cho growth `day` + gom khách mới; jest chạy TZ=UTC. Jest 136 suites/1598 tests PASS.
+- **Tiếp theo:** Workforce (WF-*) phần nền tảng kỹ thuật (module `workforce` đã tồn tại — đọc trước), không quyết định chính sách lương/thưởng/hoa hồng/KPI.
 - **CI:** `ci.yml` đã chạy Mongo replica set thật và `npm run test:e2e` (mọi `test/*.e2e-spec.ts`); mẫu: `backend/test/sprint4-regression.e2e-spec.ts`. Local: Docker daemon tắt, không có mongod → BLOCKED.
 - **SEC-HIST-01 (audit repo 21/12):** HEAD sạch; bí mật chỉ còn trong lịch sử (`0fd5bc4`, `bd09e67`, đã có trên GitHub và GitLab). CI có gitleaks quét toàn lịch sử. Việc cần chủ dự án: đổi mật khẩu Atlas + rà IP allowlist/log, revoke key Google, cập nhật secret deploy; viết lại lịch sử cần duyệt force-push (tùy chọn sau khi đã rotate).
 

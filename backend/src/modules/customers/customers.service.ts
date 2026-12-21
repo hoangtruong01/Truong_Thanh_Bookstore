@@ -17,6 +17,7 @@ import {
 } from '../../common/enums';
 import { PaginatedResult, paginate } from '../../common/dto/pagination.dto';
 import { UpdateCustomerCRMProfileDto } from './dto/customer-crm.dto';
+import { VN_TIMEZONE } from '../../common/utils/date-range.util';
 
 @Injectable()
 export class CustomersService {
@@ -444,7 +445,14 @@ export class CustomersService {
       },
       {
         $group: {
-          _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+          // DI-12-PER: gom theo ngày lịch Việt Nam (mặc định Mongo dùng UTC)
+          _id: {
+            $dateToString: {
+              format: '%Y-%m-%d',
+              date: '$createdAt',
+              timezone: VN_TIMEZONE,
+            },
+          },
           count: { $sum: 1 },
         },
       },

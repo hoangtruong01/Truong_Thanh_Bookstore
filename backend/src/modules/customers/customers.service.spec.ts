@@ -106,6 +106,18 @@ describe('CustomersService (BUG-004 Analytics Accuracy Suite)', () => {
     service = module.get<CustomersService>(CustomersService);
   });
 
+  describe('getCustomerGrowth (DI-12-PER)', () => {
+    it('gom khách mới theo ngày lịch Việt Nam, không theo UTC', async () => {
+      await service.getCustomerGrowth(7);
+      const pipeline = mockUserModel.aggregate.mock.calls[0][0];
+      expect(pipeline[1].$group._id.$dateToString).toEqual({
+        format: '%Y-%m-%d',
+        date: '$createdAt',
+        timezone: 'Asia/Ho_Chi_Minh',
+      });
+    });
+  });
+
   describe('findAll (Enrichment with Realized Revenue)', () => {
     it('filters out CANCELLED and RETURNED orders and sums realized revenue', async () => {
       mockOrderModel.aggregate.mockResolvedValue([

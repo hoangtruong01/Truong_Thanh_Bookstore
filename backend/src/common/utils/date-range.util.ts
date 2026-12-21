@@ -3,6 +3,19 @@ import { BadRequestException } from '@nestjs/common';
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** DI-12-PER: múi giờ báo cáo dùng chung (Việt Nam không có giờ mùa hè, luôn UTC+7). */
+export const VN_TIMEZONE = 'Asia/Ho_Chi_Minh';
+
+/**
+ * DI-12-PER: 00:00:00.000 giờ Việt Nam của ngày chứa `at`, lùi/tiến `offsetDays` ngày.
+ * Không phụ thuộc múi giờ của server (thay cho `new Date(y, m, d)` theo giờ server).
+ */
+export function vnDayStartOf(at: Date, offsetDays = 0): Date {
+  const vnMidnight =
+    Math.floor((at.getTime() + VN_OFFSET_MS) / DAY_MS) * DAY_MS - VN_OFFSET_MS;
+  return new Date(vnMidnight + offsetDays * DAY_MS);
+}
+
 /**
  * Parses a strict YYYY-MM-DD string into the start of that calendar day in UTC+7.
  */

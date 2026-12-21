@@ -25,6 +25,7 @@ import {
 } from './dto/order.dto';
 import { ProductsService } from '../products/products.service';
 import { PaginatedResult, paginate } from '../../common/dto/pagination.dto';
+import { vnDayStartOf } from '../../common/utils/date-range.util';
 import {
   OrderStatus,
   PaymentMethod,
@@ -767,33 +768,10 @@ export class OrdersService {
     let prevEnd: Date;
 
     if (range === 'day') {
-      currentStart = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-        0,
-        0,
-        0,
-        0,
-      );
-      prevStart = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate() - 1,
-        0,
-        0,
-        0,
-        0,
-      );
-      prevEnd = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate() - 1,
-        23,
-        59,
-        59,
-        999,
-      );
+      // DI-12-PER: "hôm nay"/"hôm qua" theo lịch Việt Nam, không theo giờ server
+      currentStart = vnDayStartOf(now);
+      prevStart = vnDayStartOf(now, -1);
+      prevEnd = new Date(currentStart.getTime() - 1);
     } else if (range === 'week') {
       const durationMs = 7 * 24 * 60 * 60 * 1000;
       currentStart = new Date(now.getTime() - durationMs);
