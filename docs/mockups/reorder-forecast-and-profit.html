@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mockup — Đề xuất nhập hàng (dự báo tham khảo) & Lãi gộp theo sản phẩm</title>
+<!--
+  MOCKUP TĨNH — chỉ để duyệt UX trước khi code (AGENTS.md §8). Không phải mã sản phẩm.
+  - Mở offline được: không CDN, không thư viện. CSS viết tay, mô phỏng lớp Tailwind
+    đang dùng trong frontend/src/pages/admin/Reports.vue (slate/gray, blue-600, emerald, amber, red;
+    bo góc rounded-xl/2xl; font Outfit theo frontend/src/style.css, fallback font hệ thống).
+  - Dữ liệu mẫu đúng shape API:
+      GET /reports/reorder-suggestions        → backend/src/modules/reports/reports.service.ts getReorderSuggestions()
+                                                 + forecast: DemandForecast (reports/forecast/demand-forecast.ts)
+      GET /reports/inventory-ledger-profit    → getInventoryLedgerAndProfit() (+ ProductProfitRow, revenue/product-profit.ts)
+  - Lưu ý shape: dòng ledger KHÔNG có fallbackCostLines/missingCostLines theo từng SP (chỉ summary có);
+    mockup hiển thị theo dòng bằng costStatus + tách actualCogs / fallbackCogs.
+  - Ngưỡng "độ tin cậy dự báo" (Thấp/Trung bình/Khá) là ĐỀ XUẤT hiển thị phía client, cần chủ cửa hàng duyệt.
+-->
+<style>
+  :root{
+    --slate-50:#f8fafc;--slate-100:#f1f5f9;--slate-200:#e2e8f0;--slate-300:#cbd5e1;--slate-400:#94a3b8;
+    --slate-500:#64748b;--slate-600:#475569;--slate-700:#334155;--slate-800:#1e293b;--slate-900:#0f172a;
+    --blue-50:#eff6ff;--blue-100:#dbeafe;--blue-200:#bfdbfe;--blue-600:#2563eb;--blue-700:#1d4ed8;--blue-800:#1e40af;
+    --emerald-50:#ecfdf5;--emerald-100:#d1fae5;--emerald-200:#a7f3d0;--emerald-600:#059669;--emerald-800:#065f46;
+    --amber-50:#fffbeb;--amber-100:#fef3c7;--amber-200:#fde68a;--amber-600:#d97706;--amber-800:#92400e;
+    --red-50:#fef2f2;--red-100:#fee2e2;--red-200:#fecaca;--red-600:#dc2626;--red-800:#991b1b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Outfit",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--slate-100);color:var(--slate-800);line-height:1.5;font-size:14px}
+  button{font:inherit;cursor:pointer}
+  :focus-visible{outline:2px solid var(--blue-600);outline-offset:2px}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* ---------- Thanh điều khiển mockup (không thuộc thiết kế) ---------- */
+  .mock-bar{position:sticky;top:0;z-index:20;background:var(--slate-900);color:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;font-size:12px}
+  .mock-bar b{color:var(--slate-300);font-weight:600;margin-right:6px}
+  .seg{display:inline-flex;background:#ffffff1a;border-radius:10px;padding:2px}
+  .seg button{background:none;border:0;color:var(--slate-300);padding:5px 10px;border-radius:8px;font-size:12px;font-weight:600}
+  .seg button[aria-pressed="true"]{background:#fff;color:var(--slate-900)}
+  .mock-note{color:var(--slate-400);font-size:11px;margin-left:auto}
+
+  .stage{padding:24px 16px 64px;display:flex;justify-content:center}
+  .frame{width:100%;max-width:1280px;container-type:inline-size;transition:max-width .2s}
+  .frame.mobile{max-width:390px;background:var(--slate-50);border-radius:28px;padding:16px 12px;box-shadow:0 0 0 10px var(--slate-800)}
+  .frame:not(.mobile){background:var(--slate-50);border-radius:16px;padding:24px}
+
+  /* ---------- Thành phần UI ---------- */
+  .stack>*+*{margin-top:16px}
+  .tabs{display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--slate-200);padding-bottom:12px}
+  .tab{padding:8px 16px;border-radius:12px;border:0;font-size:12px;font-weight:700;background:var(--slate-100);color:var(--slate-700)}
+  .tab.on{background:var(--blue-600);color:#fff;box-shadow:0 1px 2px #0000001a}
+  .card{background:#fff;border:1px solid var(--slate-200);border-radius:16px;box-shadow:0 1px 2px #0000000d}
+  .head{padding:20px;display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;justify-content:space-between}
+  .h2{font-size:16px;font-weight:700;color:var(--slate-900);margin:0}
+  .sub{font-size:12px;color:var(--slate-500);margin:2px 0 0}
+  .check{display:inline-flex;gap:8px;align-items:center;font-size:12px;font-weight:600;color:var(--slate-700)}
+  .btn{border:0;border-radius:12px;padding:8px 14px;font-size:12px;font-weight:600}
+  .btn-ghost{background:var(--blue-50);color:var(--blue-700)}
+  .btn-ghost:hover{background:var(--blue-100)}
+  .link{background:none;border:0;padding:0;color:var(--blue-700);font-size:11px;font-weight:600}
+  .link:hover{text-decoration:underline}
+
+  .badge{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid transparent;white-space:nowrap}
+  .b-red{background:var(--red-100);color:var(--red-800);border-color:var(--red-200)}
+  .b-amber{background:var(--amber-100);color:var(--amber-800);border-color:var(--amber-200)}
+  .b-blue{background:var(--blue-100);color:var(--blue-800);border-color:var(--blue-200)}
+  .b-green{background:var(--emerald-100);color:var(--emerald-800);border-color:var(--emerald-200)}
+  .b-gray{background:var(--slate-100);color:var(--slate-600);border-color:var(--slate-200)}
+  .b-outline{background:#fff;color:var(--slate-600);border-color:var(--slate-300);font-weight:600}
+
+  /* Khối chính sách / định nghĩa */
+  .policy{padding:16px 20px;display:flex;gap:14px;align-items:flex-start;border-left:4px solid var(--slate-300)}
+  .policy.warn{border-left-color:var(--amber-600)}
+  .policy .ic{width:36px;height:36px;border-radius:12px;background:var(--slate-100);color:var(--slate-600);display:flex;align-items:center;justify-content:center;flex:none}
+  .policy.warn .ic{background:var(--amber-50);color:var(--amber-600)}
+  .policy h3{margin:0;font-size:13px;font-weight:800;color:var(--slate-900);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .policy p{margin:4px 0 0;font-size:12px;color:var(--slate-600)}
+  .params{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  details.more{margin-top:8px;font-size:12px;color:var(--slate-600)}
+  details.more summary{cursor:pointer;color:var(--blue-700);font-weight:600;list-style:none}
+  details.more summary::-webkit-details-marker{display:none}
+  details.more summary::before{content:"▸ ";}
+  details.more[open] summary::before{content:"▾ ";}
+  details.more ul{margin:8px 0 0;padding-left:18px}
+  details.more li+li{margin-top:4px}
+  details.more .def{margin:8px 0 0;padding:10px 12px;background:var(--slate-50);border-radius:10px}
+
+  /* Bảng */
+  .tbl-wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:12px;text-align:left}
+  thead tr{background:#f8fafccc;border-bottom:1px solid var(--slate-200);color:var(--slate-600);text-transform:uppercase;font-weight:600;font-size:11px}
+  th,td{padding:12px 14px;vertical-align:top}
+  th.r,td.r{text-align:right}
+  th.c,td.c{text-align:center}
+  tbody tr.row{border-top:1px solid var(--slate-100)}
+  tbody tr.row:hover{background:#f8fafc99}
+  .pname{font-weight:700;color:var(--slate-900)}
+  .sku{font-size:11px;color:var(--slate-400);font-family:ui-monospace,Menlo,monospace}
+  .muted{color:var(--slate-500)}
+  .tiny{font-size:10.5px;color:var(--slate-400);display:block}
+  .main-qty{font-weight:800;color:var(--blue-600);font-size:14px}
+  .model-qty{display:block;margin-top:2px;font-size:11px;color:var(--slate-500)}
+  .model-qty .diff{color:var(--amber-800);font-weight:600}
+  tr.detail td{background:var(--slate-50);padding:0}
+  .fc{padding:16px 20px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  .fc .k{font-size:10.5px;text-transform:uppercase;font-weight:600;color:var(--slate-500);letter-spacing:.02em}
+  .fc .v{font-size:14px;font-weight:700;color:var(--slate-900);margin-top:2px}
+  .fc .h{font-size:11px;color:var(--slate-500);margin-top:2px}
+  .fc-note{grid-column:1/-1;font-size:11.5px;color:var(--slate-600);border-top:1px dashed var(--slate-200);padding-top:10px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+
+  .kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+  .kpi{background:#fff;border:1px solid var(--slate-200);border-radius:12px;padding:14px;box-shadow:0 1px 2px #0000000d}
+  .kpi .k{font-size:11px;font-weight:600;text-transform:uppercase;color:var(--slate-400)}
+  .kpi .v{font-size:15px;font-weight:700;color:var(--slate-900);margin-top:4px}
+  .kpi .h{font-size:11px;color:var(--slate-500);margin-top:2px}
+  .approx{color:var(--slate-500)!important}
+  .profit-pos{color:var(--emerald-600);font-weight:700}
+  .profit-neg{color:var(--red-600);font-weight:700}
+
+  .state{padding:48px 20px;text-align:center;color:var(--slate-500);font-size:13px}
+  .state .t{font-weight:700;color:var(--slate-700);margin-bottom:4px}
+  .err{color:var(--red-800)}
+  .sk{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--slate-100),var(--slate-200),var(--slate-100));background-size:200% 100%;animation:sh 1.2s infinite}
+  @keyframes sh{to{background-position:-200% 0}}
+  @media (prefers-reduced-motion:reduce){.sk{animation:none}}
+
+  /* Danh sách thẻ cho mobile */
+  .cards{display:none}
+  .mcard{padding:14px 16px;border-top:1px solid var(--slate-100)}
+  .mcard:first-child{border-top:0}
+  .mrow{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+  .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:10px;font-size:12px}
+  .mgrid .k{font-size:10.5px;color:var(--slate-500);text-transform:uppercase;font-weight:600}
+  .mgrid .v{font-weight:600;color:var(--slate-800)}
+  .mcard details.more .fc{padding:10px 0 0;grid-template-columns:1fr 1fr}
+
+  @container (max-width: 900px){
+    .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .fc{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+  @container (max-width: 640px){
+    .tbl-wrap{display:none}
+    .cards{display:block}
+    .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .head{padding:16px}
+    .policy{padding:14px 16px}
+    .policy .ic{display:none}
+    .tab{flex:1 1 auto;text-align:center}
+  }
+</style>
+</head>
+<body>
+
+<div class="mock-bar" role="toolbar" aria-label="Điều khiển mockup">
+  <span><b>Màn</b><span class="seg" data-group="screen">
+    <button data-v="reorder" aria-pressed="true">Đề xuất nhập hàng</button>
+    <button data-v="ledger" aria-pressed="false">Lãi gộp theo SP</button>
+  </span></span>
+  <span><b>Khung</b><span class="seg" data-group="frame">
+    <button data-v="desktop" aria-pressed="true">Desktop</button>
+    <button data-v="mobile" aria-pressed="false">Mobile 390</button>
+  </span></span>
+  <span><b>Trạng thái</b><span class="seg" data-group="state">
+    <button data-v="data" aria-pressed="true">Có dữ liệu</button>
+    <button data-v="loading" aria-pressed="false">Đang tải</button>
+    <button data-v="empty" aria-pressed="false">Trống</button>
+    <button data-v="error" aria-pressed="false">Lỗi</button>
+  </span></span>
+  <span class="mock-note">Mockup tĩnh · dữ liệu mẫu · không gọi API</span>
+</div>
+
+<div class="stage"><div class="frame" id="frame"><div class="stack" id="app"></div></div></div>
+
+<script>
+/* =================== DỮ LIỆU MẪU (đúng shape API) =================== */
+const FORECAST_POLICY = {
+  applied: false,
+  parameters: { serviceLevelZ: 1.65, reviewPeriodDays: 7, weights: [0.5, 0.3, 0.2], leadTimeBasis: 'MEDIAN', backtestOrigins: 8 },
+  definition: 'Dự báo baseline (INV-FC-01): nhu cầu/ngày = trung bình có trọng số của tốc độ bán 7/30/90 ngày (POS + online đã ghi nhận, đơn vị cơ bản). Tồn an toàn = z × độ lệch chuẩn nhu cầu ngày × √lead time. Điểm đặt hàng (ROP) = nhu cầu × lead time + tồn an toàn. Mức tồn mục tiêu = nhu cầu × (lead time + chu kỳ xem xét) + tồn an toàn. Lượng nhập mô hình chỉ khác 0 khi tồn + hàng đang về ≤ ROP. Backtest gốc trượt mỗi 7 ngày trên 90 ngày gần nhất: WAPE, độ lệch, tỷ lệ phủ.',
+  limitations: [
+    'Chỉ để tham khảo: không thay số lượng đề xuất hiện hành và không tự tạo đơn nhập (applied = false).',
+    'Mức phục vụ (z), chu kỳ xem xét, trọng số và cơ sở lead time là tham số mặc định chưa được chủ cửa hàng phê duyệt (cấu hình qua env INV_FC_*).',
+    'Chưa áp hệ số mùa vụ (cần ≥ 1 năm lịch sử); mùa khai giảng/Tết có thể làm dự báo thấp hơn thực tế.',
+    'Nhu cầu rời rạc (ít ngày có bán) làm độ lệch chuẩn và backtest kém tin cậy — xem nonZeroDayRatio.',
+    'Không tính biến động lead time vào tồn an toàn; dùng P90 (INV_FC_LEAD_TIME_BASIS=P90) nếu cần thận trọng hơn.',
+    'Hàng hết tồn trong quá khứ làm nhu cầu bị đánh giá thấp (bán bị chặn, không quan sát được nhu cầu thật).',
+  ],
+};
+
+const fc = (o) => ({ method: 'WMA_7_30_90', applied: false, ...o });
+const REORDER = {
+  data: [
+    { productId:'p2', sku:'VO-CAMPUS-200', name:'Vở Campus 200 trang', category:'Vở - Giấy', unit:'Quyển',
+      currentStock:0, minStock:40, targetStock:150, sales7d:46, sales30d:190, sales90d:560, dailyRunRate:6.3,
+      pendingPOQty:50, suggestedQty:100, daysUntilStockout:0, urgency:'CRITICAL', costPrice:14500,
+      supplierName:'Campus Việt Nam', leadTimeDays:7, leadTimeSource:'DEFAULT', leadTimeSamples:0, leadTimeP90Days:null, supplierOnTimeRate:null,
+      forecast: fc({ avgDailyDemand:6.4, demandStdDev:3.1, leadTimeUsedDays:7, safetyStock:14, reorderPoint:59, orderUpToLevel:104,
+        modelSuggestedQty:54, belowReorderPoint:true, nonZeroDayRatio:0.92,
+        backtest:{ samples:8, horizonDays:14, wape:0.34, bias:0.12, coverageRate:0.75 } }) },
+    { productId:'p1', sku:'TL-027-HOP', name:'Bút bi Thiên Long TL-027 (hộp 20 cây)', category:'Bút', unit:'Hộp',
+      currentStock:12, minStock:20, targetStock:60, sales7d:21, sales30d:84, sales90d:240, dailyRunRate:2.8,
+      pendingPOQty:0, suggestedQty:48, daysUntilStockout:4, urgency:'HIGH', costPrice:52000,
+      supplierName:'Tập đoàn Thiên Long', leadTimeDays:5, leadTimeSource:'HISTORY', leadTimeSamples:6, leadTimeP90Days:8, supplierOnTimeRate:0.83,
+      forecast: fc({ avgDailyDemand:2.86, demandStdDev:1.4, leadTimeUsedDays:5, safetyStock:6, reorderPoint:21, orderUpToLevel:41,
+        modelSuggestedQty:29, belowReorderPoint:true, nonZeroDayRatio:0.87,
+        backtest:{ samples:8, horizonDays:12, wape:0.21, bias:-0.06, coverageRate:0.88 } }) },
+    { productId:'p5', sku:'ST-A5-DA', name:'Sổ tay bìa da A5', category:'Sổ - Lịch', unit:'Cuốn',
+      currentStock:4, minStock:5, targetStock:20, sales7d:5, sales30d:20, sales90d:20, dailyRunRate:0.67,
+      pendingPOQty:0, suggestedQty:16, daysUntilStockout:6, urgency:'HIGH', costPrice:68000,
+      supplierName:'Chưa gắn NCC', leadTimeDays:7, leadTimeSource:'DEFAULT', leadTimeSamples:0, leadTimeP90Days:null, supplierOnTimeRate:null,
+      forecast: fc({ avgDailyDemand:0.67, demandStdDev:0.9, leadTimeUsedDays:7, safetyStock:4, reorderPoint:9, orderUpToLevel:14,
+        modelSuggestedQty:10, belowReorderPoint:true, nonZeroDayRatio:0.1,
+        backtest:{ samples:0, horizonDays:14, wape:null, bias:null, coverageRate:null } }) },
+    { productId:'p4', sku:'A4-DA-70', name:'Giấy A4 Double A 70gsm', category:'Vở - Giấy', unit:'Ram',
+      currentStock:18, minStock:15, targetStock:80, sales7d:13, sales30d:57, sales90d:170, dailyRunRate:1.9,
+      pendingPOQty:20, suggestedQty:40, daysUntilStockout:9, urgency:'MEDIUM', costPrice:78000,
+      supplierName:'Double A Việt Nam', leadTimeDays:3, leadTimeSource:'HISTORY', leadTimeSamples:11, leadTimeP90Days:4, supplierOnTimeRate:0.95,
+      forecast: fc({ avgDailyDemand:1.9, demandStdDev:1.1, leadTimeUsedDays:3, safetyStock:4, reorderPoint:10, orderUpToLevel:23,
+        modelSuggestedQty:0, belowReorderPoint:false, nonZeroDayRatio:0.8,
+        backtest:{ samples:8, horizonDays:10, wape:0.18, bias:0.03, coverageRate:0.88 } }) },
+    { productId:'p3', sku:'SGK-TOAN6-T1', name:'Toán 6 – Tập 1 (Kết nối tri thức)', category:'Sách giáo khoa', unit:'Cuốn',
+      currentStock:9, minStock:5, targetStock:30, sales7d:1, sales30d:6, sales90d:19, dailyRunRate:0.2,
+      pendingPOQty:0, suggestedQty:0, daysUntilStockout:45, urgency:'LOW', costPrice:21000,
+      supplierName:'NXB Giáo dục Việt Nam', leadTimeDays:10, leadTimeSource:'HISTORY', leadTimeSamples:3, leadTimeP90Days:14, supplierOnTimeRate:0.5,
+      forecast: fc({ avgDailyDemand:0.21, demandStdDev:0.78, leadTimeUsedDays:10, safetyStock:5, reorderPoint:8, orderUpToLevel:9,
+        modelSuggestedQty:0, belowReorderPoint:false, nonZeroDayRatio:0.08,
+        backtest:{ samples:8, horizonDays:17, wape:1.12, bias:-0.4, coverageRate:0.62 } }) },
+  ],
+  total:5, page:1, limit:20, totalPages:1, forecastPolicy: FORECAST_POLICY,
+};
+
+const LEDGER = {
+  data: [
+    { productId:'p1', sku:'TL-027-HOP', name:'Bút bi Thiên Long TL-027 (hộp 20 cây)', category:'Bút', unit:'Hộp', costPrice:52000,
+      openingStock:60, importQty:40, exportQty:88, returnQty:2, damageQty:0, adjustQty:0, closingStock:12,
+      revenue:4200000, sales:4320000, refund:120000, cogs:2730000, actualCogs:2730000, fallbackCogs:0,
+      grossProfit:1470000, grossMargin:35, costStatus:'ACTUAL', reliable:true },
+    { productId:'p2', sku:'VO-CAMPUS-200', name:'Vở Campus 200 trang', category:'Vở - Giấy', unit:'Quyển', costPrice:14500,
+      openingStock:120, importQty:80, exportQty:200, returnQty:0, damageQty:0, adjustQty:0, closingStock:0,
+      revenue:3150000, sales:3150000, refund:0, cogs:2010000, actualCogs:1600000, fallbackCogs:410000,
+      grossProfit:1140000, grossMargin:36.19, costStatus:'PARTIAL_FALLBACK', reliable:false },
+    { productId:'p4', sku:'A4-DA-70', name:'Giấy A4 Double A 70gsm', category:'Vở - Giấy', unit:'Ram', costPrice:78000,
+      openingStock:30, importQty:20, exportQty:30, returnQty:0, damageQty:0, adjustQty:-2, closingStock:18,
+      revenue:2400000, sales:2400000, refund:0, cogs:1950000, actualCogs:1950000, fallbackCogs:0,
+      grossProfit:450000, grossMargin:18.75, costStatus:'ACTUAL', reliable:true },
+    { productId:'p5', sku:'ST-A5-DA', name:'Sổ tay bìa da A5', category:'Sổ - Lịch', unit:'Cuốn', costPrice:68000,
+      openingStock:0, importQty:24, exportQty:20, returnQty:0, damageQty:0, adjustQty:0, closingStock:4,
+      revenue:980000, sales:980000, refund:0, cogs:300000, actualCogs:300000, fallbackCogs:0,
+      grossProfit:680000, grossMargin:69.39, costStatus:'MISSING', reliable:false },
+    { productId:'p3', sku:'SGK-TOAN6-T1', name:'Toán 6 – Tập 1 (Kết nối tri thức)', category:'Sách giáo khoa', unit:'Cuốn', costPrice:21000,
+      openingStock:9, importQty:0, exportQty:0, returnQty:0, damageQty:0, adjustQty:0, closingStock:9,
+      revenue:0, sales:0, refund:0, cogs:0, actualCogs:0, fallbackCogs:0,
+      grossProfit:0, grossMargin:0, costStatus:'NO_SALES', reliable:true },
+  ],
+  total:5, page:1, limit:20, totalPages:1,
+  summary: {
+    totalOpeningStock:219, totalImports:164, totalExports:338, totalAdjustments:-2, totalClosingStock:43,
+    totalRevenue:10730000, totalCogs:6990000, totalActualCogs:6580000, totalFallbackCogs:410000,
+    totalGrossProfit:3740000, overallGrossMargin:34.86,
+    fallbackCostLines:3, missingCostLines:2, unreliableProducts:2,
+    costFallbackTxCount:5, missingCostTxCount:2,
+  },
+  definition: 'Lợi nhuận gộp theo sản phẩm theo định nghĩa DI-01: doanh thu tiền hàng (không gồm phí ship) phân bổ theo dòng, hoàn tiền trừ vào ngày hoàn; giá vốn = giá vốn chụp lúc bán × SL cơ bản, hàng trả nhập lại kho giảm giá vốn vào ngày hoàn. Dòng thiếu giá vốn chụp được ước tính bằng giá vốn hiện tại (fallbackCogs) và đánh dấu costStatus.',
+  limitations: [
+    '3 dòng hàng bán không có giá vốn chụp lúc bán; giá vốn các dòng này (410.000 đ) là ƯỚC TÍNH theo giá vốn hiện tại.',
+    '2 dòng hàng bán không có cả giá vốn chụp lẫn giá vốn hiện tại; giá vốn tính bằng 0 nên lãi gộp bị thổi phồng.',
+    'Chỉ sản phẩm có costStatus = ACTUAL (reliable = true) mới đủ căn cứ cho KPI/hoa hồng. PARTIAL_FALLBACK dùng giá vốn hiện tại thay cho giá vốn lúc bán; MISSING có dòng giá vốn = 0 nên lãi gộp bị thổi phồng.',
+    'Hoàn tiền online không có chi tiết theo dòng: doanh thu hoàn phân bổ theo giá trị hàng đã trả; giá vốn hàng trả theo tỷ lệ tiền hoàn / tổng đơn (như DI-01).',
+    'Hàng trả trong kỳ của đơn bán ở kỳ trước làm giảm doanh thu và giá vốn của kỳ này (trừ vào ngày hoàn), nên lãi gộp một sản phẩm có thể âm trong kỳ.',
+    'Tồn đầu/cuối kỳ tính theo tồn tổng; phiếu chuyển kho (TRANSFER_IN/OUT) và hao hụt vận chuyển chỉ đổi tồn theo kho nên không làm đổi tồn tổng (DI-04).',
+  ],
+};
+
+/* =================== TIỆN ÍCH HIỂN THỊ =================== */
+const vnd = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(n)) + 'đ';
+const nf = (n) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(n);
+const pct = (x) => x == null ? '—' : Math.round(x * 100) + '%';
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+
+const URGENCY = { CRITICAL:['Cần nhập gấp','b-red'], HIGH:['Sắp hết hàng','b-amber'], MEDIUM:['Theo dõi','b-blue'], LOW:['Đủ an toàn','b-green'] };
+const urgencyBadge = (u) => `<span class="badge ${URGENCY[u][1]}">${URGENCY[u][0]}</span>`;
+
+/* ĐỀ XUẤT (cần duyệt): mức tin cậy chỉ để hiển thị, suy từ backtest + nonZeroDayRatio. */
+function reliability(f) {
+  const b = f.backtest;
+  if (b.samples === 0) return { label:'Chưa đủ lịch sử', cls:'b-gray', why:'Chưa có kỳ nào đủ 14 ngày dữ liệu để kiểm tra lại dự báo.' };
+  if (f.nonZeroDayRatio < 0.3 || (b.wape != null && b.wape > 0.5))
+    return { label:'Tin cậy thấp', cls:'b-amber', why:`Chỉ ${pct(f.nonZeroDayRatio)} số ngày có bán; nhu cầu rời rạc nên dự báo dễ lệch.` };
+  if ((b.wape != null && b.wape > 0.3) || (b.coverageRate != null && b.coverageRate < 0.8))
+    return { label:'Tin cậy trung bình', cls:'b-blue', why:'Sai số kiểm tra lại ở mức vừa phải.' };
+  return { label:'Tin cậy khá', cls:'b-green', why:'Sai số thấp và đủ hàng ở phần lớn kỳ kiểm tra.' };
+}
+
+function leadTimeText(s, compact) {
+  if (s.leadTimeSource === 'HISTORY') {
+    const parts = [`~${s.leadTimeDays} ngày`, `chậm nhất ${s.leadTimeP90Days} ngày`];
+    if (s.supplierOnTimeRate != null) parts.push(`đúng hẹn ${pct(s.supplierOnTimeRate)}`);
+    return `${parts.join(' · ')}<span class="tiny">Theo ${s.leadTimeSamples} lần giao gần đây</span>`;
+  }
+  return `~${s.leadTimeDays} ngày<span class="tiny">Mặc định — chưa có lịch sử giao hàng</span>`;
+}
+
+function modelLine(s) {
+  const f = s.forecast;
+  const d = f.modelSuggestedQty - s.suggestedQty;
+  const diff = d === 0 ? '' : ` <span class="diff">(${d > 0 ? '+' : ''}${d})</span>`;
+  return `<span class="model-qty">Dự báo: ${f.modelSuggestedQty}${diff}</span>`;
+}
+
+function forecastGrid(s) {
+  const f = s.forecast, b = f.backtest, r = reliability(f);
+  const bias = b.bias == null ? '' : (b.bias > 0 ? `, thường dự báo cao hơn ${pct(b.bias)}` : b.bias < 0 ? `, thường dự báo thấp hơn ${pct(-b.bias)}` : '');
+  return `
+    <div class="fc">
+      <div><div class="k">Nhu cầu / ngày</div><div class="v num">${nf(f.avgDailyDemand)} ${esc(s.unit)}</div><div class="h">Bình quân có trọng số 7/30/90 ngày</div></div>
+      <div><div class="k">Tồn an toàn</div><div class="v num">${f.safetyStock}</div><div class="h">Lead time dùng: ${f.leadTimeUsedDays} ngày</div></div>
+      <div><div class="k">Điểm đặt hàng</div><div class="v num">${f.reorderPoint}</div><div class="h">${f.belowReorderPoint ? 'Tồn + hàng đang về đã chạm mức này' : 'Tồn + hàng đang về còn trên mức này'}</div></div>
+      <div><div class="k">Mức tồn mục tiêu</div><div class="v num">${f.orderUpToLevel}</div><div class="h">Lượng nhập theo dự báo: <b>${f.modelSuggestedQty}</b></div></div>
+      <div><div class="k">Sai số kiểm tra lại</div><div class="v num">${b.wape == null ? '—' : pct(b.wape)}</div><div class="h">${b.samples ? `${b.samples} kỳ, mỗi kỳ ${b.horizonDays} ngày${bias}` : 'Chưa đủ dữ liệu để kiểm tra'}</div></div>
+      <div><div class="k">Kỳ đủ hàng</div><div class="v num">${pct(b.coverageRate)}</div><div class="h">Nhu cầu thực ≤ dự báo + tồn an toàn</div></div>
+      <div><div class="k">Ngày có bán</div><div class="v num">${pct(f.nonZeroDayRatio)}</div><div class="h">Trong 90 ngày gần nhất</div></div>
+      <div><div class="k">Độ tin cậy</div><div class="v"><span class="badge ${r.cls}">${r.label}</span></div><div class="h">${r.why}</div></div>
+      <div class="fc-note"><span class="badge b-outline">Tham khảo – chưa áp dụng</span> Số này không thay “Đề xuất nhập” và không tự tạo đơn nhập.</div>
+    </div>`;
+}
+
+/* =================== KHỐI CHUNG =================== */
+const ICON_INFO = '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
+const ICON_WARN = '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>';
+
+function tabs(active) {
+  const t = [['overview','Doanh Thu Đa Kênh & Lãi Gộp'],['ledger','Nhập Xuất Tồn & Lãi Gộp (ERP-05)'],['reorder','Đề Xuất Nhập Hàng Thông Minh (ERP-06)']];
+  return `<div class="tabs" role="tablist">${t.map(([k,l]) => `<button class="tab ${k===active?'on':''}" role="tab" aria-selected="${k===active}" ${k==='overview'?'disabled title="Không thuộc phạm vi mockup"':`data-goto="${k}"`}>${l}</button>`).join('')}</div>`;
+}
+
+function stateBlock(state, emptyTitle, emptyText, colspan) {
+  if (state === 'loading') {
+    const rows = [1,2,3,4].map(() => `<div style="display:flex;gap:16px;padding:14px 20px;border-top:1px solid var(--slate-100)"><div style="flex:2"><div class="sk" style="width:70%"></div><div class="sk" style="width:35%;margin-top:6px;height:9px"></div></div><div style="flex:1"><div class="sk"></div></div><div style="flex:1"><div class="sk"></div></div><div style="flex:1"><div class="sk"></div></div></div>`).join('');
+    return `<div aria-busy="true" aria-live="polite"><span style="position:absolute;left:-9999px">Đang tải dữ liệu…</span>${rows}</div>`;
+  }
+  if (state === 'empty') return `<div class="state"><div class="t">${emptyTitle}</div>${emptyText}</div>`;
+  if (state === 'error') return `<div class="state" role="alert"><div class="t err">Không tải được dữ liệu</div>Máy chủ không phản hồi hoặc mất kết nối. Số liệu chưa thay đổi.<div style="margin-top:12px"><button class="btn btn-ghost">Thử lại</button></div></div>`;
+  return '';
+}
+
+/* =================== MÀN 1: ĐỀ XUẤT NHẬP HÀNG =================== */
+function renderReorder(state) {
+  const p = REORDER.forecastPolicy, w = p.parameters.weights;
+  const policy = state === 'loading' || state === 'error' ? '' : `
+    <section class="card policy warn" aria-labelledby="fc-title">
+      <div class="ic">${ICON_INFO}</div>
+      <div style="min-width:0">
+        <h3 id="fc-title">Dự báo nhu cầu <span class="badge b-outline">Tham khảo – chưa áp dụng</span></h3>
+        <p>Cột <b>Đề xuất nhập</b> vẫn là số chính. Dòng “Dự báo” bên dưới chỉ để đối chiếu; các tham số đang là mặc định, chưa được chủ cửa hàng duyệt.</p>
+        <div class="params">
+          <span class="badge b-gray">Mức phục vụ ~95% (z = ${p.parameters.serviceLevelZ})</span>
+          <span class="badge b-gray">Chu kỳ đặt hàng ${p.parameters.reviewPeriodDays} ngày</span>
+          <span class="badge b-gray">Trọng số 7/30/90 ngày: ${w.join(' / ')}</span>
+          <span class="badge b-gray">Lead time: ${p.parameters.leadTimeBasis === 'P90' ? 'chậm nhất (P90)' : 'trung vị'}</span>
+        </div>
+        <details class="more"><summary>Cách tính và giới hạn (${p.limitations.length})</summary>
+          <div class="def">${esc(p.definition)}</div>
+          <ul>${p.limitations.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+        </details>
+      </div>
+    </section>`;
+
+  const head = `
+    <div class="card head">
+      <div><h2 class="h2">Đề Xuất Nhập Hàng Thông Minh</h2>
+        <p class="sub">Phân tích tốc độ bán (7/30/90 ngày), hàng đang chờ giao từ PO và dự báo số ngày còn tồn</p></div>
+      <label class="check"><input type="checkbox" checked /> Chỉ hiện sản phẩm cần nhập gấp</label>
+    </div>`;
+
+  if (state !== 'data') {
+    return tabs('reorder') + head + policy + `<div class="card">${stateBlock(state, 'Tất cả sản phẩm đều đủ tồn kho an toàn', 'Bỏ chọn “Chỉ hiện sản phẩm cần nhập gấp” để xem toàn bộ.')}</div>`;
+  }
+
+  const rows = REORDER.data.map((s, i) => {
+    const r = reliability(s.forecast);
+    return `
+    <tr class="row">
+      <td><div class="pname">${esc(s.name)}</div><div class="sku">${esc(s.sku)}</div></td>
+      <td class="c num" style="font-weight:700;color:${s.currentStock <= s.minStock ? 'var(--red-600)' : 'var(--slate-800)'}">${s.currentStock} ${esc(s.unit)}</td>
+      <td class="c num muted">${s.minStock} / ${s.targetStock}</td>
+      <td class="c num"><b>${s.sales30d}</b><span class="tiny">(${nf(s.dailyRunRate)}/ngày)</span></td>
+      <td class="c num" style="color:var(--amber-600);font-weight:600">${s.pendingPOQty > 0 ? '+' + s.pendingPOQty : '0'}</td>
+      <td class="c num"><span class="main-qty">${s.suggestedQty} ${esc(s.unit)}</span>${modelLine(s)}</td>
+      <td class="c num">${s.daysUntilStockout >= 999 ? 'An toàn' : s.daysUntilStockout + ' ngày'}</td>
+      <td class="c">${urgencyBadge(s.urgency)}</td>
+      <td><div>${esc(s.supplierName)}</div><div class="muted" style="font-size:11px">${leadTimeText(s)}</div></td>
+      <td class="c"><button class="link" aria-expanded="false" aria-controls="fc-${i}" data-toggle="fc-${i}">Xem dự báo</button><span class="tiny" style="margin-top:4px"><span class="badge ${r.cls}" style="font-size:10px">${r.label}</span></span></td>
+    </tr>
+    <tr class="detail" id="fc-${i}" hidden><td colspan="10">${forecastGrid(s)}</td></tr>`;
+  }).join('');
+
+  const cards = REORDER.data.map((s) => {
+    const r = reliability(s.forecast);
+    return `
+    <div class="mcard">
+      <div class="mrow"><div style="min-width:0"><div class="pname">${esc(s.name)}</div><div class="sku">${esc(s.sku)}</div></div>${urgencyBadge(s.urgency)}</div>
+      <div class="mgrid">
+        <div><div class="k">Đề xuất nhập</div><div class="main-qty num">${s.suggestedQty} ${esc(s.unit)}</div>${modelLine(s)}</div>
+        <div><div class="k">Tồn / min</div><div class="v num" style="color:${s.currentStock <= s.minStock ? 'var(--red-600)' : 'inherit'}">${s.currentStock} / ${s.minStock}</div><span class="tiny">Đang về: ${s.pendingPOQty}</span></div>
+        <div><div class="k">Bán 30 ngày</div><div class="v num">${s.sales30d}</div><span class="tiny">${nf(s.dailyRunRate)}/ngày · hết sau ${s.daysUntilStockout >= 999 ? '—' : s.daysUntilStockout + ' ngày'}</span></div>
+        <div><div class="k">Nhà cung cấp</div><div class="v">${esc(s.supplierName)}</div><span class="tiny" style="color:var(--slate-500)">${leadTimeText(s)}</span></div>
+      </div>
+      <details class="more"><summary>Dự báo tham khảo · <span class="badge ${r.cls}" style="font-size:10px">${r.label}</span></summary>${forecastGrid(s)}</details>
+    </div>`;
+  }).join('');
+
+  return tabs('reorder') + head + policy + `
+    <div class="card" style="overflow:hidden">
+      <div class="tbl-wrap"><table>
+        <thead><tr>
+          <th>Sản phẩm</th><th class="c">Tồn kho</th><th class="c">Tồn min / max</th><th class="c">Bán 30 ngày</th><th class="c">Đang đặt (PO)</th>
+          <th class="c" style="color:var(--blue-600)">Đề xuất nhập</th><th class="c">Dự kiến hết</th><th class="c">Mức độ khẩn</th><th>Nhà cung cấp · giao hàng</th><th class="c">Dự báo</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+      <div class="cards">${cards}</div>
+    </div>`;
+}
+
+/* =================== MÀN 2: LÃI GỘP THEO SẢN PHẨM =================== */
+const COST = {
+  ACTUAL:['Giá vốn thực tế','b-green','Mọi dòng bán đều có giá vốn chụp lúc bán.'],
+  PARTIAL_FALLBACK:['Có giá vốn ước tính','b-amber','Một số dòng dùng giá vốn hiện tại thay cho giá vốn lúc bán.'],
+  MISSING:['Thiếu giá vốn','b-red','Có dòng không có giá vốn (tính = 0) nên lãi gộp bị thổi phồng.'],
+  NO_SALES:['Không bán trong kỳ','b-gray','Không có dòng bán trong kỳ.'],
+};
+const costBadge = (s) => `<span class="badge ${COST[s][1]}" title="${COST[s][2]}">${COST[s][0]}</span>`;
+
+function profitCell(it) {
+  if (it.costStatus === 'NO_SALES' && it.revenue === 0) return '<span class="muted">—</span>';
+  const cls = it.grossProfit < 0 ? 'profit-neg' : 'profit-pos';
+  return it.reliable
+    ? `<span class="${cls}">${vnd(it.grossProfit)}</span>`
+    : `<span class="${cls} approx" title="Chưa đủ căn cứ cho KPI/hoa hồng">≈ ${vnd(it.grossProfit)}</span>`;
+}
+const marginCell = (it) => it.revenue > 0 ? `<span class="${it.reliable ? '' : 'approx'}" style="font-weight:700;color:var(--blue-600)">${it.reliable ? '' : '≈ '}${nf(it.grossMargin)}%</span>` : '<span class="muted">—</span>';
+const cogsCell = (it) => `${vnd(it.cogs)}${it.fallbackCogs ? `<span class="tiny" style="color:var(--amber-800)">gồm ${vnd(it.fallbackCogs)} ước tính</span>` : ''}${it.costStatus === 'MISSING' ? '<span class="tiny" style="color:var(--red-800)">có dòng giá vốn = 0</span>' : ''}`;
+
+function renderLedger(state) {
+  const sm = LEDGER.summary;
+  const head = `
+    <div class="card head">
+      <div><h2 class="h2">Báo Cáo Nhập Xuất Tồn & Lãi Gộp Sản Phẩm</h2>
+        <p class="sub">Tồn đầu kỳ, biến động nhập/xuất/kiểm kê, giá vốn và lợi nhuận gộp từng mặt hàng · 01/12 – 21/12/2026</p></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <label class="check"><input type="checkbox" /> Chỉ hiện SP chưa đủ căn cứ</label>
+        <button class="btn" style="background:var(--emerald-600);color:#fff">Xuất Excel Báo Cáo</button>
+      </div>
+    </div>`;
+
+  if (state !== 'data') {
+    return tabs('ledger') + head + `<div class="card">${stateBlock(state, 'Không có dữ liệu trong khoảng thời gian này', 'Thử chọn khoảng thời gian khác.')}</div>`;
+  }
+
+  const hasIssue = sm.fallbackCostLines + sm.missingCostLines > 0;
+  const trust = `
+    <section class="card policy ${hasIssue ? 'warn' : ''}" aria-labelledby="cost-title">
+      <div class="ic">${hasIssue ? ICON_WARN : ICON_INFO}</div>
+      <div style="min-width:0">
+        <h3 id="cost-title">${hasIssue ? `Lãi gộp của ${sm.unreliableProducts} sản phẩm chưa đủ căn cứ cho KPI/hoa hồng` : 'Giá vốn đầy đủ cho mọi dòng bán trong kỳ'}</h3>
+        ${hasIssue ? `<p>${sm.fallbackCostLines} dòng bán dùng giá vốn ước tính (${vnd(sm.totalFallbackCogs)}) · ${sm.missingCostLines} dòng bán thiếu giá vốn (tính = 0, lãi bị thổi phồng). Các số này được đánh dấu “≈” trong bảng.</p>` : ''}
+        <details class="more"><summary>Cách tính và giới hạn (${LEDGER.limitations.length})</summary>
+          <div class="def">${esc(LEDGER.definition)}</div>
+          <ul>${LEDGER.limitations.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+        </details>
+      </div>
+    </section>`;
+
+  const kpis = `
+    <div class="kpis">
+      <div class="kpi"><div class="k">Tồn đầu kỳ</div><div class="v num">${sm.totalOpeningStock}</div></div>
+      <div class="kpi"><div class="k" style="color:var(--emerald-600)">Nhập trong kỳ</div><div class="v num" style="color:var(--emerald-600)">+${sm.totalImports}</div></div>
+      <div class="kpi"><div class="k" style="color:var(--red-600)">Xuất trong kỳ</div><div class="v num" style="color:var(--red-600)">-${sm.totalExports}</div></div>
+      <div class="kpi"><div class="k" style="color:var(--blue-600)">Tồn cuối kỳ</div><div class="v num" style="color:var(--blue-600)">${sm.totalClosingStock}</div></div>
+      <div class="kpi"><div class="k">Doanh thu thuần</div><div class="v num">${vnd(sm.totalRevenue)}</div></div>
+      <div class="kpi"><div class="k" style="color:var(--emerald-600)">Lãi gộp (${hasIssue ? '≈ ' : ''}${nf(sm.overallGrossMargin)}%)</div>
+        <div class="v num ${hasIssue ? 'approx' : ''}" style="color:var(--emerald-600)">${hasIssue ? '≈ ' : ''}${vnd(sm.totalGrossProfit)}</div>
+        <div class="h">Giá vốn: ${vnd(sm.totalActualCogs)} thực tế${sm.totalFallbackCogs ? ` + ${vnd(sm.totalFallbackCogs)} ước tính` : ''}</div></div>
+    </div>`;
+
+  const rows = LEDGER.data.map((it) => `
+    <tr class="row">
+      <td><div class="pname">${esc(it.name)}</div><div class="sku">${esc(it.sku)}</div></td>
+      <td class="muted">${esc(it.category)}</td>
+      <td class="r num">${vnd(it.costPrice)}</td>
+      <td class="c num">${it.openingStock}</td>
+      <td class="c num" style="color:var(--emerald-600);font-weight:700">+${it.importQty}</td>
+      <td class="c num" style="color:var(--red-600);font-weight:700">-${it.exportQty}</td>
+      <td class="c num" style="color:var(--amber-600)">${it.adjustQty}</td>
+      <td class="c num" style="color:var(--blue-600);font-weight:800">${it.closingStock}</td>
+      <td class="r num">${vnd(it.revenue)}</td>
+      <td class="r num muted">${cogsCell(it)}</td>
+      <td class="r num">${profitCell(it)}</td>
+      <td class="c num">${marginCell(it)}</td>
+      <td class="c">${costBadge(it.costStatus)}</td>
+    </tr>`).join('');
+
+  const cards = LEDGER.data.map((it) => `
+    <div class="mcard">
+      <div class="mrow"><div style="min-width:0"><div class="pname">${esc(it.name)}</div><div class="sku">${esc(it.sku)} · ${esc(it.category)}</div></div>${costBadge(it.costStatus)}</div>
+      <div class="mgrid">
+        <div><div class="k">Doanh thu</div><div class="v num">${vnd(it.revenue)}</div></div>
+        <div><div class="k">Lãi gộp</div><div class="v num">${profitCell(it)}</div><span class="tiny">Biên: ${marginCell(it)}</span></div>
+        <div><div class="k">Giá vốn (COGS)</div><div class="v num">${cogsCell(it)}</div></div>
+        <div><div class="k">Tồn đầu → cuối</div><div class="v num">${it.openingStock} → <span style="color:var(--blue-600)">${it.closingStock}</span></div><span class="tiny">+${it.importQty} / -${it.exportQty} / KK ${it.adjustQty}</span></div>
+      </div>
+    </div>`).join('');
+
+  return tabs('ledger') + head + trust + kpis + `
+    <div class="card" style="overflow:hidden">
+      <div class="tbl-wrap"><table>
+        <thead><tr>
+          <th>Mã SKU & Tên sản phẩm</th><th>Danh mục</th><th class="r">Giá vốn</th><th class="c">Đầu kỳ</th><th class="c" style="color:var(--emerald-600)">Nhập</th>
+          <th class="c" style="color:var(--red-600)">Xuất</th><th class="c" style="color:var(--amber-600)">Kiểm kê</th><th class="c" style="color:var(--blue-600)">Cuối kỳ</th>
+          <th class="r">Doanh thu</th><th class="r">Giá vốn (COGS)</th><th class="r" style="color:var(--emerald-600)">Lãi gộp</th><th class="c">Biên lãi</th><th class="c">Nguồn giá vốn</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+      <div class="cards">${cards}</div>
+    </div>`;
+}
+
+/* =================== ĐIỀU KHIỂN MOCKUP =================== */
+const ui = { screen:'reorder', frame:'desktop', state:'data' };
+function render() {
+  document.getElementById('frame').classList.toggle('mobile', ui.frame === 'mobile');
+  document.getElementById('app').innerHTML = ui.screen === 'reorder' ? renderReorder(ui.state) : renderLedger(ui.state);
+  document.querySelectorAll('.seg').forEach((g) => g.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(ui[g.dataset.group] === b.dataset.v))));
+}
+document.addEventListener('click', (e) => {
+  const seg = e.target.closest('.seg button');
+  if (seg) { ui[seg.parentElement.dataset.group] = seg.dataset.v; return render(); }
+  const go = e.target.closest('[data-goto]');
+  if (go) { ui.screen = go.dataset.goto; return render(); }
+  const t = e.target.closest('[data-toggle]');
+  if (t) {
+    const row = document.getElementById(t.dataset.toggle);
+    row.hidden = !row.hidden;
+    t.setAttribute('aria-expanded', String(!row.hidden));
+    t.textContent = row.hidden ? 'Xem dự báo' : 'Thu gọn';
+  }
+});
+render();
+</script>
+</body>
+</html>
