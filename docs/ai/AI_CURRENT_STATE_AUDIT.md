@@ -120,6 +120,31 @@ Mức độ: **Critical / High / Medium / Low**. "Đã sửa" nghĩa là có cod
 - Chỉ `warehouses.service.ts` ghi `WarehouseStock` (chuyển kho). Bán hàng, nhập hàng, kiểm kê, trả hàng chỉ ghi tồn tổng.
 - **🔎** `receiveTransfer` ghi DAMAGE cho hao hụt nhưng không trừ tồn tổng.
 - **Phụ thuộc:** quyết định kinh doanh còn mở (TASK-016: có dùng nhiều kho không?). Nếu chỉ một kho thì nên giữ `SINGLE_WAREHOUSE_MODE` và ẩn tồn theo kho.
+- **Bản đồ tương thích (nghiên cứu chỉ đọc 21/12, phiên chính đã xác minh các điểm chính):**
+  - Cờ `SINGLE_WAREHOUSE_MODE` chỉ chặn tạo kho và tạo phiếu chuyển; không luồng tồn nào đọc cờ. **Trước 21/12, thiếu biến môi trường = đa kho** (`.env` local không đặt), nay mặc định một kho.
+  - `WarehouseStock` (unique `{warehouse, product}`) chưa bao giờ được backfill. Kho mặc định (`isDefault`) được tự tạo, nhưng không có dòng tồn nào, nên xuất chuyển kho từ kho tổng sẽ thất bại.
+  - Các luồng chỉ đổi tồn tổng (qua `ProductsService.deductStock`/`updateStock`/`setStock`), không đổi `WarehouseStock` và không có trường kho trên chứng từ hay DTO:
+    - POS: bán, trả.
+    - Online: checkout, hủy/hoàn (cả GHN webhook và cron).
+    - Kênh sàn: tạo/hủy (CHN-STK-01 đã thêm trừ/hoàn tồn tổng).
+    - Nhập hàng, trả NCC, duyệt kiểm kê, nhập/xuất tay, tồn đầu kỳ.
+  - Chuyển kho (xuất/nhận/hủy) chỉ đổi `WarehouseStock` và ghi sổ kho có `stockBefore/After` là số dư theo kho. `reserveStock`/`releaseStock` không có nơi gọi.
+  - Đã sửa 21/12 (UNIT TESTED):
+    - Báo cáo nhập-xuất-tồn và `reconcileStockWithLedger` dùng chung bộ lọc `inventory-ledger.util.ts`: loại TRANSFER_*, `-VAR` và `TRF-…-CANCEL`. Trước đây đối soát sổ kho cộng cả dòng chuyển kho nên báo lệch giả.
+    - Mặc định một kho.
+  - **Việc tối thiểu trước khi bật đa kho (DI-04):**
+    1. Helper cập nhật `WarehouseStock` cùng session cạnh mọi lệnh đổi tồn tổng (mặc định kho `isDefault`).
+    2. Backfill tồn hiện tại vào kho mặc định (S3, cần duyệt).
+    3. Thêm trường kho cho POS (theo ca/quầy), Order, GoodsReceipt, PurchaseReturn, StockAudit, DTO nhập/xuất tay.
+    4. Đối soát Σ `WarehouseStock` = tồn tổng theo sản phẩm.
+    5. Quyết định hao hụt vận chuyển có trừ tồn tổng không.
+  - **🔑 Câu hỏi nghiệp vụ:**
+    - POS bán từ kho nào (cửa hàng / mặc định / theo quầy)?
+    - Đơn online/sàn xuất từ một kho hay định tuyến?
+    - Trả hàng và nhập hàng vào kho nào?
+    - Kiểm kê theo từng kho hay toàn bộ?
+    - Hàng hỏng có kho cách ly riêng không?
+    - Hao hụt vận chuyển có giảm tồn tổng không?
 
 ### DI-05: Đề xuất nhập hàng chỉ tính tốc độ bán POS · High · ✅ (đã sửa 21/12, unit)
 - `getReorderSuggestions()` chỉ đọc `posOrderModel`, bỏ qua đơn Web/Mobile. Thời gian giao gắn cứng 3 ngày; không có tồn an toàn; chưa dùng số liệu 7 và 90 ngày.

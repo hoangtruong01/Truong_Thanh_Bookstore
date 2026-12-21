@@ -120,27 +120,9 @@ export interface DashboardNotificationItem {
   meta?: Record<string, unknown>;
 }
 
-/**
- * Phiếu kho có làm đổi TỒN TỔNG (Inventory.currentStock) không.
- * Chuyển kho và hao hụt vận chuyển chỉ ghi vào tồn theo kho (WarehouseStock) — DI-04.
- */
-export function affectsTotalStock(tx: {
-  type?: string;
-  reference?: string;
-}): boolean {
-  if (
-    tx.type === InventoryTransactionType.TRANSFER_IN ||
-    tx.type === InventoryTransactionType.TRANSFER_OUT
-  )
-    return false;
-  if (
-    tx.type === InventoryTransactionType.DAMAGE &&
-    typeof tx.reference === 'string' &&
-    tx.reference.endsWith('-VAR')
-  )
-    return false;
-  return true;
-}
+// DI-04: dùng chung với InventoryService.reconcileStockWithLedger (giữ export cũ)
+export { affectsTotalStock } from '../inventory/inventory-ledger.util';
+import { affectsTotalStock } from '../inventory/inventory-ledger.util';
 
 @Injectable()
 export class ReportsService {

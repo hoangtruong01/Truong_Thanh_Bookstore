@@ -29,7 +29,15 @@ describe('WarehousesService (INV-02: Multi-Warehouse & Stock Transfers)', () => 
   const mockWarehouseBId = new Types.ObjectId();
   const mockProductId = new Types.ObjectId();
 
+  // DI-04: mặc định hệ thống là một kho; các test luồng đa kho phải bật đa kho rõ ràng.
+  const envBeforeSuite = process.env.SINGLE_WAREHOUSE_MODE;
+  afterAll(() => {
+    if (envBeforeSuite === undefined) delete process.env.SINGLE_WAREHOUSE_MODE;
+    else process.env.SINGLE_WAREHOUSE_MODE = envBeforeSuite;
+  });
+
   beforeEach(async () => {
+    process.env.SINGLE_WAREHOUSE_MODE = 'false';
     mockSession = {
       startTransaction: jest.fn(),
       commitTransaction: jest.fn(),
@@ -584,7 +592,8 @@ describe('WarehousesService (INV-02: Multi-Warehouse & Stock Transfers)', () => 
     const originalEnv = process.env.SINGLE_WAREHOUSE_MODE;
 
     afterEach(() => {
-      process.env.SINGLE_WAREHOUSE_MODE = originalEnv;
+      if (originalEnv === undefined) delete process.env.SINGLE_WAREHOUSE_MODE;
+      else process.env.SINGLE_WAREHOUSE_MODE = originalEnv;
     });
 
     it('should return warehouse mode configuration', async () => {
@@ -605,6 +614,21 @@ describe('WarehousesService (INV-02: Multi-Warehouse & Stock Transfers)', () => 
       expect(mode.singleWarehouseMode).toBe(true);
       expect(mode.defaultWarehouse.code).toBe('KHO-TONG');
       expect(mode.message).toContain('chế độ Đơn kho');
+    });
+
+    it('DI-04: thiếu biến môi trường → mặc định một kho; chỉ false/0 mới tắt', () => {
+      delete process.env.SINGLE_WAREHOUSE_MODE;
+      expect(service.isSingleWarehouseMode()).toBe(true);
+      process.env.SINGLE_WAREHOUSE_MODE = '';
+      expect(service.isSingleWarehouseMode()).toBe(true);
+      process.env.SINGLE_WAREHOUSE_MODE = 'false';
+      expect(service.isSingleWarehouseMode()).toBe(false);
+      process.env.SINGLE_WAREHOUSE_MODE = '0';
+      expect(service.isSingleWarehouseMode()).toBe(false);
+      process.env.SINGLE_WAREHOUSE_MODE = ' FALSE ';
+      expect(service.isSingleWarehouseMode()).toBe(false);
+      process.env.SINGLE_WAREHOUSE_MODE = 'true';
+      expect(service.isSingleWarehouseMode()).toBe(true);
     });
 
     it('should reject createWarehouse when SINGLE_WAREHOUSE_MODE is enabled', async () => {

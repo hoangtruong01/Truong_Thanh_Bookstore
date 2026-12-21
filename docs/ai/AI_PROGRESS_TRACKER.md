@@ -23,7 +23,9 @@
 - DI-12-PER (21/12): ngày VN cho growth `day` + gom khách mới; jest chạy TZ=UTC. Jest 136 suites/1598 tests PASS.
 - CHN-STK-01 (21/12): đơn TikTok lưu đúng schema + trừ/hoàn tồn trong transaction; lifecycle không cộng tồn cho đơn sàn cũ. Jest 138 suites/1635 tests PASS.
 - WF-TIME-01a (21/12): chấm công nền tảng (subagent triển khai, phiên chính review + sửa 2 lỗi: race nhập tay trùng giờ, duyệt khi thiếu hồ sơ). Jest 138 suites/1636 tests PASS.
-- **Tiếp theo:** WF-TIME-01b (ca/đi muộn/nghỉ phép/tăng ca/điều chỉnh), DI-04 bước an toàn (mặc định một kho), sửa `affectsTotalStock` cho `-CANCEL` và `reconcileStockWithLedger`.
+- DI-04 bước an toàn (21/12): mặc định một kho; bộ lọc sổ kho dùng chung cho báo cáo + đối soát. Jest 139 suites/1657 tests PASS.
+- Song song: WF-TIME-01b (agent, worktree riêng); tab bên cạnh làm DI-TX-01 (fail-closed trả NCC/kiểm kê) + SEC-CHN-01 (mã hóa token kênh) trong worktree `../tt-peer`, phiên chính review + cherry-pick.
+- **Tiếp theo:** review/tích hợp các nhánh trên; WF-TIME-01c (nghỉ phép, tăng ca); AI-TOOL-02.
 - **CI:** `ci.yml` đã chạy Mongo replica set thật và `npm run test:e2e` (mọi `test/*.e2e-spec.ts`); mẫu: `backend/test/sprint4-regression.e2e-spec.ts`. Local: Docker daemon tắt, không có mongod → BLOCKED.
 - **SEC-HIST-01 (audit repo 21/12):** HEAD sạch; bí mật chỉ còn trong lịch sử (`0fd5bc4`, `bd09e67`, đã có trên GitHub và GitLab). CI có gitleaks quét toàn lịch sử. Việc cần chủ dự án: đổi mật khẩu Atlas + rà IP allowlist/log, revoke key Google, cập nhật secret deploy; viết lại lịch sử cần duyệt force-push (tùy chọn sau khi đã rotate).
 

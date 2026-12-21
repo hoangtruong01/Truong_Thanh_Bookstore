@@ -1,3 +1,4 @@
+import { WAREHOUSE_ONLY_LEDGER_NOR } from './inventory-ledger.util';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-unsafe-call */
@@ -629,6 +630,9 @@ describe('InventoryService — Comprehensive Ledger & Consistency Tests', () => 
             difference: 5,
           }),
         );
+        // DI-04: dòng chỉ đổi tồn theo kho (chuyển kho) bị loại khỏi tổng sổ kho
+        const [pipeline] = transactionModel.aggregate.mock.calls[0];
+        expect(pipeline[0].$match.$nor).toBe(WAREHOUSE_ONLY_LEDGER_NOR);
       });
     });
 

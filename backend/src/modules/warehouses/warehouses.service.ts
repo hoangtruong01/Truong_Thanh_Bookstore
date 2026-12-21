@@ -37,6 +37,7 @@ import {
   InventoryTransactionType,
 } from '../../common/enums';
 import { PaginatedResult, paginate } from '../../common/dto/pagination.dto';
+import { parseSingleWarehouseMode } from '../../config/configuration';
 
 @Injectable()
 export class WarehousesService {
@@ -69,8 +70,8 @@ export class WarehousesService {
     if (fromConfig !== undefined && fromConfig !== null) {
       return fromConfig === true || fromConfig === 'true' || fromConfig === '1';
     }
-    const envVal = process.env.SINGLE_WAREHOUSE_MODE;
-    return envVal === 'true' || envVal === '1';
+    // DI-04: thiếu cấu hình → một kho (fail-safe), giống config/configuration.ts
+    return parseSingleWarehouseMode(process.env.SINGLE_WAREHOUSE_MODE);
   }
 
   /**

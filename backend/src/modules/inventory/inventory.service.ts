@@ -24,6 +24,7 @@ import {
 } from './dto/inventory.dto';
 import { ProductsService } from '../products/products.service';
 import { InventoryStatus, InventoryTransactionType } from '../../common/enums';
+import { WAREHOUSE_ONLY_LEDGER_NOR } from './inventory-ledger.util';
 import { PaginatedResult, paginate } from '../../common/dto/pagination.dto';
 
 @Injectable()
@@ -323,8 +324,10 @@ export class InventoryService {
       txMatch.product = new Types.ObjectId(productId);
     }
 
+    // DI-04: chỉ cộng các phiếu làm đổi tồn tổng; dòng chuyển kho/hao hụt chuyển kho/
+    // hủy chuyển kho chỉ đổi tồn theo kho → nếu cộng sẽ báo lệch giả.
     const ledgerAggregation = await this.transactionModel.aggregate([
-      { $match: txMatch },
+      { $match: { ...txMatch, $nor: WAREHOUSE_ONLY_LEDGER_NOR } },
       {
         $group: {
           _id: '$product',

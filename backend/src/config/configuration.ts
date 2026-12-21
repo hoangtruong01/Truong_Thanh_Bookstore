@@ -1,3 +1,14 @@
+/**
+ * DI-04: mặc định CHẾ ĐỘ MỘT KHO (fail-safe). Chỉ tắt khi đặt rõ `false`/`0`.
+ * Lý do: mọi luồng bán/nhập/trả/kiểm kê chỉ cập nhật tồn tổng, không cập nhật
+ * WarehouseStock; bật đa kho khi chưa xong DI-04 làm tồn theo kho sai. Trước đây
+ * thiếu biến môi trường = đa kho.
+ */
+export function parseSingleWarehouseMode(raw: string | undefined): boolean {
+  const value = (raw ?? '').trim().toLowerCase();
+  return !(value === 'false' || value === '0');
+}
+
 export default () => ({
   nodeEnv: process.env.NODE_ENV || 'development',
   port: parseInt(process.env.PORT || '3000', 10),
@@ -15,9 +26,9 @@ export default () => ({
   cors: {
     frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
   },
-  singleWarehouseMode:
-    process.env.SINGLE_WAREHOUSE_MODE === 'true' ||
-    process.env.SINGLE_WAREHOUSE_MODE === '1',
+  singleWarehouseMode: parseSingleWarehouseMode(
+    process.env.SINGLE_WAREHOUSE_MODE,
+  ),
   authLockout: {
     maxAttempts: parseInt(process.env.AUTH_LOCKOUT_MAX_ATTEMPTS || '10', 10),
     durationSeconds: parseInt(
