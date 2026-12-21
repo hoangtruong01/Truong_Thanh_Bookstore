@@ -6,6 +6,7 @@ import {
   Optional,
   Logger,
 } from '@nestjs/common';
+import { vnRangeStart, vnRangeEnd } from '../../common/utils/date-range.util';
 import { InjectModel, InjectConnection } from '@nestjs/mongoose';
 import { Model, Types, Connection, ClientSession } from 'mongoose';
 import {
@@ -378,12 +379,8 @@ export class GoodsReceiptsService {
 
     if (startDate || endDate) {
       filter.createdAt = {};
-      if (startDate) filter.createdAt.$gte = new Date(startDate);
-      if (endDate) {
-        const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
-        filter.createdAt.$lte = end;
-      }
+      if (startDate) filter.createdAt.$gte = vnRangeStart(startDate);
+      if (endDate) filter.createdAt.$lte = vnRangeEnd(endDate);
     }
 
     const [items, total] = await Promise.all([

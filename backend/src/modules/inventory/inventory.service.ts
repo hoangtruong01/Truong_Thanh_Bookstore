@@ -6,6 +6,7 @@ import {
   InternalServerErrorException,
   Logger,
 } from '@nestjs/common';
+import { vnRangeStart, vnRangeEnd } from '../../common/utils/date-range.util';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model, Types } from 'mongoose';
 import * as ExcelJS from 'exceljs';
@@ -930,18 +931,12 @@ export class InventoryService {
 
     if (query?.startDate || query?.endDate) {
       filter.createdAt = {};
-      if (query.startDate) {
-        const start = new Date(query.startDate);
-        if (!isNaN(start.getTime())) {
-          filter.createdAt.$gte = start;
-        }
+      // DI-12: biên ngày theo giờ Việt Nam; giữ hành vi cũ bỏ qua ngày không hợp lệ.
+      if (query.startDate && !isNaN(new Date(query.startDate).getTime())) {
+        filter.createdAt.$gte = vnRangeStart(query.startDate);
       }
-      if (query.endDate) {
-        const end = new Date(query.endDate);
-        if (!isNaN(end.getTime())) {
-          end.setHours(23, 59, 59, 999);
-          filter.createdAt.$lte = end;
-        }
+      if (query.endDate && !isNaN(new Date(query.endDate).getTime())) {
+        filter.createdAt.$lte = vnRangeEnd(query.endDate);
       }
       if (Object.keys(filter.createdAt).length === 0) {
         delete filter.createdAt;

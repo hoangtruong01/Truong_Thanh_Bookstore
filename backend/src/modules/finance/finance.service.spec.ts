@@ -1869,8 +1869,13 @@ describe('FinanceService', () => {
         startDate: '2026-05-01',
         endDate: '2026-05-31',
       });
-      expect(filter.postedAt.$gte).toEqual(new Date('2026-05-01'));
-      expect(filter.postedAt.$lte).toBeDefined();
+      // DI-12: trọn ngày theo giờ Việt Nam (00:00 VN = 17:00Z hôm trước).
+      expect(filter.postedAt.$gte).toEqual(
+        new Date('2026-04-30T17:00:00.000Z'),
+      );
+      expect(filter.postedAt.$lte).toEqual(
+        new Date('2026-05-31T16:59:59.999Z'),
+      );
     });
 
     it('CASH-T04: Search theo mã phiếu/đối tác -> Shared builder tạo $or search regex', () => {

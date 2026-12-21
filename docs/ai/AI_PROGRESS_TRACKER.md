@@ -15,7 +15,8 @@
 - **PROC-01 (21/12):** lead time NCC từ PO ↔ phiếu nhập (`reports/lead-time/`), endpoint `GET /reports/supplier-lead-times`, hiển thị trong đề xuất nhập với `leadTimeSource` HISTORY/DEFAULT. Tham số qua env (chưa duyệt). 8 test hàm thuần + 1 test tích hợp đề xuất nhập; jest toàn bộ PASS 130 suites / 1547 tests; build PASS.
 - **Integration Mongo (21/12):** `backend/test/data-integrity.e2e-spec.ts` (4 test: DI-11 đảo + retry key, 5 đảo đồng thời, thu → đảo → hủy công nợ với dư nợ; đề xuất nhập với đơn online đã ghi nhận/hủy/COD, PO quy đổi đơn vị, lead time). CI tự chạy qua `npm run test:e2e` (job backend-ci, mongo:7 rs0). Local: biên dịch OK, chạy **BLOCKED** (ECONNREFUSED 127.0.0.1:27017). Chưa push nên **chưa có bằng chứng CI** → các mục vẫn TESTED (unit), không VERIFIED.
 - **DI-11-DATA (21/12):** audit chỉ đọc + dry-run `GET /finance/audits/reversal-debt` (`finance/services/reversal-debt-audit*.ts`, 2 test). Kế hoạch backup/sửa/rollback ở runbook §5. Không ghi dữ liệu; script sửa chỉ viết khi có danh sách được duyệt.
-- **Tiếp theo:** DI-12 (chia nhỏ), INV-FC-01.
+- **DI-12 (21/12):** chia thành TZ / RND / VAL / PER / COMPAT (backlog). DI-12-TZ xong: `vnRangeStart/vnRangeEnd` thay 9 bộ lọc dùng giờ server; CASH-T03 cập nhật theo giờ VN (hành vi đổi có chủ đích). jest 132 suites / 1554 tests PASS, build PASS.
+- **Tiếp theo:** DI-12-VAL, DI-12-RND, rồi INV-FC-01.
 - **CI:** `ci.yml` đã chạy Mongo replica set thật và `npm run test:e2e` (mọi `test/*.e2e-spec.ts`); mẫu: `backend/test/sprint4-regression.e2e-spec.ts`. Local: Docker daemon tắt, không có mongod → BLOCKED.
 - **SEC-HIST-01 (audit repo 21/12):** HEAD sạch; bí mật chỉ còn trong lịch sử (`0fd5bc4`, `bd09e67`, đã có trên GitHub và GitLab). CI có gitleaks quét toàn lịch sử. Việc cần chủ dự án: đổi mật khẩu Atlas + rà IP allowlist/log, revoke key Google, cập nhật secret deploy; viết lại lịch sử cần duyệt force-push (tùy chọn sau khi đã rotate).
 

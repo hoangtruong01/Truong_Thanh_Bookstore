@@ -37,3 +37,50 @@ export function assertValidDateOrder(start?: Date, end?: Date): void {
     );
   }
 }
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseInstant(value: string | Date, label: string): Date {
+  const d = value instanceof Date ? new Date(value.getTime()) : new Date(value);
+  if (!Number.isFinite(d.getTime())) {
+    throw new BadRequestException(`${label} không hợp lệ`);
+  }
+  return d;
+}
+
+/**
+ * DI-12: biên dưới của bộ lọc theo ngày, không phụ thuộc múi giờ của server.
+ * - 'YYYY-MM-DD' → 00:00:00.000 giờ Việt Nam của ngày đó.
+ * - Chuỗi/Date có giờ → giữ nguyên thời điểm.
+ * Rỗng → undefined; không hợp lệ → 400.
+ */
+export function vnRangeStart(
+  value?: string | Date | null,
+  label = 'Ngày bắt đầu',
+): Date | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value === 'string' && DATE_ONLY.test(value.trim())) {
+    return parseVnDayStart(value.trim());
+  }
+  return parseInstant(value, label);
+}
+
+/**
+ * DI-12: biên trên của bộ lọc theo ngày (gồm trọn ngày cuối), không phụ thuộc
+ * múi giờ của server. Thay cho `new Date(x).setHours(23, 59, 59, 999)` (theo giờ
+ * server: trên server UTC lấn 7 tiếng sang ngày hôm sau giờ VN).
+ * - 'YYYY-MM-DD' → 23:59:59.999 giờ Việt Nam của ngày đó.
+ * - Chuỗi/Date có giờ → 23:59:59.999 giờ Việt Nam của ngày chứa thời điểm đó.
+ */
+export function vnRangeEnd(
+  value?: string | Date | null,
+  label = 'Ngày kết thúc',
+): Date | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value === 'string' && DATE_ONLY.test(value.trim())) {
+    return parseVnDayEnd(value.trim());
+  }
+  const t = parseInstant(value, label).getTime() + VN_OFFSET_MS;
+  const vnDayStart = t - (((t % DAY_MS) + DAY_MS) % DAY_MS);
+  return new Date(vnDayStart - VN_OFFSET_MS + DAY_MS - 1);
+}

@@ -77,6 +77,8 @@ import {
   assertValidDateOrder,
   parseVnDayEnd,
   parseVnDayStart,
+  vnRangeStart,
+  vnRangeEnd,
 } from '../../common/utils/date-range.util';
 import { isProductionRuntime } from '../../config/runtime-env';
 import { POSPaymentMovement } from './schemas/pos-order.schema';
@@ -2247,12 +2249,8 @@ export class PosService {
 
     if (query.fromDate || query.toDate) {
       filter.createdAt = {};
-      if (query.fromDate) filter.createdAt.$gte = new Date(query.fromDate);
-      if (query.toDate) {
-        const end = new Date(query.toDate);
-        end.setHours(23, 59, 59, 999);
-        filter.createdAt.$lte = end;
-      }
+      if (query.fromDate) filter.createdAt.$gte = vnRangeStart(query.fromDate);
+      if (query.toDate) filter.createdAt.$lte = vnRangeEnd(query.toDate);
     }
 
     const orders = await this.posOrderModel

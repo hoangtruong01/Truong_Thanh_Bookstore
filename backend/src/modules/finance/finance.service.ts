@@ -55,7 +55,11 @@ import {
   rethrowIfTransactionUnsupported,
   rethrowIfWriteConflict,
 } from '../../common/utils/transaction.util';
-import { assertValidDateOrder } from '../../common/utils/date-range.util';
+import {
+  assertValidDateOrder,
+  vnRangeStart,
+  vnRangeEnd,
+} from '../../common/utils/date-range.util';
 
 /**
  * DI-11: Công nợ được khôi phục khi hoàn đảo phiếu chi trả NCC hoặc phiếu thu
@@ -1062,23 +1066,11 @@ export class FinanceService {
 
     if (query.startDate || query.endDate) {
       filter.postedAt = {};
-      let start: Date | undefined;
-      let end: Date | undefined;
-      if (query.startDate) {
-        start = new Date(query.startDate);
-        if (!Number.isFinite(start.getTime())) {
-          throw new BadRequestException('Ngày bắt đầu không hợp lệ');
-        }
-        filter.postedAt.$gte = start;
-      }
-      if (query.endDate) {
-        end = new Date(query.endDate);
-        if (!Number.isFinite(end.getTime())) {
-          throw new BadRequestException('Ngày kết thúc không hợp lệ');
-        }
-        end.setHours(23, 59, 59, 999);
-        filter.postedAt.$lte = end;
-      }
+      // DI-12: biên ngày theo giờ Việt Nam, không phụ thuộc múi giờ server.
+      const start = vnRangeStart(query.startDate);
+      if (start) filter.postedAt.$gte = start;
+      const end = vnRangeEnd(query.endDate);
+      if (end) filter.postedAt.$lte = end;
       assertValidDateOrder(start, end);
     }
 
@@ -1488,12 +1480,8 @@ export class FinanceService {
 
     if (dueDateFrom || dueDateTo) {
       filter.dueDate = {};
-      if (dueDateFrom) filter.dueDate.$gte = new Date(dueDateFrom);
-      if (dueDateTo) {
-        const end = new Date(dueDateTo);
-        end.setHours(23, 59, 59, 999);
-        filter.dueDate.$lte = end;
-      }
+      if (dueDateFrom) filter.dueDate.$gte = vnRangeStart(dueDateFrom);
+      if (dueDateTo) filter.dueDate.$lte = vnRangeEnd(dueDateTo);
     }
 
     const [items, total] = await Promise.all([
@@ -2247,12 +2235,8 @@ export class FinanceService {
 
     if (dueDateFrom || dueDateTo) {
       filter.dueDate = {};
-      if (dueDateFrom) filter.dueDate.$gte = new Date(dueDateFrom);
-      if (dueDateTo) {
-        const end = new Date(dueDateTo);
-        end.setHours(23, 59, 59, 999);
-        filter.dueDate.$lte = end;
-      }
+      if (dueDateFrom) filter.dueDate.$gte = vnRangeStart(dueDateFrom);
+      if (dueDateTo) filter.dueDate.$lte = vnRangeEnd(dueDateTo);
     }
 
     const [items, total] = await Promise.all([
