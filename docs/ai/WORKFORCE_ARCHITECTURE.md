@@ -17,6 +17,8 @@ Tất cả dưới `/api/workforce`, JWT + RolesGuard. Chỉ ADMIN/SUPER_ADMIN �
 | `PUT /attributions/:sourceType/:sourceId` | Lưu DRAFT với allocations `{employeeId, shareBps}`, accountManagerId tùy chọn, reason, expectedRevision (0 để tạo) |
 | `POST /attributions/:sourceType/:sourceId/approve` | Quản trị xác nhận policyReference đã được chủ cửa hàng duyệt, reason và expectedRevision. Không phải engine quản lý chính sách; không có tỷ lệ mặc định |
 | `GET /attribution-history/:id` | Lịch sử theo ID record attribution, chỉ quản trị |
+| `POST /attendance/me/clock-in`, `POST /attendance/me/clock-out`, `GET /attendance/me` | STAFF/ADMIN/SUPER_ADMIN; nhân viên lấy từ JWT, giờ server, `workDate` = ngày VN của giờ vào; ra quá 24h → nhập tay |
+| `GET /attendance`, `POST /attendance`, `POST /attendance/:id/review`, `GET /attendance/:id/history` | Quản trị: danh sách (≤93 ngày), nhập tay có lý do (chặn trùng giờ, không ở tương lai, trong thời gian làm việc), duyệt/từ chối với expectedRevision; cấm tự duyệt (SUPER_ADMIN được miễn cho cửa hàng một chủ) |
 
 Draft không tính là doanh số đã phân bổ. Sửa approved tạo draft cần duyệt lại, audit giữ snapshot trước/sau. `lockedAt` dành cho kỳ đóng trong tương lai, không cho client ghi; record có khóa bị từ chối sửa. Chưa có engine đóng kỳ hoặc tính tiền dựa trên attribution.
 Employee phải nằm trong khoảng joinedOn/endedOn ở ngày tạo đơn (giờ Việt Nam); không kiểm trạng thái hiện tại để loại oan nhân viên đã nghỉ khỏi lịch sử bán. Phân bổ 0 người được phép để ghi nhận hủy phân bổ có lịch sử; không quá 20 người hoặc 100%.

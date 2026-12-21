@@ -6,6 +6,7 @@
  *  - DI-05 / DI-06: truy vấn đơn online "đã ghi nhận" trong đề xuất nhập chạy đúng trên Mongo.
  *  - PROC-01: lead time NCC từ PO ↔ phiếu nhập.
  *  - DI-12-COMPAT: biểu thức audit số tiền lẻ chạy đúng trên Mongo thật.
+ *  - WF-TIME-01a: index duy nhất lượt chấm công OPEN và tuần tự hóa nhập tay trùng giờ.
  *
  * Mỗi lần chạy dùng database riêng (hậu tố thời gian) và chỉ xóa database do chính test tạo.
  */
@@ -67,6 +68,18 @@ import {
 import { ReportsService } from '../src/modules/reports/reports.service';
 import { SupplierLeadTimeService } from '../src/modules/reports/lead-time/supplier-lead-time.service';
 import { NonIntegerMoneyAuditService } from '../src/modules/finance/services/non-integer-money-audit.service';
+import { AttendanceService } from '../src/modules/workforce/attendance.service';
+import {
+  AttendanceRecord,
+  AttendanceRecordSchema,
+} from '../src/modules/workforce/schemas/attendance.schema';
+import {
+  Employee,
+  EmployeeSchema,
+  EmploymentStatus,
+  WorkforceAudit,
+  WorkforceAuditSchema,
+} from '../src/modules/workforce/schemas/workforce.schema';
 
 jest.setTimeout(60000);
 
@@ -97,6 +110,9 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
       [POSOrder.name, POSOrderSchema],
       // Đăng ký để populate('category') không lỗi MissingSchemaError.
       [Category.name, CategorySchema],
+      [Employee.name, EmployeeSchema],
+      [AttendanceRecord.name, AttendanceRecordSchema],
+      [WorkforceAudit.name, WorkforceAuditSchema],
     ];
     for (const [name, schema] of defs) {
       m[name] = connection.model(name, schema) as unknown as Model<any>;
@@ -501,6 +517,57 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
       // Chỉ đọc: dữ liệu giữ nguyên
       const doc = await pos.findOne({ invoiceCode: 'COMPAT-1' });
       expect(doc?.finalAmount).toBe(1000.5);
+    });
+  });
+
+  describe('WF-TIME-01a: chấm công trên Mongo thật', () => {
+    it('chỉ 1 lượt OPEN/nhân viên (partial unique index) và nhập tay đồng thời trùng giờ chỉ 1 thành công', async () => {
+      const userId = new Types.ObjectId();
+      const adminId = new Types.ObjectId();
+      const emp = await m[Employee.name].create({
+        user: userId,
+        employeeCode: `NV-${Date.now()}`,
+        department: 'Bán lẻ',
+        position: 'Thu ngân',
+        storeCodes: [],
+        status: EmploymentStatus.ACTIVE,
+        joinedOn: '2020-01-01',
+        revision: 1,
+      });
+      const svc = new AttendanceService(
+        connection,
+        m[Employee.name],
+        m[AttendanceRecord.name],
+        m[WorkforceAudit.name],
+      );
+      const staff = { _id: String(userId), role: 'STAFF' };
+      await svc.clockIn(staff);
+      await expect(svc.clockIn(staff)).rejects.toThrow(
+        'Bạn đang có một lượt chấm công chưa kết thúc',
+      );
+      await svc.clockOut(staff);
+
+      const admin = { _id: String(adminId), role: 'ADMIN' };
+      const dto = {
+        employeeId: String(emp._id),
+        clockInAt: '2026-12-01T08:00:00+07:00',
+        clockOutAt: '2026-12-01T17:00:00+07:00',
+        reason: 'Nhập bù chấm công',
+      };
+      const results = await Promise.allSettled(
+        Array.from({ length: 5 }, () => svc.createManual(dto, admin)),
+      );
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      const manualCount = await m[AttendanceRecord.name].countDocuments({
+        employee: emp._id,
+        source: 'MANUAL',
+      });
+      expect(manualCount).toBe(1);
+      const audits = await m[WorkforceAudit.name].countDocuments({
+        entityType: 'ATTENDANCE',
+      });
+      // CLOCK_IN + CLOCK_OUT + 1 MANUAL_CREATE; lượt thất bại không để lại audit
+      expect(audits).toBe(3);
     });
   });
 });

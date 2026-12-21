@@ -27,7 +27,9 @@ import {
   EmploymentStatus,
   SalesAttribution,
   WorkforceAudit,
+  WorkforceAuditEntity,
 } from './schemas/workforce.schema';
+import { AttendanceRecord } from './schemas/attendance.schema';
 
 export interface WorkforceActor {
   _id: string;
@@ -108,14 +110,14 @@ export class WorkforceService {
 
   private async audit(
     session: ClientSession,
-    entityType: 'EMPLOYEE' | 'ATTRIBUTION',
+    entityType: WorkforceAuditEntity,
     entityId: Types.ObjectId,
     revision: number,
     actor: Types.ObjectId,
     action: string,
     reason: string,
-    before: Employee | SalesAttribution | null,
-    after: Employee | SalesAttribution,
+    before: Employee | SalesAttribution | AttendanceRecord | null,
+    after: Employee | SalesAttribution | AttendanceRecord,
   ) {
     await this.audits.create(
       [
@@ -514,7 +516,7 @@ export class WorkforceService {
   }
 
   async history(
-    entityType: 'EMPLOYEE' | 'ATTRIBUTION',
+    entityType: WorkforceAuditEntity,
     id: string,
     query: WorkforcePageDto,
     actor: WorkforceActor,

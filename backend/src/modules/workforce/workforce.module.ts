@@ -11,13 +11,20 @@ import {
   WorkforceAudit,
   WorkforceAuditSchema,
 } from './schemas/workforce.schema';
+import {
+  AttendanceRecord,
+  AttendanceRecordSchema,
+} from './schemas/attendance.schema';
 import { WorkforceController } from './workforce.controller';
 import { WorkforceService } from './workforce.service';
+import { AttendanceController } from './attendance.controller';
+import { AttendanceService } from './attendance.service';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: Employee.name, schema: EmployeeSchema },
+      { name: AttendanceRecord.name, schema: AttendanceRecordSchema },
       { name: SalesAttribution.name, schema: SalesAttributionSchema },
       { name: WorkforceAudit.name, schema: WorkforceAuditSchema },
       { name: User.name, schema: UserSchema },
@@ -25,8 +32,8 @@ import { WorkforceService } from './workforce.service';
       { name: POSOrder.name, schema: POSOrderSchema },
     ]),
   ],
-  controllers: [WorkforceController],
-  providers: [WorkforceService],
+  controllers: [WorkforceController, AttendanceController],
+  providers: [WorkforceService, AttendanceService],
   exports: [WorkforceService],
 })
 export class WorkforceModule {}

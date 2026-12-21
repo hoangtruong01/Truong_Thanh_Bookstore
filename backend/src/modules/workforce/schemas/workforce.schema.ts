@@ -109,10 +109,17 @@ export const SalesAttributionSchema =
 SalesAttributionSchema.index({ sourceType: 1, sourceId: 1 }, { unique: true });
 SalesAttributionSchema.index({ 'allocations.employee': 1, status: 1 });
 
+export const WORKFORCE_AUDIT_ENTITIES = [
+  'EMPLOYEE',
+  'ATTRIBUTION',
+  'ATTENDANCE',
+] as const;
+export type WorkforceAuditEntity = (typeof WORKFORCE_AUDIT_ENTITIES)[number];
+
 // Append-only audit collection; no update/delete endpoint or truncated history.
 @Schema({ timestamps: { createdAt: true, updatedAt: false } })
 export class WorkforceAudit {
-  @Prop({ required: true, enum: ['EMPLOYEE', 'ATTRIBUTION'] })
+  @Prop({ required: true, enum: [...WORKFORCE_AUDIT_ENTITIES] })
   entityType: string;
 
   @Prop({ type: SchemaTypes.ObjectId, required: true })
