@@ -836,6 +836,153 @@ describe('ReportsService', () => {
     });
   });
 
+  describe('DI-05 / DI-06: đề xuất nhập hàng', () => {
+    const chain = (rows: any[]) => {
+      const q: any = {
+        populate: jest.fn(() => q),
+        select: jest.fn(() => q),
+        lean: jest.fn(() => q),
+        exec: jest.fn().mockResolvedValue(rows),
+      };
+      return { find: jest.fn(() => q), q };
+    };
+
+    it('cộng đơn online đã ghi nhận + POS theo đơn vị cơ bản; PO nhận một phần không nhân ratio hai lần', async () => {
+      const pId = new Types.ObjectId();
+      const productModel = chain([
+        {
+          _id: pId,
+          sku: 'B1',
+          name: 'Bút',
+          stock: 100,
+          category: { name: 'Bút' },
+        },
+      ]);
+      const inventoryModel = chain([
+        { product: pId, currentStock: 100, minStock: 20, costPrice: 1000 },
+      ]);
+      // Đặt 10 thùng x24 = 240 cái, đã nhận 48 cái => còn 192 cái
+      const poModel = chain([
+        {
+          items: [
+            {
+              product: pId,
+              orderedQuantity: 10,
+              conversionRatio: 24,
+              baseQuantity: 240,
+              receivedQuantity: 48,
+            },
+          ],
+        },
+      ]);
+      // POS: 1 hộp x10 (=10 cái), trả 0
+      const posModel = chain([
+        {
+          createdAt: new Date(),
+          items: [
+            {
+              product: pId,
+              quantity: 1,
+              conversionRatio: 10,
+              baseQuantity: 10,
+              returnedQuantity: 0,
+            },
+          ],
+        },
+      ]);
+      // Online: 20 cái, trả 5 => 15 cái
+      const orderModel = chain([
+        {
+          createdAt: new Date(),
+          items: [{ product: pId, quantity: 20, returnedQuantity: 5 }],
+        },
+      ]);
+
+      const svc = new ReportsService(
+        mockOrdersService,
+        mockProductsService,
+        mockInventoryService,
+        mockCustomersService,
+        posModel as any,
+        orderModel as any,
+        inventoryModel as any,
+        undefined,
+        productModel as any,
+        poModel as any,
+      );
+
+      const res = await svc.getReorderSuggestions({});
+      const sug = res.data[0];
+      expect(sug.pendingPOQty).toBe(192);
+      // 10 (POS) + 15 (online) = 25 cái / 30 ngày
+      expect(sug.dailyRunRate).toBe(0.83);
+
+      // Truy vấn online chỉ lấy đơn đã ghi nhận, không hủy/hoàn
+      const onlineFilter = (orderModel.find as jest.Mock).mock.calls[0][0];
+      expect(onlineFilter.orderStatus.$nin).toEqual(['CANCELLED', 'RETURNED']);
+      expect(JSON.stringify(onlineFilter)).toContain('revenueRecognizedAt');
+    });
+  });
+
+  describe('DI-05: hàng trả khác kỳ và dữ liệu cũ', () => {
+    const chain = (rows: any[]) => {
+      const q: any = {
+        populate: jest.fn(() => q),
+        select: jest.fn(() => q),
+        lean: jest.fn(() => q),
+        exec: jest.fn().mockResolvedValue(rows),
+      };
+      return { find: jest.fn(() => q) };
+    };
+
+    it('hàng trả được trừ vào ngày bán gốc: bán 40 ngày trước (trả 2) chỉ vào cửa sổ 90 ngày; PO cũ thiếu baseQuantity vẫn đúng', async () => {
+      const pId = new Types.ObjectId();
+      const day = 24 * 60 * 60 * 1000;
+      const svc = new ReportsService(
+        mockOrdersService,
+        mockProductsService,
+        mockInventoryService,
+        mockCustomersService,
+        chain([
+          {
+            createdAt: new Date(Date.now() - 40 * day),
+            items: [{ product: pId, quantity: 5, returnedQuantity: 2 }],
+          },
+          {
+            createdAt: new Date(Date.now() - 2 * day),
+            items: [
+              // POS đã trả toàn bộ: không còn nhu cầu
+              { product: pId, quantity: 3, returnedQuantity: 3 },
+            ],
+          },
+        ]) as any,
+        chain([]) as any,
+        chain([{ product: pId, currentStock: 10, minStock: 4 }]) as any,
+        undefined,
+        chain([{ _id: pId, sku: 'X', name: 'X', category: null }]) as any,
+        chain([
+          {
+            items: [
+              // PO cũ: không có baseQuantity, đặt 2 hộp x12, đã nhận 6 cái
+              {
+                product: pId,
+                orderedQuantity: 2,
+                conversionRatio: 12,
+                receivedQuantity: 6,
+              },
+            ],
+          },
+        ]) as any,
+      );
+
+      const sug = (await svc.getReorderSuggestions({})).data[0];
+      expect(sug.sales7d).toBe(0);
+      expect(sug.sales30d).toBe(0);
+      expect(sug.sales90d).toBe(3);
+      expect(sug.pendingPOQty).toBe(18);
+    });
+  });
+
   describe('BE-007 / ADMOPS-B7: Report Date Range Validation', () => {
     it('rejects startDate > endDate on getCategoryRevenue, getInventoryLedgerAndProfit, and getFinancialReconciliation', async () => {
       await expect(

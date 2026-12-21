@@ -436,15 +436,18 @@ export class ReportBusinessTools implements OnModuleInit {
           definitions: {
             suggestedQty:
               'max(0, targetStock − (tồn hiện tại + hàng đang về theo PO)), targetStock = minStock × 2.5',
-            dailyRunRate: 'Lượng bán 30 ngày gần nhất / 30',
+            dailyRunRate:
+              'Lượng bán ròng 30 ngày gần nhất / 30, theo đơn vị cơ bản. Gồm POS/Sỉ (theo ngày lập hóa đơn) và đơn Web/Mobile đã ghi nhận theo định nghĩa DI-01 (không hủy/hoàn; đã thanh toán hoặc đã giao; theo ngày ghi nhận). Hàng trả được trừ vào ngày bán gốc.',
+            pendingPOQty:
+              'Σ (số lượng đặt − đã nhận) theo đơn vị cơ bản của PO đã duyệt/đã gửi/nhận một phần',
             daysUntilStockout:
               'Tồn hiện tại / dailyRunRate (999 = chưa có bán)',
             estimatedCostOfShownItems:
               'Σ suggestedQty × giá nhập gần nhất (hoặc giá vốn) của các dòng đang hiển thị',
           },
           limitations: [
-            'Tốc độ bán hiện chỉ tính đơn POS/Sỉ; đơn Web/Mobile CHƯA được tính nên nhu cầu có thể bị đánh giá thấp (DI-05).',
-            'Hàng đang về theo PO có thể bị tính thiếu sau khi nhận một phần với đơn vị quy đổi > 1 (DI-06).',
+            'Đơn Web/Mobile chưa thanh toán và chưa giao (vd. COD đang giao) chưa được tính vào tốc độ bán.',
+            'Đơn Sỉ lớn bất thường được cộng như bán lẻ, có thể làm tốc độ bán tăng đột biến.',
             'Thời gian giao hàng đang mặc định 3 ngày cho mọi NCC, chưa lấy từ dữ liệu thực tế.',
             'Chưa trừ hàng đang giữ cho đơn chưa xử lý và chưa tính mùa vụ.',
             `Chỉ hiển thị ${items.length}/${result.total} dòng; chi phí ước tính chỉ cho các dòng này.`,

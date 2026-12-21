@@ -121,10 +121,11 @@ Mức độ: **Critical / High / Medium / Low**. "Đã sửa" nghĩa là có cod
 - **🔎** `receiveTransfer` ghi DAMAGE cho hao hụt nhưng không trừ tồn tổng.
 - **Phụ thuộc:** quyết định kinh doanh còn mở (TASK-016: có dùng nhiều kho không?). Nếu chỉ một kho thì nên giữ `SINGLE_WAREHOUSE_MODE` và ẩn tồn theo kho.
 
-### DI-05: Đề xuất nhập hàng chỉ tính tốc độ bán POS · High · ✅
+### DI-05: Đề xuất nhập hàng chỉ tính tốc độ bán POS · High · ✅ (đã sửa 21/12, unit)
 - `getReorderSuggestions()` chỉ đọc `posOrderModel`, bỏ qua đơn Web/Mobile. Thời gian giao gắn cứng 3 ngày; không có tồn an toàn; chưa dùng số liệu 7 và 90 ngày.
+- **Đã sửa 21/12/2026 (TESTED unit):** thêm đơn online đã ghi nhận (điều kiện DI-01), số lượng POS quy về đơn vị cơ bản. Lead time 3 ngày và tồn an toàn vẫn còn (PROC-01, INV-FC-01).
 
-### DI-06: Hàng đang về theo PO bị tính thiếu sau khi nhận một phần · High · 🔎
+### DI-06: Hàng đang về theo PO bị tính thiếu sau khi nhận một phần · High · ✅ (xác minh và sửa 21/12, unit)
 - `(orderedQuantity − receivedQuantity) × ratio`, trong khi `receivedQuantity` được lưu theo đơn vị cơ bản (`goods-receipts.service.ts`).
 
 ### DI-08: Biên bản chốt ca POS lưu tiền hoàn bằng 0 · Medium · ✅ (đã sửa 17/12, unit)

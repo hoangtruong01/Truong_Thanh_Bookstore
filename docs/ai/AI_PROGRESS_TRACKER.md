@@ -5,7 +5,23 @@
 
 ## Điểm bắt đầu cho phiên tiếp theo
 
-### Checkpoint mới nhất — 2026-12-17 (hợp nhất DI-01b Codex + Claude, nhánh `merge/di01b-unified`)
+### Checkpoint mới nhất — 2026-12-21 (DI-05, DI-06)
+
+- Nhánh `feat/admin-row-actions-mobile-polish` đã fast-forward lên `origin/main` (`0dddc30`); giữ nguyên 3 file spec frontend người dùng đang sửa dở (`CustomersContract`, `DocumentsContract`, `WarehousesContract`). Chưa commit/push.
+- **DI-06 (lỗi thật):** hàng đang về theo PO bị tính sai vì `receivedQuantity` đã ở đơn vị cơ bản nhưng báo cáo nhân thêm `conversionRatio`. Nay `pendingPoBaseQuantity` = `baseQuantity − receivedQuantity`.
+- **DI-05:** tốc độ bán 7/30/90 ngày cộng thêm đơn online đã ghi nhận (điều kiện DI-01) và quy POS về đơn vị cơ bản. Mã mới: `backend/src/modules/reports/reorder-velocity.ts` (+ spec); sửa `reports.service.ts` `getReorderSuggestions`.
+- **Hành vi đổi có chủ đích:** `dailyRunRate`/`urgency`/`suggestedQty` có thể tăng với sản phẩm bán nhiều online; `pendingPOQty` thay đổi với PO đặt theo thùng/hộp đã nhận một phần.
+- **Còn mở:** PROC-01 (lead time thật), INV-FC-01 (tồn an toàn/mùa vụ), Mongo integration, DI-02b, DI-11-DATA 🔑, AI-UI-01 (chờ mockup), DI-12.
+
+| Lệnh | Kết quả |
+|---|---|
+| `backend: npx jest --testTimeout=15000 --silent` | **PASS 127 suites / 1524 tests** (trước đó 126/1512) |
+| `backend: npx tsc --noEmit` | PASS |
+| ESLint 4 file thay đổi (`--quiet`) | PASS 0 errors |
+| `git diff --check` | FAIL chỉ ở 3 file spec frontend của người dùng (dòng trống cuối file, có sẵn); file của phiên này sạch |
+| Mongo integration / HTTP E2E / trình duyệt / frontend / mobile | NOT RUN (phạm vi backend; không có Mongo/Docker) |
+
+### Checkpoint — 2026-12-17 (hợp nhất DI-01b Codex + Claude, nhánh `merge/di01b-unified`)
 
 Nhánh tạo từ `ebac566` (Codex, `feat/di11-di08-sec02`) trong worktree `tt-wt-di01b`, áp phần việc Claude làm trên `c97aedf`. Chưa commit/push/merge.
 

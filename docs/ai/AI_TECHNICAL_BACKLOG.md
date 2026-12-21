@@ -29,9 +29,9 @@
 
 | ID | Việc | Trạng thái | Dependency | Ghi chú |
 |---|---|---|---|---|
-| DI-05 | Tốc độ bán trong đề xuất nhập: cộng đơn online đã ghi nhận, dùng `baseQuantity` | NOT STARTED | DI-01 ✔ (định nghĩa đơn hợp lệ) | Tiền đề cho dự báo |
+| DI-05 | Tốc độ bán trong đề xuất nhập: cộng đơn online đã ghi nhận, dùng `baseQuantity` | TESTED (unit, 2026-12-21) | DI-01 ✔ | `getReorderSuggestions` cộng POS (quy về đơn vị cơ bản, trừ hàng trả theo đơn vị bán) + đơn online đã ghi nhận theo điều kiện DI-01 (không hủy/hoàn; đã thanh toán hoặc đã giao; ngày = `revenueRecognizedAt`, đơn cũ dùng `createdAt`). Hàm thuần `reports/reorder-velocity.ts`. **Còn:** lead time vẫn cố định 3 ngày (PROC-01), tồn an toàn/mùa vụ (INV-FC-01); chưa chạy trên Mongo thật; đơn Sỉ (POS wholesale) đã nằm trong POS |
 | DI-04 | Đồng bộ `WarehouseStock` với mọi luồng bán/nhập/trả/kiểm kê | NOT STARTED | Quyết định Q4 | **Điều kiện bắt buộc trước khi tắt `SINGLE_WAREHOUSE_MODE`.** Hiện chạy 1 kho nên chưa gây sai số |
-| DI-06 | Sửa tính hàng đang về theo PO (đơn vị cơ bản) | NOT STARTED | — | 🔎 cần xác minh lại trước khi sửa |
+| DI-06 | Sửa tính hàng đang về theo PO (đơn vị cơ bản) | TESTED (unit, 2026-12-21) | — | **Đã xác minh là lỗi thật:** `goods-receipts.service.ts` cộng `receivedQuantity` theo đơn vị cơ bản nhưng báo cáo lấy `(orderedQuantity − receivedQuantity) × ratio`. Nay dùng `baseQuantity − receivedQuantity` (PO cũ thiếu `baseQuantity` suy ra từ `orderedQuantity × ratio`). Ví dụ 10 thùng×24, nhận 48 cái → còn 192 (trước đó cho 24×(10−48)→0) |
 | INV-FC-01 | Baseline dự báo: trung bình động có trọng số mùa vụ, tồn an toàn, ROP từ lead time thật | NOT STARTED | DI-05, DI-06, lead time thật từ PO/GR | Không dùng LLM để dự báo; cần backtest |
 | PROC-01 | Lead time và tỷ lệ giao đúng hạn của NCC từ PO ↔ GR thực tế | NOT STARTED | — | Thay hằng số 3 ngày |
 | PROC-02 | Lịch sử giá nhập: báo giá ↔ PO ↔ thực nhập, cảnh báo biến động | NOT STARTED | PROC-01 | Có module Supplier Quotations (PUR-02) |

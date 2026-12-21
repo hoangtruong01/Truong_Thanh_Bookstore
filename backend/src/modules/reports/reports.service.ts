@@ -15,8 +15,16 @@ import {
   OrderSource,
   OrderStatus,
   PaymentMethod,
+  PaymentStatus,
   InventoryTransactionType,
 } from '../../common/enums';
+import {
+  addToSalesWindows,
+  createSalesWindows,
+  onlineLineNetQuantity,
+  pendingPoBaseQuantity,
+  posLineNetBaseQuantity,
+} from './reorder-velocity';
 import {
   POSOrder,
   POSOrderDocument,
@@ -983,12 +991,8 @@ export class ReportsService {
           const pid =
             (it.product as any)?._id?.toString() || it.product?.toString();
           if (pid) {
-            const ratio = it.conversionRatio || 1;
-            const remainingUnits =
-              Math.max(
-                0,
-                (it.orderedQuantity || 0) - (it.receivedQuantity || 0),
-              ) * ratio;
+            // DI-06: receivedQuantity đã là đơn vị cơ bản.
+            const remainingUnits = pendingPoBaseQuantity(it);
             pendingPOMap.set(
               pid,
               (pendingPOMap.get(pid) || 0) + remainingUnits,
@@ -998,10 +1002,11 @@ export class ReportsService {
       }
     }
 
-    // 3. Tốc độ bán (7 ngày, 30 ngày, 90 ngày) từ POS
-    const sales7dMap = new Map<string, number>();
-    const sales30dMap = new Map<string, number>();
-    const sales90dMap = new Map<string, number>();
+    // 3. Tốc độ bán (7/30/90 ngày) từ POS + đơn online đã ghi nhận doanh thu (DI-05).
+    // Mọi số lượng quy về đơn vị cơ bản, cùng đơn vị với tồn kho.
+    const windows = createSalesWindows();
+    const cutoffs = { d7, d30, d90 };
+    const pidOf = (p: any): string => (p?._id ?? p)?.toString() ?? '';
 
     if (this.posOrderModel) {
       const recentOrders = await this.posOrderModel
@@ -1013,28 +1018,73 @@ export class ReportsService {
         .exec();
 
       for (const order of recentOrders) {
-        const orderTime = new Date(order.createdAt).getTime();
+        const at = new Date(order.createdAt);
         for (const it of order.items || []) {
-          const pid =
-            (it.product as any)?._id?.toString() || it.product?.toString();
-          if (pid) {
-            const qty = Math.max(
-              0,
-              (it.quantity || 0) - (it.returnedQuantity || 0),
-            );
-            if (qty > 0) {
-              sales90dMap.set(pid, (sales90dMap.get(pid) || 0) + qty);
-              if (orderTime >= d30.getTime()) {
-                sales30dMap.set(pid, (sales30dMap.get(pid) || 0) + qty);
-              }
-              if (orderTime >= d7.getTime()) {
-                sales7dMap.set(pid, (sales7dMap.get(pid) || 0) + qty);
-              }
-            }
-          }
+          addToSalesWindows(
+            windows,
+            pidOf(it.product),
+            posLineNetBaseQuantity(it),
+            at,
+            cutoffs,
+          );
         }
       }
     }
+
+    if (this.orderModel) {
+      // Cùng điều kiện "đã ghi nhận" với DI-01: không hủy/hoàn, và đã thanh toán
+      // hoặc đã giao. Ngày ghi nhận = revenueRecognizedAt, đơn cũ dùng createdAt.
+      const onlineOrders = await this.orderModel
+        .find({
+          orderStatus: {
+            $nin: [OrderStatus.CANCELLED, OrderStatus.RETURNED],
+          },
+          $and: [
+            {
+              $or: [
+                { paymentStatus: PaymentStatus.PAID },
+                {
+                  orderStatus: {
+                    $in: [OrderStatus.DELIVERED, OrderStatus.COMPLETED],
+                  },
+                },
+              ],
+            },
+            {
+              $or: [
+                { revenueRecognizedAt: { $gte: d90 } },
+                {
+                  revenueRecognizedAt: { $exists: false },
+                  createdAt: { $gte: d90 },
+                },
+              ],
+            },
+          ],
+        })
+        .select(
+          'items.product items.quantity items.returnedQuantity revenueRecognizedAt createdAt',
+        )
+        .lean()
+        .exec();
+
+      for (const order of onlineOrders as any[]) {
+        const at = new Date(order.revenueRecognizedAt || order.createdAt);
+        for (const it of order.items || []) {
+          addToSalesWindows(
+            windows,
+            pidOf(it.product),
+            onlineLineNetQuantity(it),
+            at,
+            cutoffs,
+          );
+        }
+      }
+    }
+    const {
+      sales7d: sales7dMap,
+      sales30d: sales30dMap,
+      sales90d: sales90dMap,
+    } = windows;
 
     // 4. Nhà cung cấp đề xuất & lead time
     const supplierInfoMap = new Map<
