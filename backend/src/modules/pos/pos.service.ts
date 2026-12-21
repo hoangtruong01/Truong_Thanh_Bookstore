@@ -73,6 +73,7 @@ import {
 } from '../../common/enums';
 import { PaginatedResult } from '../../common/dto/pagination.dto';
 import { rethrowIfTransactionUnsupported } from '../../common/utils/transaction.util';
+import { roundVnd } from '../../common/utils/money.util';
 import {
   assertValidDateOrder,
   parseVnDayEnd,
@@ -491,6 +492,8 @@ export class PosService {
       if (isWholesale && product.wholesalePrice && product.wholesalePrice > 0) {
         unitPrice = product.wholesalePrice * conversionRatio;
       }
+      // DI-12-RND: đơn giá áp dụng phải là số nguyên VND (giá × tỷ lệ quy đổi có thể lẻ)
+      unitPrice = roundVnd(unitPrice);
 
       const baseQuantity = qtyNum * conversionRatio;
 
@@ -515,7 +518,7 @@ export class PosService {
       const costPrice = inventory?.costPrice || 0;
 
       // NEW-001: Kiểm tra tính hợp lệ của chiết khấu dòng hàng
-      const itemGrossTotal = unitPrice * qtyNum;
+      const itemGrossTotal = roundVnd(unitPrice * qtyNum);
       grossSubtotal += itemGrossTotal;
 
       const rawLineDiscount =
@@ -539,7 +542,8 @@ export class PosService {
         );
       }
 
-      const itemDiscount = rawLineDiscount;
+      // DI-12-RND: chiết khấu dòng VND làm tròn về số nguyên đồng
+      const itemDiscount = roundVnd(rawLineDiscount);
       const lineTotal = itemGrossTotal - itemDiscount;
 
       totalLineDiscounts += itemDiscount;
@@ -663,6 +667,9 @@ export class PosService {
         );
       }
       orderDiscount = Math.round((calculatedSubtotal * orderDiscount) / 100);
+    } else {
+      // DI-12-RND: chiết khấu đơn theo số tiền cũng phải là số nguyên VND
+      orderDiscount = roundVnd(orderDiscount);
     }
 
     if (orderDiscount > calculatedSubtotal) {

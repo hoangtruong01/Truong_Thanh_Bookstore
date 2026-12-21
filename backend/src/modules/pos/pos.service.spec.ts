@@ -789,6 +789,45 @@ describe('PosService (POS-01 to POS-12 & SPRINT 1 NEW-001 -> NEW-006)', () => {
       );
     });
 
+    it('DI-12-RND: chiết khấu dòng và chiết khấu đơn lẻ được làm tròn về số nguyên VND', async () => {
+      const dto = {
+        items: [
+          {
+            productId: sampleProduct._id.toString(),
+            quantity: 10,
+            unit: 'cây',
+            discount: 1000.6,
+          },
+          {
+            productId: sampleProduct2._id.toString(),
+            quantity: 2,
+            unit: 'cuốn',
+          },
+        ],
+        discountAmount: 2000.4,
+        discountReason: 'Khuyến mãi thành viên',
+      };
+
+      const result = await service.createPOSOrder(dto, adminUser);
+      expect(result.items[0].discount).toBe(1001);
+      expect(result.items[0].lineTotal).toBe(48999);
+      expect(result.subtotal).toBe(98999);
+      expect(result.discountAmount).toBe(2000);
+      expect(result.finalAmount).toBe(96999);
+      for (const it of result.items) {
+        expect(Number.isInteger(it.lineTotal)).toBe(true);
+        expect(Number.isInteger(it.allocatedOrderDiscount)).toBe(true);
+        expect(Number.isInteger(it.effectiveLineTotal)).toBe(true);
+      }
+      expect(
+        result.items.reduce(
+          (s: number, it: { effectiveLineTotal: number }) =>
+            s + it.effectiveLineTotal,
+          0,
+        ),
+      ).toBe(result.finalAmount);
+    });
+
     it('should refund based on net discounted price rather than undiscounted gross price', async () => {
       // Two items: Subtotal 200,000đ, Discount 50,000đ, Final 150,000đ
       const order = {
