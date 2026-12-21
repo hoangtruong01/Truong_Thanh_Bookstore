@@ -1,11 +1,13 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Connection, Model, Types } from 'mongoose';
 import * as crypto from 'crypto';
 import {
   ChannelAccount,
@@ -40,7 +42,18 @@ import {
 } from './dto/channel.dto';
 import { ProductsService } from '../products/products.service';
 import { Order, OrderDocument } from '../orders/schemas/order.schema';
-import { OrderStatus, PaymentStatus, OrderSource } from '../../common/enums';
+import { OrderInventoryService } from '../orders/services/order-inventory.service';
+import {
+  isTransactionUnsupportedError,
+  rethrowIfWriteConflict,
+} from '../../common/utils/transaction.util';
+import {
+  OrderStatus,
+  PaymentStatus,
+  PaymentMethod,
+  OrderSource,
+} from '../../common/enums';
+import { roundVnd } from '../../common/utils/money.util';
 
 @Injectable()
 export class SalesChannelsService {
@@ -58,7 +71,39 @@ export class SalesChannelsService {
     @InjectModel(Order.name)
     private orderModel: Model<OrderDocument>,
     private productsService: ProductsService,
+    private readonly orderInventoryService: OrderInventoryService,
+    @InjectConnection() private readonly connection: Connection,
   ) {}
+
+  private readonly logger = new Logger(SalesChannelsService.name);
+
+  /**
+   * CHN-STK-01: đơn sàn + tồn kho phải ghi cùng nhau. Production bắt buộc transaction
+   * (NEW-012, fail-closed); môi trường dev không có replica set chạy không session,
+   * khi đó deductOrderStock tự bồi hoàn các dòng đã trừ nếu dòng sau lỗi.
+   */
+  private async withStockTransaction<T>(
+    operation: string,
+    work: (session?: ClientSession) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await this.connection.transaction((session) => work(session));
+    } catch (error) {
+      if (isTransactionUnsupportedError(error)) {
+        if (process.env.NODE_ENV === 'production') {
+          throw new ServiceUnavailableException(
+            `${operation} yêu cầu MongoDB replica set để bảo đảm toàn vẹn tồn kho`,
+          );
+        }
+        this.logger.warn(
+          `${operation}: MongoDB không hỗ trợ transaction, chạy không session (chỉ dev)`,
+        );
+        return work(undefined);
+      }
+      rethrowIfWriteConflict(error, operation);
+      throw error;
+    }
+  }
 
   private encryptToken(token?: string): string | undefined {
     if (!token) return undefined;
@@ -382,19 +427,26 @@ export class SalesChannelsService {
           };
         }
 
+        // CHN-STK-01: khớp schema OrderItem (name/price/quantity bắt buộc). quantity theo
+        // đơn vị nội bộ (đã nhân packMultiplier) nên đơn giá cũng quy về đơn vị nội bộ.
+        const packMultiplier = mapping.packMultiplier || 1;
         orderItems.push({
           product: mapping.productId,
-          productName: product.name,
-          sku: product.sku,
-          price: item.price || product.price,
+          name: product.name,
+          price: item.price
+            ? roundVnd(Number(item.price) / packMultiplier)
+            : product.price,
           quantity: requiredQuantity,
-          subtotal: (item.price || product.price) * (item.quantity || 1),
         });
       }
 
       // Create Internal Core Order
+      // CHN-STK-01: orderCode là trường bắt buộc + unique của Order (trước đây ghi nhầm
+      // `orderNumber` → mọi đơn sàn bị từ chối khi lưu). Unique orderCode cũng chặn
+      // nhập trùng đồng thời cùng một đơn sàn.
+      const orderCode = `TTS-${externalOrderId}`;
       const newOrder = new this.orderModel({
-        orderNumber: `TTS-${externalOrderId}`,
+        orderCode,
         orderSource: OrderSource.TIKTOK_SHOP,
         externalOrderId,
         externalChannel: dto.provider,
@@ -405,17 +457,67 @@ export class SalesChannelsService {
         total: dto.payload.totalAmount || dto.payload.subtotal || 0,
         orderStatus: OrderStatus.CONFIRMED,
         paymentStatus: PaymentStatus.PAID,
-        shippingAddress: {
-          recipientName: dto.payload.recipientName || 'Khách hàng TikTok Shop',
-          phone: dto.payload.recipientPhone || '0900000000',
-          addressDetail:
-            dto.payload.shippingAddress || 'Giao qua TikTok Shop Logistics',
-          province: 'TikTok Fulfillment',
-          district: 'TikTok Fulfillment',
-        },
+        // Khách đã trả qua sàn; KHÔNG để mặc định COD (đối soát COD sẽ chờ tiền từ hãng vận chuyển)
+        paymentMethod: PaymentMethod.EWALLET,
+        paidAt: new Date(),
+        customerName: dto.payload.recipientName || 'Khách hàng TikTok Shop',
+        // Không bịa số điện thoại: sàn che SĐT người nhận thì ghi rõ không cung cấp
+        phone: dto.payload.recipientPhone || 'KHÔNG CUNG CẤP',
+        shippingAddress:
+          dto.payload.shippingAddress || 'Giao qua TikTok Shop Logistics',
       });
 
-      const savedOrder = await newOrder.save();
+      // CHN-STK-01: tạo đơn và trừ tồn (kèm sổ kho SALE) trong cùng transaction.
+      // Kiểm tra tồn ở trên chỉ để cách ly sớm; deductStock là chốt chặn nguyên tử.
+      let savedOrder: OrderDocument;
+      try {
+        savedOrder = await this.withStockTransaction(
+          'Đồng bộ đơn sàn',
+          async (session) => {
+            newOrder.inventoryDeductedAt = new Date();
+            const created = await newOrder.save({ session });
+            await this.orderInventoryService.deductOrderStock(
+              orderItems.map((it) => ({
+                product: String(it.product),
+                quantity: it.quantity,
+              })),
+              session,
+              orderCode,
+            );
+            return created;
+          },
+        );
+      } catch (error) {
+        if ((error as { code?: number })?.code === 11000) {
+          // Cùng đơn sàn được nhập đồng thời bởi sự kiện khác: transaction đã hủy, không trừ tồn lần 2
+          inbox.status = WebhookProcessingStatus.DUPLICATE;
+          await inbox.save();
+          return {
+            status: 'DUPLICATE',
+            message: 'Đơn hàng sàn đã được tạo trước đó',
+          };
+        }
+        if (!(error instanceof BadRequestException)) throw error;
+        // Hết hàng do bán đồng thời: transaction đã hủy, không có đơn/không trừ tồn
+        const exception = new this.exceptionModel({
+          provider: dto.provider,
+          shopId: dto.shopId,
+          externalOrderId,
+          exceptionType: ChannelExceptionType.INSUFFICIENT_STOCK,
+          message: `Không trừ được tồn kho khi tạo đơn sàn: ${error.message}`,
+          payload: { items: dto.payload.items || [] },
+          resolved: false,
+        });
+        await exception.save();
+        inbox.status = WebhookProcessingStatus.FAILED;
+        inbox.errorMessage = 'Insufficient stock';
+        await inbox.save();
+        return {
+          status: 'EXCEPTION_QUARANTINED',
+          exceptionId: String(exception._id),
+          message: `Đơn hàng bị cách ly: Tồn kho nội bộ không đủ đáp ứng`,
+        };
+      }
 
       inbox.status = WebhookProcessingStatus.PROCESSED;
       inbox.processedAt = new Date();
@@ -432,14 +534,47 @@ export class SalesChannelsService {
     // ORDER_CANCELLED Processing
     if (dto.eventType === 'ORDER_CANCELLED') {
       const externalOrderId = dto.payload.orderId || dto.payload.id;
-      const order = await this.orderModel
-        .findOne({ externalOrderId, externalChannel: dto.provider })
-        .exec();
-
-      if (order && order.orderStatus !== OrderStatus.CANCELLED) {
-        order.orderStatus = OrderStatus.CANCELLED;
-        await order.save();
-      }
+      // CHN-STK-01: hủy + hoàn tồn trong cùng transaction; chỉ hoàn khi đơn đã thật sự
+      // trừ tồn (inventoryDeductedAt) và chưa hoàn (inventoryRestoredAt) → idempotent.
+      await this.withStockTransaction('Hủy đơn sàn', async (session) => {
+        const before = await this.orderModel
+          .findOneAndUpdate(
+            {
+              externalOrderId,
+              externalChannel: dto.provider,
+              orderStatus: { $ne: OrderStatus.CANCELLED },
+            },
+            { $set: { orderStatus: OrderStatus.CANCELLED } },
+            { new: false, session },
+          )
+          .exec();
+        if (!before) return;
+        if (!before.inventoryDeductedAt) {
+          this.logger.warn(
+            `Đơn sàn ${before.orderCode} chưa từng trừ tồn (tạo trước CHN-STK-01): không hoàn tồn khi hủy`,
+          );
+          return;
+        }
+        const marked = await this.orderModel
+          .updateOne(
+            { _id: before._id, inventoryRestoredAt: { $exists: false } },
+            { $set: { inventoryRestoredAt: new Date() } },
+            { session },
+          )
+          .exec();
+        if (marked.modifiedCount !== 1) return;
+        // Hủy từ sàn trước khi giao: hàng chưa rời kho → hoàn tồn bán (GOOD)
+        await this.orderInventoryService.restoreOrderStock(
+          (before.items || []).map((it) => ({
+            product: it.product,
+            quantity: it.quantity,
+            condition: 'GOOD',
+          })),
+          `CANCEL:${before.orderCode}`,
+          String(before._id),
+          session,
+        );
+      });
 
       inbox.status = WebhookProcessingStatus.PROCESSED;
       inbox.processedAt = new Date();

@@ -279,6 +279,14 @@ export class Order {
   @Prop()
   inventoryRestoredAt?: Date;
 
+  /**
+   * CHN-STK-01: thời điểm đã trừ tồn cho đơn sàn (TikTok...). Đơn sàn tạo trước bản sửa
+   * không có trường này vì chưa từng trừ tồn → hủy/hoàn KHÔNG được cộng tồn lại.
+   * Đơn Web/Mobile luôn trừ tồn lúc checkout nên không dùng trường này.
+   */
+  @Prop()
+  inventoryDeductedAt?: Date;
+
   @Prop()
   promotionUsageReleasedAt?: Date;
 

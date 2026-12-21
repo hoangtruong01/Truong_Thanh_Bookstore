@@ -1,5 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { getModelToken } from '@nestjs/mongoose';
+import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
+import { BadRequestException } from '@nestjs/common';
+import mongoose from 'mongoose';
 import * as crypto from 'crypto';
 import { SalesChannelsService } from './sales-channels.service';
 import {
@@ -20,12 +22,17 @@ import {
   ChannelSettlement,
   SettlementStatus,
 } from './schemas/channel-settlement.schema';
-import { Order } from '../orders/schemas/order.schema';
+import { Order, OrderSchema } from '../orders/schemas/order.schema';
+import { OrderInventoryService } from '../orders/services/order-inventory.service';
 import { ProductsService } from '../products/products.service';
-import { OrderSource } from '../../common/enums';
+import { OrderSource, OrderStatus, PaymentMethod } from '../../common/enums';
 
 describe('SalesChannelsService (Release R3 — Channel Pilot)', () => {
   let service: SalesChannelsService;
+  let mockOrderInventory: any;
+  let mockConnection: any;
+  let createdOrders: any[];
+  const fakeSession = { id: 'session-1' };
   let mockAccountModel: any;
   let mockMappingModel: any;
   let mockInboxModel: any;
@@ -82,17 +89,35 @@ describe('SalesChannelsService (Release R3 — Channel Pilot)', () => {
     mockSettlementModel.findOne = jest.fn();
     mockSettlementModel.find = jest.fn();
 
+    createdOrders = [];
     mockOrderModel = function (dto: any) {
-      return {
+      const doc: any = {
         ...dto,
-        save: jest.fn().mockResolvedValue({ ...dto, _id: 'order123' }),
+        save: jest
+          .fn()
+          .mockImplementation(() =>
+            Promise.resolve({ ...doc, _id: 'order123' }),
+          ),
       };
+      createdOrders.push(doc);
+      return doc;
     };
+    mockOrderModel.findOneAndUpdate = jest.fn();
+    mockOrderModel.updateOne = jest.fn();
     mockOrderModel.findOne = jest.fn();
     mockOrderModel.find = jest.fn();
 
     mockProductsService = {
       findById: jest.fn(),
+    };
+    mockOrderInventory = {
+      deductOrderStock: jest.fn().mockResolvedValue([]),
+      restoreOrderStock: jest.fn().mockResolvedValue(undefined),
+    };
+    mockConnection = {
+      transaction: jest.fn((work: (s: any) => Promise<unknown>) =>
+        work(fakeSession),
+      ),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -120,6 +145,8 @@ describe('SalesChannelsService (Release R3 — Channel Pilot)', () => {
         },
         { provide: getModelToken(Order.name), useValue: mockOrderModel },
         { provide: ProductsService, useValue: mockProductsService },
+        { provide: OrderInventoryService, useValue: mockOrderInventory },
+        { provide: getConnectionToken(), useValue: mockConnection },
       ],
     }).compile();
 
@@ -354,6 +381,183 @@ describe('SalesChannelsService (Release R3 — Channel Pilot)', () => {
 
       expect(res.discrepancyVnd).toBe(4000000);
       expect(res.status).toBe(SettlementStatus.DISCREPANCY);
+    });
+  });
+
+  describe('CHN-STK-01: đơn sàn trừ/hoàn tồn trong transaction', () => {
+    const created = (payload: Record<string, unknown> = {}) => ({
+      eventId: `evt_${Math.random()}`,
+      provider: ChannelProvider.TIKTOK_SHOP,
+      shopId: 'tts_01',
+      eventType: 'ORDER_CREATED',
+      payload: {
+        orderId: 'TTS_1',
+        items: [{ externalSkuId: 'ext_1', quantity: 2, price: 9000 }],
+        subtotal: 18000,
+        totalAmount: 18000,
+        recipientName: 'Nguyễn Văn A',
+        ...payload,
+      },
+    });
+    const productId = new mongoose.Types.ObjectId();
+
+    beforeEach(() => {
+      mockInboxModel.findOne.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(null),
+      });
+      mockOrderModel.findOne.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(null),
+      });
+      mockMappingModel.findOne.mockReturnValue({
+        exec: jest.fn().mockResolvedValue({
+          productId,
+          packMultiplier: 3, // 1 gói sàn = 3 cái
+          sku: 'TL-027',
+        }),
+      });
+      mockProductsService.findById.mockResolvedValue({
+        _id: productId,
+        name: 'Bút Bi TL-027',
+        sku: 'TL-027',
+        stock: 50,
+        price: 3500,
+      });
+    });
+
+    it('dữ liệu đơn sàn hợp lệ theo OrderSchema thật (orderCode, item.name, phone, địa chỉ chuỗi)', async () => {
+      const res = await service.processWebhook(created());
+      expect(res.status).toBe('PROCESSED');
+      const order = createdOrders[0];
+      const { save: _save, ...data } = order;
+      const Model = mongoose.model(
+        `OrderValidation_${Date.now()}`,
+        OrderSchema,
+      );
+      expect(new Model(data).validateSync()).toBeUndefined();
+      expect(order.orderCode).toBe('TTS-TTS_1');
+      expect(order.paymentMethod).toBe(PaymentMethod.EWALLET);
+      expect(order.phone).toBe('KHÔNG CUNG CẤP');
+      expect(order.items[0]).toEqual(
+        expect.objectContaining({
+          quantity: 6,
+          price: 3000,
+          name: 'Bút Bi TL-027',
+        }),
+      );
+      expect(order.inventoryDeductedAt).toBeInstanceOf(Date);
+    });
+
+    it('trừ tồn đúng số lượng đơn vị nội bộ, cùng session với đơn', async () => {
+      await service.processWebhook(created());
+      expect(mockConnection.transaction).toHaveBeenCalledTimes(1);
+      expect(createdOrders[0].save).toHaveBeenCalledWith({
+        session: fakeSession,
+      });
+      expect(mockOrderInventory.deductOrderStock).toHaveBeenCalledWith(
+        [{ product: String(productId), quantity: 6 }],
+        fakeSession,
+        'TTS-TTS_1',
+      );
+    });
+
+    it('hết hàng lúc trừ (bán đồng thời) → cách ly, không báo PROCESSED', async () => {
+      mockOrderInventory.deductOrderStock.mockRejectedValueOnce(
+        new BadRequestException('Không đủ tồn'),
+      );
+      const res = await service.processWebhook(created());
+      expect(res.status).toBe('EXCEPTION_QUARANTINED');
+    });
+
+    it('nhập trùng đồng thời (E11000 orderCode) → DUPLICATE', async () => {
+      mockConnection.transaction.mockRejectedValueOnce(
+        Object.assign(new Error('E11000 duplicate key'), { code: 11000 }),
+      );
+      const res = await service.processWebhook(created());
+      expect(res.status).toBe('DUPLICATE');
+    });
+
+    it('production không có replica set → 503, không chạy không-transaction', async () => {
+      const env = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'production';
+      mockConnection.transaction.mockRejectedValueOnce(
+        new Error(
+          'Transaction numbers are only allowed on a replica set member or mongos',
+        ),
+      );
+      try {
+        await expect(service.processWebhook(created())).rejects.toThrow(
+          /replica set/,
+        );
+        expect(mockOrderInventory.deductOrderStock).not.toHaveBeenCalled();
+      } finally {
+        process.env.NODE_ENV = env;
+      }
+    });
+
+    const cancelEvent = {
+      eventId: 'evt_cancel',
+      provider: ChannelProvider.TIKTOK_SHOP,
+      shopId: 'tts_01',
+      eventType: 'ORDER_CANCELLED',
+      payload: { orderId: 'TTS_1' },
+    };
+    const existing = (extra: Record<string, unknown>) => ({
+      _id: 'o1',
+      orderCode: 'TTS-TTS_1',
+      orderStatus: OrderStatus.CONFIRMED,
+      items: [{ product: productId, quantity: 6 }],
+      ...extra,
+    });
+
+    it('hủy đơn đã trừ tồn → hoàn tồn GOOD một lần, cùng session', async () => {
+      mockOrderModel.findOneAndUpdate.mockReturnValue({
+        exec: jest
+          .fn()
+          .mockResolvedValue(existing({ inventoryDeductedAt: new Date() })),
+      });
+      mockOrderModel.updateOne.mockReturnValue({
+        exec: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
+      });
+      await service.processWebhook(cancelEvent);
+      expect(mockOrderModel.findOneAndUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderStatus: { $ne: OrderStatus.CANCELLED },
+        }),
+        { $set: { orderStatus: OrderStatus.CANCELLED } },
+        expect.objectContaining({ session: fakeSession }),
+      );
+      expect(mockOrderInventory.restoreOrderStock).toHaveBeenCalledWith(
+        [{ product: productId, quantity: 6, condition: 'GOOD' }],
+        'CANCEL:TTS-TTS_1',
+        'o1',
+        fakeSession,
+      );
+    });
+
+    it('đơn sàn cũ chưa từng trừ tồn → hủy KHÔNG cộng tồn', async () => {
+      mockOrderModel.findOneAndUpdate.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(existing({})),
+      });
+      await service.processWebhook(cancelEvent);
+      expect(mockOrderModel.updateOne).not.toHaveBeenCalled();
+      expect(mockOrderInventory.restoreOrderStock).not.toHaveBeenCalled();
+    });
+
+    it('đã hoàn tồn trước đó hoặc đã hủy → không hoàn lần 2', async () => {
+      mockOrderModel.findOneAndUpdate.mockReturnValueOnce({
+        exec: jest
+          .fn()
+          .mockResolvedValue(existing({ inventoryDeductedAt: new Date() })),
+      });
+      mockOrderModel.updateOne.mockReturnValue({
+        exec: jest.fn().mockResolvedValue({ modifiedCount: 0 }),
+      });
+      await service.processWebhook(cancelEvent);
+      mockOrderModel.findOneAndUpdate.mockReturnValueOnce({
+        exec: jest.fn().mockResolvedValue(null),
+      });
+      await service.processWebhook({ ...cancelEvent, eventId: 'evt_cancel_2' });
+      expect(mockOrderInventory.restoreOrderStock).not.toHaveBeenCalled();
     });
   });
 });

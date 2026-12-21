@@ -42,6 +42,58 @@ describe('SALES-RET-01: Customer Sales Return & Refund Suite', () => {
     );
   });
 
+  describe('CHN-STK-01: đơn sàn chưa từng trừ tồn không được cộng tồn khi hoàn', () => {
+    const runReturn = async (extra: Record<string, unknown>) => {
+      const order: any = {
+        _id: 'order_tts_01',
+        orderCode: 'TTS-1',
+        customer: 'cust_123',
+        externalChannel: 'TIKTOK_SHOP',
+        orderStatus: OrderStatus.DELIVERED,
+        deliveredAt: new Date(Date.now() - 24 * 60 * 60 * 1000),
+        total: 10000,
+        items: [{ product: 'prod_1', name: 'Bút', quantity: 2, price: 5000 }],
+        timeline: [],
+        save: jest.fn().mockImplementation(function () {
+          return Promise.resolve(this);
+        }),
+        ...extra,
+      };
+      mockOrderModel.findById = jest.fn().mockReturnValue({
+        session: jest.fn().mockReturnThis(),
+        exec: jest.fn().mockResolvedValue(order),
+      });
+      const staff = { _id: 'staff_1', role: UserRole.STAFF };
+      await orderLifecycleService.requestReturn(
+        'order_tts_01',
+        { _id: 'cust_123', role: UserRole.CUSTOMER },
+        { reason: 'Đổi ý' },
+      );
+      await orderLifecycleService.approveReturn('order_tts_01', staff, 'OK');
+      return orderLifecycleService.confirmReturnReceived(
+        'order_tts_01',
+        staff,
+        'Đã nhận',
+      );
+    };
+
+    it('đơn sàn tạo trước bản sửa (không có inventoryDeductedAt) → không hoàn tồn', async () => {
+      const res = await runReturn({});
+      expect(res.orderStatus).toBe(OrderStatus.RETURNED);
+      expect(
+        mockOrderInventoryService.restoreOrderStock,
+      ).not.toHaveBeenCalled();
+      expect(res.inventoryRestoredAt).toBeUndefined();
+    });
+
+    it('đơn sàn đã trừ tồn → hoàn tồn như đơn thường', async () => {
+      await runReturn({ inventoryDeductedAt: new Date() });
+      expect(mockOrderInventoryService.restoreOrderStock).toHaveBeenCalledTimes(
+        1,
+      );
+    });
+  });
+
   describe('SALES-RET-T01 & T07: Standard Return Lifecycle', () => {
     it('successfully requests, approves, and completes customer sales return with inventory restoration', async () => {
       const order: any = {

@@ -386,11 +386,27 @@ export class OrderLifecycleService {
         `Tự động khởi tạo yêu cầu hoàn tiền cho đơn hàng ${dto.orderStatus === OrderStatus.CANCELLED ? 'đã hủy' : 'hoàn trả'}`;
     }
 
+    // CHN-STK-01: đơn sàn tạo trước bản sửa chưa từng trừ tồn → không cộng tồn lại
+    const neverDeductedChannelOrder = Boolean(
+      order.externalChannel && !order.inventoryDeductedAt,
+    );
+    if (
+      neverDeductedChannelOrder &&
+      (dto.orderStatus === OrderStatus.CANCELLED ||
+        dto.orderStatus === OrderStatus.RETURNED) &&
+      !order.inventoryRestoredAt
+    ) {
+      this.logger.warn(
+        `Bỏ qua hoàn tồn cho đơn sàn ${order.orderCode || order._id.toString()}: đơn chưa từng trừ tồn (tạo trước CHN-STK-01)`,
+      );
+    }
+
     // Restore stock if cancelled or returned
     if (
       (dto.orderStatus === OrderStatus.CANCELLED ||
         dto.orderStatus === OrderStatus.RETURNED) &&
-      !order.inventoryRestoredAt
+      !order.inventoryRestoredAt &&
+      !neverDeductedChannelOrder
     ) {
       // T03 Invariant: Hàng lỗi/chờ kiểm không góp vào tồn bán
       const isDefective = Boolean(
