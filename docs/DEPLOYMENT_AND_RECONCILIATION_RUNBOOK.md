@@ -145,3 +145,54 @@ Khi kết quả báo `Backend In Parity?: ✅ YES`, Backend đã hoàn tất c�
 2. Bật bảo vệ nhánh `main`:
    - Require a pull request before merging.
    - Require status checks to pass before merging (`CI Pipeline — Trường Thành Bookstore`).
+
+## 5. DI-11-DATA — Khôi phục công nợ cho phiếu đã đảo trước 17/12/2026
+
+> **Trạng thái:** đã có công cụ audit CHỈ ĐỌC + dry-run. **Chưa sửa dữ liệu.** Việc sửa là thay đổi S3 trên dữ liệu tài chính thật, chỉ làm khi chủ cửa hàng duyệt danh sách.
+
+**Vấn đề.** Trước DI-11, đảo một phiếu chi trả NCC hoặc phiếu thu nợ khách sỉ chỉ hoàn tiền vào sổ quỹ. Công nợ vẫn ghi "đã trả/đã thu", và dư nợ tín dụng của khách sỉ không được cộng lại.
+
+### 5.1. Bước 1 — Audit (chỉ đọc, chạy được bất cứ lúc nào)
+
+`GET /api/finance/audits/reversal-debt` (quyền `MANAGE_FINANCE`). Kết quả gồm:
+- `summary`: số phiếu đã đảo, đã khôi phục, cần khôi phục, cần xem xét, tổng tiền và dư nợ cần cộng lại, số công nợ bị ảnh hưởng.
+- `items[]`: mỗi phiếu có `status`:
+  - `ALREADY_RESTORED`: DI-11 đã xử lý.
+  - `NEEDS_RESTORE`: đủ điều kiện. Kèm `before` và `after` của công nợ; các phiếu trên cùng một công nợ được cộng dồn theo thứ tự đảo. Kèm `exposureIncrease`.
+  - `NEEDS_REVIEW`: không đề xuất sửa tự động. `reasons` gồm: `NO_DEBT_LINK` (phiếu lập tay), `AMOUNT_MISMATCH`, `DEBT_CANCELLED`, `DEBT_DELETED`, `INSUFFICIENT_PAID`.
+
+Code: `backend/src/modules/finance/services/reversal-debt-audit.ts` (hàm thuần, có test) và `reversal-debt-audit.service.ts` (chỉ dùng `find`).
+
+### 5.2. Bước 2 — Duyệt
+
+1. Xuất kết quả audit và gửi chủ cửa hàng.
+2. Đối chiếu từng dòng `NEEDS_RESTORE` với chứng từ gốc và sao kê.
+3. Dòng `NEEDS_REVIEW` xử lý thủ công, ngoài phạm vi script.
+4. Chủ cửa hàng xác nhận bằng văn bản danh sách `entryCode` được phép sửa.
+
+### 5.3. Bước 3 — Backup (bắt buộc trước khi sửa)
+
+```bash
+mongodump --uri "$MONGODB_URI" --collection supplierpayables --out ./backup-di11-$(date +%Y%m%d)
+mongodump --uri "$MONGODB_URI" --collection customerreceivables --out ./backup-di11-$(date +%Y%m%d)
+mongodump --uri "$MONGODB_URI" --collection customercreditprofiles --out ./backup-di11-$(date +%Y%m%d)
+```
+
+Ghi lại `summary` của lần audit ngay trước khi sửa để so sánh sau.
+
+### 5.4. Bước 4 — Sửa (CHƯA viết script; chỉ viết khi có danh sách đã duyệt)
+
+Thiết kế cho script sau này. Mỗi `entryCode` đã duyệt chạy trong một transaction riêng, dùng đúng điều kiện của `restoreDebtForReversal` (DI-11):
+- Filter: công nợ chưa hủy, `paidAmount ≥ amount`, bản ghi lịch sử có `cashEntry = entry._id` và chưa có `reversedAt`.
+- Update: `paidAmount −= amount`, `remainingAmount += amount`. Đánh dấu `reversedAt`, `reversalEntry`, `reversalEntryCode` (lấy từ phiếu đảo đã có). Tính lại `status`.
+- Khách sỉ: `currentExposure += amount`.
+- Không khớp filter thì bỏ qua và ghi log. Chạy lại không gây cộng trùng, vì `reversedAt` đã được đặt.
+- Có chế độ `--dry-run` mặc định. Chỉ ghi khi có `--apply` kèm file danh sách đã duyệt.
+
+### 5.5. Rollback và kiểm chứng
+
+- **Rollback:** `mongorestore --drop` ba collection từ backup ở bước 3. Chỉ làm khi chưa phát sinh giao dịch mới trên các công nợ đó; nếu đã phát sinh, đảo thủ công từng dòng theo log.
+- **Kiểm chứng:** chạy lại audit.
+  - Các dòng đã sửa phải chuyển sang `ALREADY_RESTORED`.
+  - `amountToRestore` giảm đúng bằng tổng tiền đã duyệt.
+  - Tổng `remainingAmount` của công nợ tăng đúng bằng số đó.

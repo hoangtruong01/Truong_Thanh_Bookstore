@@ -79,7 +79,7 @@ type ReversalDebtLink =
   | { kind: 'CUSTOMER_RECEIVABLE'; doc: CustomerReceivableDocument };
 
 /** Trạng thái công nợ sau khi số đã trả/đã thu thay đổi (giá trị chuỗi dùng chung cho AP/AR). */
-function debtStatusAfterChange(
+export function debtStatusAfterChange(
   paidAmount: number,
   remainingAmount: number,
 ): 'PAID' | 'PARTIALLY_PAID' | 'UNPAID' {

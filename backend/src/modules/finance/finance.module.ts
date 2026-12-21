@@ -25,6 +25,8 @@ import { CustomerCreditService } from './services/customer-credit.service';
 import { CodReconciliationService } from './services/cod-reconciliation.service';
 import { FinanceController } from './finance.controller';
 
+import { ReversalDebtAuditService } from './services/reversal-debt-audit.service';
+
 @Module({
   imports: [
     MongooseModule.forFeature([
@@ -45,7 +47,12 @@ import { FinanceController } from './finance.controller';
     ]),
   ],
   controllers: [FinanceController],
-  providers: [FinanceService, CustomerCreditService, CodReconciliationService],
+  providers: [
+    FinanceService,
+    CustomerCreditService,
+    CodReconciliationService,
+    ReversalDebtAuditService,
+  ],
   exports: [
     FinanceService,
     CustomerCreditService,

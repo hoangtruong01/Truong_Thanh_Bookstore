@@ -37,6 +37,7 @@ import {
   CustomerCreditProfileQueryDto,
   AgingReportQueryDto,
 } from './dto/customer-credit.dto';
+import { ReversalDebtAuditService } from './services/reversal-debt-audit.service';
 
 @Controller('finance')
 @UseGuards(AuthGuard('jwt'), PermissionsGuard)
@@ -45,7 +46,20 @@ export class FinanceController {
     private readonly financeService: FinanceService,
     private readonly customerCreditService: CustomerCreditService,
     private readonly codReconciliationService: CodReconciliationService,
+    private readonly reversalDebtAuditService: ReversalDebtAuditService,
   ) {}
+
+  // ==================== DATA AUDIT (READ-ONLY) ====================
+
+  /**
+   * DI-11-DATA: liệt kê phiếu trả NCC / thu nợ đã đảo nhưng công nợ chưa khôi phục.
+   * Chỉ đọc + dry-run (đề xuất trạng thái sau khi sửa); không ghi dữ liệu.
+   */
+  @Get('audits/reversal-debt')
+  @Permissions(StaffPermission.MANAGE_FINANCE)
+  auditReversalDebt() {
+    return this.reversalDebtAuditService.run();
+  }
 
   // ==================== CASH ACCOUNTS ====================
 
