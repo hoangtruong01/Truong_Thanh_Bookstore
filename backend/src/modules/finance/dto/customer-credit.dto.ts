@@ -3,6 +3,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsNumber,
+  IsInt,
   Min,
   IsEnum,
   IsMongoId,
@@ -25,7 +26,7 @@ export class CreateCustomerCreditProfileDto {
   customerPhone?: string;
 
   @Type(() => Number)
-  @IsNumber({}, { message: 'Hạn mức nợ phải là số' })
+  @IsInt({ message: 'Hạn mức nợ phải là số nguyên (VND)' })
   @Min(0, { message: 'Hạn mức nợ không được âm' })
   creditLimit: number;
 
@@ -51,7 +52,7 @@ export class CreateCustomerCreditProfileDto {
 export class UpdateCustomerCreditProfileDto {
   @IsOptional()
   @Type(() => Number)
-  @IsNumber()
+  @IsInt({ message: 'Hạn mức nợ phải là số nguyên (VND)' })
   @Min(0)
   creditLimit?: number;
 

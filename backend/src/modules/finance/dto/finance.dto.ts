@@ -3,7 +3,6 @@ import {
   IsNotEmpty,
   IsEnum,
   IsOptional,
-  IsNumber,
   IsInt,
   Min,
   IsMongoId,
@@ -37,7 +36,7 @@ export class CreateCashAccountDto {
 
   @IsOptional()
   @Type(() => Number)
-  @IsNumber()
+  @IsInt({ message: 'Số dư đầu kỳ phải là số nguyên (VND)' })
   @Min(0)
   openingBalance?: number;
 
@@ -193,7 +192,7 @@ export class CreateCustomerReceivableDto {
   invoiceCode: string;
 
   @Type(() => Number)
-  @IsNumber()
+  @IsInt({ message: 'Tổng tiền phải là số nguyên (VND)' })
   @Min(0, { message: 'Tổng tiền phải lớn hơn hoặc bằng 0' })
   totalAmount: number;
 
@@ -202,7 +201,7 @@ export class CreateCustomerReceivableDto {
 
   @IsOptional()
   @Type(() => Number)
-  @IsNumber()
+  @IsInt({ message: 'Hạn mức nợ phải là số nguyên (VND)' })
   @Min(0)
   creditLimit?: number;
 
