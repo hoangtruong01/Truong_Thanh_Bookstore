@@ -1117,6 +1117,79 @@ describe('ReportsService', () => {
     });
   });
 
+  describe('PROC-01: lead time NCC trong đề xuất nhập', () => {
+    const q = (rows: any[]) => {
+      const c: any = {
+        populate: jest.fn(() => c),
+        select: jest.fn(() => c),
+        lean: jest.fn(() => c),
+        exec: jest.fn().mockResolvedValue(rows),
+      };
+      return { find: jest.fn(() => c) };
+    };
+
+    it('NCC có lịch sử → HISTORY; NCC thiếu lịch sử → mặc định, đánh dấu DEFAULT; suggestedQty không đổi', async () => {
+      const pA = new Types.ObjectId();
+      const pB = new Types.ObjectId();
+      const s1 = new Types.ObjectId();
+      const s2 = new Types.ObjectId();
+      const leadTimes = {
+        getLeadTimeMap: jest.fn().mockResolvedValue(
+          new Map([
+            [
+              String(s1),
+              {
+                leadTimeDays: 6,
+                source: 'HISTORY',
+                sampleCount: 5,
+                p90Days: 9.5,
+                onTimeRate: 80,
+              },
+            ],
+          ]),
+        ),
+      };
+      const svc = new ReportsService(
+        mockOrdersService,
+        mockProductsService,
+        mockInventoryService,
+        mockCustomersService,
+        q([]) as any,
+        undefined,
+        q([
+          { product: pA, currentStock: 5, minStock: 10 },
+          { product: pB, currentStock: 5, minStock: 10 },
+        ]) as any,
+        undefined,
+        q([
+          { _id: pA, sku: 'A', name: 'A' },
+          { _id: pB, sku: 'B', name: 'B' },
+        ]) as any,
+        q([]) as any,
+        q([
+          { _id: s1, name: 'NCC 1', suppliedProducts: [{ product: pA }] },
+          { _id: s2, name: 'NCC 2', suppliedProducts: [{ product: pB }] },
+        ]) as any,
+        undefined,
+        undefined,
+        leadTimes as any,
+      );
+
+      const rows = (await svc.getReorderSuggestions({})).data;
+      const a = rows.find((r) => r.sku === 'A')!;
+      const b = rows.find((r) => r.sku === 'B')!;
+      expect(a.leadTimeDays).toBe(6);
+      expect(a.leadTimeSource).toBe('HISTORY');
+      expect(a.leadTimeP90Days).toBe(9.5);
+      expect(a.supplierOnTimeRate).toBe(80);
+      expect(b.leadTimeDays).toBe(3);
+      expect(b.leadTimeSource).toBe('DEFAULT');
+      expect(b.leadTimeP90Days).toBeNull();
+      // Lead time chưa đưa vào công thức (INV-FC-01) → suggestedQty như cũ.
+      expect(a.suggestedQty).toBe(b.suggestedQty);
+    });
+  });
+
   describe('BE-007 / ADMOPS-B7: Report Date Range Validation', () => {
     it('rejects startDate > endDate on getCategoryRevenue, getInventoryLedgerAndProfit, and getFinancialReconciliation', async () => {
       await expect(

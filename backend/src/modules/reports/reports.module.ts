@@ -20,6 +20,11 @@ import {
 } from '../purchasing/schemas/purchase-order.schema';
 import { Supplier, SupplierSchema } from '../suppliers/schemas/supplier.schema';
 import {
+  GoodsReceipt,
+  GoodsReceiptSchema,
+} from '../purchasing/schemas/goods-receipt.schema';
+import { SupplierLeadTimeService } from './lead-time/supplier-lead-time.service';
+import {
   CashEntry,
   CashEntrySchema,
 } from '../finance/schemas/cash-entry.schema';
@@ -40,6 +45,7 @@ import { RevenueMetricsService } from './revenue/revenue-metrics.service';
       { name: Product.name, schema: ProductSchema },
       { name: PurchaseOrder.name, schema: PurchaseOrderSchema },
       { name: Supplier.name, schema: SupplierSchema },
+      { name: GoodsReceipt.name, schema: GoodsReceiptSchema },
       { name: CashEntry.name, schema: CashEntrySchema },
       { name: Order.name, schema: OrderSchema },
       { name: ReportSetting.name, schema: ReportSettingSchema },
@@ -50,7 +56,12 @@ import { RevenueMetricsService } from './revenue/revenue-metrics.service';
     CustomersModule,
   ],
   controllers: [ReportsController],
-  providers: [ReportsService, ReportSettingsService, RevenueMetricsService],
+  providers: [
+    ReportsService,
+    ReportSettingsService,
+    RevenueMetricsService,
+    SupplierLeadTimeService,
+  ],
   exports: [ReportsService, ReportSettingsService, RevenueMetricsService],
 })
 export class ReportsModule {}

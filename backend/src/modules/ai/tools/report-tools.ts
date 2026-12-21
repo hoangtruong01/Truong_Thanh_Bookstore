@@ -456,7 +456,7 @@ export class ReportBusinessTools implements OnModuleInit {
           limitations: [
             'Đơn Web/Mobile chưa thanh toán và chưa giao (vd. COD đang giao) chưa được tính vào tốc độ bán.',
             'Đơn Sỉ lớn bất thường được cộng như bán lẻ, có thể làm tốc độ bán tăng đột biến.',
-            'Thời gian giao hàng đang mặc định 3 ngày cho mọi NCC, chưa lấy từ dữ liệu thực tế.',
+            'leadTimeDays đo từ PO ↔ phiếu nhập (trung vị tới nhận hoàn tất) khi NCC đủ mẫu; leadTimeSource = DEFAULT nghĩa là giả định mặc định, không phải số đo. Lead time chưa được dùng để tính suggestedQty.',
             'Chưa trừ hàng đang giữ cho đơn chưa xử lý và chưa tính mùa vụ.',
             `Chỉ hiển thị ${items.length}/${result.total} dòng; chi phí ước tính chỉ cho các dòng này.`,
           ],

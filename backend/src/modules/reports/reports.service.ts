@@ -70,6 +70,11 @@ import {
   growthWindows,
 } from './revenue/revenue-growth';
 import { CategoryRevenueRow } from './revenue/category-revenue';
+import {
+  leadTimeSettings,
+  SupplierLeadTimeService,
+} from './lead-time/supplier-lead-time.service';
+import { SupplierLeadTimeStats } from './lead-time/supplier-lead-time';
 
 interface LowStockReportItem {
   _id: { toString(): string } | string;
@@ -163,6 +168,8 @@ export class ReportsService {
     private entryModel?: Model<CashEntryDocument>,
     @Optional()
     private revenueMetricsService?: RevenueMetricsService,
+    @Optional()
+    private supplierLeadTimeService?: SupplierLeadTimeService,
   ) {}
 
   /**
@@ -1058,8 +1065,15 @@ export class ReportsService {
     // 4. Nhà cung cấp đề xuất & lead time
     const supplierInfoMap = new Map<
       string,
-      { name: string; leadTimeDays: number; lastPrice: number }
+      { id: string; name: string; lastPrice: number }
     >();
+    // PROC-01: lead time đo từ PO ↔ phiếu nhập; NCC thiếu lịch sử dùng mặc định
+    // (leadTimeSource = DEFAULT). Chỉ hiển thị, CHƯA dùng để tính suggestedQty.
+    let leadTimeMap = new Map<string, SupplierLeadTimeStats>();
+    if (this.supplierLeadTimeService) {
+      leadTimeMap = await this.supplierLeadTimeService.getLeadTimeMap();
+    }
+    const defaultLeadTime = leadTimeSettings().defaultLeadTimeDays;
     if (this.supplierModel) {
       const suppliers = await this.supplierModel
         .find({ isDeleted: false })
@@ -1071,8 +1085,8 @@ export class ReportsService {
           const pid = history.product?.toString();
           if (pid && !supplierInfoMap.has(pid)) {
             supplierInfoMap.set(pid, {
+              id: String(sup._id),
               name: sup.name,
-              leadTimeDays: 3, // Tiêu chuẩn 3 ngày
               lastPrice: history.lastPurchasePrice || 0,
             });
           }
@@ -1124,6 +1138,7 @@ export class ReportsService {
         }
 
         const supInfo = supplierInfoMap.get(pid);
+        const lt = supInfo ? leadTimeMap.get(supInfo.id) : undefined;
 
         return {
           productId: pid,
@@ -1144,7 +1159,11 @@ export class ReportsService {
           urgency,
           costPrice: supInfo?.lastPrice || costPrice,
           supplierName: supInfo?.name || 'Chưa gắn NCC',
-          leadTimeDays: supInfo?.leadTimeDays || 3,
+          leadTimeDays: lt?.leadTimeDays ?? defaultLeadTime,
+          leadTimeSource: lt?.source ?? 'DEFAULT',
+          leadTimeSamples: lt?.sampleCount ?? 0,
+          leadTimeP90Days: lt?.source === 'HISTORY' ? lt.p90Days : null,
+          supplierOnTimeRate: lt?.onTimeRate ?? null,
         };
       })
       .filter((item) => {

@@ -72,7 +72,7 @@ Vòng cuối hoặc khi hết lượt công cụ: không gửi `tools`, buộc m
 | `get_revenue_summary` | `ReportsService.getRevenue` → `RevenueMetricsService` | VIEW_REPORTS | Định nghĩa DI-01; trả kèm `revenueIncludesShipping` theo cấu hình admin; hoàn tiền theo ngày hoàn |
 | `get_category_revenue` | `getCategoryRevenue` | VIEW_REPORTS | có thể lệch tổng với revenue summary |
 | `get_product_profitability` | `getInventoryLedgerAndProfit` | VIEW_REPORTS | DI-02; chỉ xếp hạng 100 SP đầu |
-| `get_reorder_suggestions` | `getReorderSuggestions` | VIEW_REPORTS, MANAGE_INVENTORY | DI-05 ✔, DI-06 ✔ (unit 21/12); lead time vẫn 3 ngày (PROC-01) |
+| `get_reorder_suggestions` | `getReorderSuggestions` | VIEW_REPORTS, MANAGE_INVENTORY | DI-05 ✔, DI-06 ✔, PROC-01 ✔ (unit 21/12): lead time đo được hoặc DEFAULT có gắn nhãn; chưa dùng cho suggestedQty |
 | `get_low_stock_products` | `getLowStockProducts` | VIEW_REPORTS, MANAGE_INVENTORY | tồn tổng, chưa theo kho |
 | `get_order_status_breakdown` | `getOrderStatusStats` | VIEW_REPORTS, MANAGE_ORDERS | chỉ online, toàn thời gian |
 

@@ -28,6 +28,8 @@ import {
   InventoryLedgerQueryDto,
   ReorderSuggestionQueryDto,
 } from './dto/inventory-ledger.dto';
+import { SupplierLeadTimeService } from './lead-time/supplier-lead-time.service';
+import { SupplierLeadTimeQueryDto } from './lead-time/supplier-lead-time.dto';
 
 @ApiTags('reports')
 @Controller('reports')
@@ -38,6 +40,7 @@ export class ReportsController {
   constructor(
     private reportsService: ReportsService,
     private reportSettingsService: ReportSettingsService,
+    private supplierLeadTimeService: SupplierLeadTimeService,
   ) {}
 
   /**
@@ -208,5 +211,19 @@ export class ReportsController {
   })
   getReorderSuggestions(@Query() query: ReorderSuggestionQueryDto) {
     return this.reportsService.getReorderSuggestions(query);
+  }
+
+  /**
+   * PROC-01: Lead time và tỷ lệ giao đúng hạn của NCC từ PO ↔ phiếu nhập thực tế.
+   */
+  @Get('supplier-lead-times')
+  @ApiOperation({
+    summary: 'Lead time và tỷ lệ giao đúng hạn của nhà cung cấp (PROC-01)',
+  })
+  getSupplierLeadTimes(@Query() query: SupplierLeadTimeQueryDto) {
+    return this.supplierLeadTimeService.getLeadTimes({
+      lookbackDays: query.lookbackDays,
+      supplierId: query.supplierId,
+    });
   }
 }

@@ -12,7 +12,8 @@
 - **Hành vi đổi có chủ đích:** doanh thu theo sản phẩm giảm so với trước (trừ giảm giá cấp đơn, hoàn tiền theo ngày hoàn, chỉ đơn đã ghi nhận); giá vốn không còn lấy từ phiếu xuất kho; `summary.costFallbackTxCount/missingCostTxCount` giữ tên nhưng nay đếm theo dòng hàng bán (deprecated).
 - **Audit độc lập DI-11 (21/12):** phát hiện DI-11b..f (xem backlog). DI-11b/c/d/e đã sửa + 5 test giả lập Mongo + 3 test util; mutation check từng bản sửa đều bị bắt. DI-11f 🔑 (đảo phiếu POS/COD không hoàn tác đơn/ca) chờ chính sách kế toán, chưa chặn.
 - **Hành vi đổi (DI-11b):** production không mở được transaction → 503 cho ghi sổ quỹ/đảo phiếu/trả NCC/thu nợ/hủy công nợ. Atlas (replica set) không bị ảnh hưởng.
-- **Tiếp theo:** PROC-01 (lead time NCC), rồi DI-12, DI-11-DATA (read-only audit/dry-run), INV-FC-01; integration test cho CI (`test/*.e2e-spec.ts`).
+- **PROC-01 (21/12):** lead time NCC từ PO ↔ phiếu nhập (`reports/lead-time/`), endpoint `GET /reports/supplier-lead-times`, hiển thị trong đề xuất nhập với `leadTimeSource` HISTORY/DEFAULT. Tham số qua env (chưa duyệt). 8 test hàm thuần + 1 test tích hợp đề xuất nhập; jest toàn bộ PASS 130 suites / 1547 tests; build PASS.
+- **Tiếp theo:** integration test Mongo cho CI (`test/*.e2e-spec.ts`: DI-11 reverse, reorder/online query, lead time), DI-11-DATA (read-only audit + dry-run), DI-12 (chia nhỏ), INV-FC-01.
 - **CI:** `ci.yml` đã chạy Mongo replica set thật và `npm run test:e2e` (mọi `test/*.e2e-spec.ts`); mẫu: `backend/test/sprint4-regression.e2e-spec.ts`. Local: Docker daemon tắt, không có mongod → BLOCKED.
 - **SEC-HIST-01 (audit repo 21/12):** HEAD sạch; bí mật chỉ còn trong lịch sử (`0fd5bc4`, `bd09e67`, đã có trên GitHub và GitLab). CI có gitleaks quét toàn lịch sử. Việc cần chủ dự án: đổi mật khẩu Atlas + rà IP allowlist/log, revoke key Google, cập nhật secret deploy; viết lại lịch sử cần duyệt force-push (tùy chọn sau khi đã rotate).
 

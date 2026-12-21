@@ -195,7 +195,7 @@ describe('ReportBusinessTools', () => {
     expect(data.productsWithSales).toBe(2);
   });
 
-  it('get_reorder_suggestions estimates cost in the backend and discloses the POS-only / lead-time limits', async () => {
+  it('get_reorder_suggestions estimates cost in the backend and discloses the lead-time source and remaining limits', async () => {
     reports.getReorderSuggestions.mockResolvedValue({
       total: 1,
       data: [
@@ -205,6 +205,6 @@ describe('ReportBusinessTools', () => {
     const result = await registry.execute('get_reorder_suggestions', {}, admin);
     const data = result.data as { estimatedCostOfShownItems: number };
     expect(data.estimatedCostOfShownItems).toBe(120_000);
-    expect(result.limitations.join(' ')).toMatch(/3 ngày/);
+    expect(result.limitations.join(' ')).toMatch(/DEFAULT.*giả định/);
   });
 });
