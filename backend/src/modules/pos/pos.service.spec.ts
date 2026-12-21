@@ -398,6 +398,11 @@ describe('PosService (POS-01 to POS-12 & SPRINT 1 NEW-001 -> NEW-006)', () => {
         expect.anything(),
       );
       expect(mockTransactionModel.create).toHaveBeenCalled();
+      // DI-02b: phiếu xuất bán POS chụp giá vốn lúc bán (đơn vị cơ bản).
+      const saleDoc = mockTransactionModel.create.mock.calls
+        .flatMap((c: any[]) => (Array.isArray(c[0]) ? c[0] : [c[0]]))
+        .find((d: any) => d.type === 'SALE');
+      expect(saleDoc.costPrice).toBe(3000);
     });
 
     it('should throw BadRequestException when requested quantity exceeds available stock (POS-03)', async () => {

@@ -122,10 +122,20 @@ export function allocateInteger(amount: number, weights: number[]): number[] {
   return out;
 }
 
-export function buildCategoryRevenue(
-  input: BuildCategoryRevenueInput,
-): CategoryRevenueRow[] {
-  const { start, end, categoryOf } = input;
+export type GoodsRevenueSources = Omit<BuildCategoryRevenueInput, 'categoryOf'>;
+
+/**
+ * Lõi phân bổ tiền hàng theo dòng (dùng chung cho danh mục — DI-01b — và sản phẩm —
+ * DI-02b). `keyOf(productId, categorySnapshot)` quyết định dòng thuộc nhóm nào;
+ * phần không gắn được dòng nào ghi vào `fallbackKey`.
+ */
+export function buildGoodsRevenueByKey(
+  input: GoodsRevenueSources,
+  keyOf: (product: Id, snapshot?: string) => string,
+  fallbackKey: string,
+): Map<string, { sales: number; refund: number }> {
+  const { start, end } = input;
+  const UNCATEGORIZED = fallbackKey;
   const acc = new Map<string, { sales: number; refund: number }>();
   const bucket = (name: string) => {
     let b = acc.get(name);
@@ -135,10 +145,7 @@ export function buildCategoryRevenue(
     }
     return b;
   };
-  const resolve = (product: Id, snapshot?: string): string =>
-    (snapshot && snapshot.trim()) ||
-    (product ? categoryOf(String(product)) : undefined) ||
-    UNCATEGORIZED;
+  const resolve = keyOf;
 
   const spread = (
     amount: number,
@@ -248,6 +255,21 @@ export function buildCategoryRevenue(
     }
   }
 
+  return acc;
+}
+
+export function buildCategoryRevenue(
+  input: BuildCategoryRevenueInput,
+): CategoryRevenueRow[] {
+  const { categoryOf } = input;
+  const acc = buildGoodsRevenueByKey(
+    input,
+    (product, snapshot) =>
+      (snapshot && snapshot.trim()) ||
+      (product ? categoryOf(String(product)) : undefined) ||
+      UNCATEGORIZED,
+    UNCATEGORIZED,
+  );
   return [...acc.entries()]
     .map(([category, v]) => ({
       category,

@@ -5,7 +5,23 @@
 
 ## Điểm bắt đầu cho phiên tiếp theo
 
-### Checkpoint mới nhất — 2026-12-21 (DI-05, DI-06)
+### Checkpoint mới nhất — 2026-12-21 (DI-02b)
+
+- DI-05/06 đã commit `b2ddf19` (review lại: công bố định nghĩa/giới hạn mới cho công cụ AI, thêm test hàng trả khác kỳ + PO cũ, mutation check DI-06).
+- **DI-02b:** báo cáo nhập-xuất-tồn & lãi gộp (`getInventoryLedgerAndProfit`) lấy doanh thu và giá vốn theo sản phẩm từ `RevenueMetricsService.getProductProfit` (DI-01), tách `actualCogs` / `fallbackCogs` / dòng MISSING, `costStatus`, `reliable`. Phiếu xuất bán + phiếu trả POS chụp `costPrice`. Sửa tồn đầu kỳ (Σ biến động tồn tổng; bỏ chuyển kho và hao hụt vận chuyển `-VAR` — DI-04).
+- **Hành vi đổi có chủ đích:** doanh thu theo sản phẩm giảm so với trước (trừ giảm giá cấp đơn, hoàn tiền theo ngày hoàn, chỉ đơn đã ghi nhận); giá vốn không còn lấy từ phiếu xuất kho; `summary.costFallbackTxCount/missingCostTxCount` giữ tên nhưng nay đếm theo dòng hàng bán (deprecated).
+- **Audit độc lập DI-11 (21/12):** phát hiện DI-11b..f (xem backlog). **Tiếp theo:** sửa DI-11b/c/d/e, rồi PROC-01.
+- **CI:** `ci.yml` đã chạy Mongo replica set thật và `npm run test:e2e` (mọi `test/*.e2e-spec.ts`); mẫu: `backend/test/sprint4-regression.e2e-spec.ts`. Local: Docker daemon tắt, không có mongod → BLOCKED.
+- **SEC-HIST-01 (audit repo 21/12):** HEAD sạch; bí mật chỉ còn trong lịch sử (`0fd5bc4`, `bd09e67`, đã có trên GitHub và GitLab). CI có gitleaks quét toàn lịch sử. Việc cần chủ dự án: đổi mật khẩu Atlas + rà IP allowlist/log, revoke key Google, cập nhật secret deploy; viết lại lịch sử cần duyệt force-push (tùy chọn sau khi đã rotate).
+
+| Lệnh | Kết quả |
+|---|---|
+| `backend: npx jest --testTimeout=15000 --silent` | **PASS 128 suites / 1531 tests** |
+| `backend: npx tsc --noEmit`, `npm run build` | PASS |
+| ESLint `src/modules/reports`, file POS/AI thay đổi (`--quiet`) | PASS 0 errors |
+| Mongo integration / trình duyệt | BLOCKED / NOT RUN |
+
+### Checkpoint — 2026-12-21 (DI-05, DI-06)
 
 - Nhánh `feat/admin-row-actions-mobile-polish` đã fast-forward lên `origin/main` (`0dddc30`); giữ nguyên 3 file spec frontend người dùng đang sửa dở (`CustomersContract`, `DocumentsContract`, `WarehousesContract`). Chưa commit/push.
 - **DI-06 (lỗi thật):** hàng đang về theo PO bị tính sai vì `receivedQuantity` đã ở đơn vị cơ bản nhưng báo cáo nhân thêm `conversionRatio`. Nay `pendingPoBaseQuantity` = `baseQuantity − receivedQuantity`.

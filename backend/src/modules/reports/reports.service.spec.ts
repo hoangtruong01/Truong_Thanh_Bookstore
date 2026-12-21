@@ -681,24 +681,29 @@ describe('ReportsService', () => {
           }),
       };
 
-      const mockPosOrderModel: any = {
-        find: jest.fn().mockReturnValue({
-          lean: jest.fn().mockReturnValue({
-            exec: jest.fn().mockResolvedValue([
+      // DI-02b: doanh thu/giá vốn lấy từ hóa đơn theo DI-01 (giá vốn chụp trên dòng).
+      const posQuery: any = {
+        select: jest.fn(() => posQuery),
+        lean: jest.fn(() => posQuery),
+        exec: jest.fn().mockResolvedValue([
+          {
+            createdAt: new Date('2026-10-10T03:00:00Z'),
+            finalAmount: 120000,
+            items: [
               {
-                items: [
-                  {
-                    product: pId,
-                    quantity: 20,
-                    netUnitPrice: 6000,
-                    returnedQuantity: 0,
-                  },
-                ],
+                product: pId,
+                quantity: 20,
+                baseQuantity: 20,
+                netUnitPrice: 6000,
+                effectiveLineTotal: 120000,
+                costPrice: 4000,
+                returnedQuantity: 0,
               },
-            ]),
-          }),
-        }),
+            ],
+          },
+        ]),
       };
+      const mockPosOrderModel: any = { find: jest.fn(() => posQuery) };
 
       const customService = new ReportsService(
         mockOrdersService,
@@ -729,6 +734,135 @@ describe('ReportsService', () => {
       expect(row.cogs).toBe(80000); // 20 * 4000
       expect(row.grossProfit).toBe(40000); // 120000 - 80000
       expect(row.grossMargin).toBeCloseTo(33.33, 1);
+      expect(row.actualCogs).toBe(80000);
+      expect(row.fallbackCogs).toBe(0);
+      expect(row.costStatus).toBe('ACTUAL');
+      expect(res.summary.missingCostLines).toBe(0);
+    });
+
+    it('DI-02b: tồn đầu kỳ tính cả hàng trả, bỏ chuyển kho/hao hụt vận chuyển; dòng thiếu giá vốn chụp tách fallback/missing', async () => {
+      const pA = new Types.ObjectId();
+      const pB = new Types.ObjectId();
+      const q = (rows: any[]) => {
+        const c: any = {
+          populate: jest.fn(() => c),
+          select: jest.fn(() => c),
+          lean: jest.fn(() => c),
+          exec: jest.fn().mockResolvedValue(rows),
+        };
+        return c;
+      };
+      const productModel: any = {
+        find: jest.fn(() =>
+          q([
+            { _id: pA, sku: 'A', name: 'A', category: { name: 'X' } },
+            { _id: pB, sku: 'B', name: 'B', category: { name: 'X' } },
+          ]),
+        ),
+      };
+      const inventoryModel: any = {
+        find: jest.fn(() =>
+          q([
+            { product: pA, currentStock: 10, costPrice: 3000 },
+            { product: pB, currentStock: 5, costPrice: 0 },
+          ]),
+        ),
+      };
+      const txModel: any = {
+        find: jest
+          .fn()
+          .mockReturnValueOnce(
+            q([
+              { product: pA, type: 'SALE', change: -4 },
+              { product: pA, type: 'RETURN', change: 1 },
+              { product: pA, type: 'DAMAGE', change: 0 },
+              {
+                product: pA,
+                type: 'TRANSFER_OUT',
+                change: -3,
+                reference: 'TR1',
+              },
+              {
+                product: pA,
+                type: 'TRANSFER_IN',
+                change: 2,
+                reference: 'TR1-IN',
+              },
+              { product: pA, type: 'DAMAGE', change: -1, reference: 'TR1-VAR' },
+            ]),
+          )
+          .mockReturnValueOnce(
+            q([
+              {
+                product: pA,
+                type: 'TRANSFER_OUT',
+                change: -7,
+                reference: 'TR2',
+              },
+            ]),
+          ),
+      };
+      const posModel: any = {
+        find: jest.fn(() =>
+          q([
+            {
+              createdAt: new Date('2026-10-10T03:00:00Z'),
+              finalAmount: 50000,
+              items: [
+                // A: thiếu giá vốn chụp → ước tính theo giá vốn hiện tại 3000
+                {
+                  product: pA,
+                  quantity: 4,
+                  baseQuantity: 4,
+                  effectiveLineTotal: 40000,
+                },
+                // B: thiếu cả giá vốn chụp lẫn hiện tại → MISSING
+                {
+                  product: pB,
+                  quantity: 1,
+                  baseQuantity: 1,
+                  effectiveLineTotal: 10000,
+                },
+              ],
+            },
+          ]),
+        ),
+      };
+      const svc = new ReportsService(
+        mockOrdersService,
+        mockProductsService,
+        mockInventoryService,
+        mockCustomersService,
+        posModel,
+        undefined,
+        inventoryModel,
+        txModel,
+        productModel,
+      );
+
+      const res = await svc.getInventoryLedgerAndProfit({
+        startDate: '2026-10-01',
+        endDate: '2026-10-31',
+      });
+      const a = res.data.find((r: any) => r.sku === 'A')!;
+      const b = res.data.find((r: any) => r.sku === 'B')!;
+      // Chuyển kho sau kỳ không làm đổi tồn tổng → tồn cuối = 10.
+      expect(a.closingStock).toBe(10);
+      // Trong kỳ: −4 bán + 1 trả = −3 (chuyển kho, hao hụt vận chuyển, hỏng change 0 bỏ qua)
+      expect(a.openingStock).toBe(13);
+      expect(a.returnQty).toBe(1);
+      expect(a.revenue).toBe(40000);
+      expect(a.actualCogs).toBe(0);
+      expect(a.fallbackCogs).toBe(12000);
+      expect(a.cogs).toBe(12000);
+      expect(a.costStatus).toBe('PARTIAL_FALLBACK');
+      expect(a.reliable).toBe(false);
+      expect(b.cogs).toBe(0);
+      expect(b.costStatus).toBe('MISSING');
+      expect(res.summary.fallbackCostLines).toBe(1);
+      expect(res.summary.missingCostLines).toBe(1);
+      expect(res.summary.unreliableProducts).toBe(2);
+      expect((res.limitations ?? []).join(' ')).toContain('ƯỚC TÍNH');
     });
 
     it('ERP-06: getReorderSuggestions đề xuất lượng nhập chính xác theo TargetStock, PendingPO và DailyRunRate', async () => {

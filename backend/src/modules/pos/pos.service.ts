@@ -968,6 +968,8 @@ export class PosService {
               change: -item.baseQuantity,
               stockBefore,
               stockAfter: stockBefore - item.baseQuantity,
+              // DI-02b: chụp giá vốn lúc bán (đơn vị cơ bản), giống phiếu xuất online.
+              costPrice: item.costPrice || invBefore?.costPrice || 0,
               note: `Bán lẻ tại quầy POS: ${invoiceCode} (${item.quantity} ${item.unit})`,
               reference: saleLedgerRefs.next(
                 item.product.toString(),
@@ -1502,6 +1504,7 @@ export class PosService {
                 change: baseQuantity,
                 stockBefore,
                 stockAfter: stockBefore + baseQuantity,
+                costPrice: targetItem.costPrice || 0,
                 note: `Khách trả hàng tại quầy: ${dto.reason} (${order.invoiceCode})`,
                 reference: refundLedgerRefs.next(
                   targetItem.product.toString(),

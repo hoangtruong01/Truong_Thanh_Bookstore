@@ -330,13 +330,18 @@ export class ReportBusinessTools implements OnModuleInit {
           page: 1,
           limit: 100,
         })) as {
-          data: Array<Record<string, number | string>>;
+          data: Array<Record<string, number | string | boolean>>;
           total: number;
           summary: Record<string, number>;
+          definition?: string;
+          limitations?: string[];
         };
 
         const sold = (report.data || []).filter(
-          (r) => Number(r.revenue) > 0 || Number(r.cogs) > 0,
+          (r) =>
+            Number(r.revenue) !== 0 ||
+            Number(r.cogs) !== 0 ||
+            Number(r.sales) > 0,
         );
         const key = sortBy === 'lossFirst' ? 'grossProfit' : sortBy;
         const ranked = [...sold].sort((a, b) =>
@@ -353,13 +358,15 @@ export class ReportBusinessTools implements OnModuleInit {
           period: { start, end, timezone: VN_TZ },
           definitions: {
             revenue:
-              'Doanh thu dòng hàng = đơn giá × số lượng (chưa trừ giảm giá cấp đơn, chưa trừ hàng trả).',
-            cogs: 'Giá vốn từ giao dịch xuất kho bán hàng trong kỳ; phiếu xuất không chụp giá vốn thì dùng giá vốn hiện tại (xem summary.costFallbackTxCount).',
+              'Doanh thu thuần tiền hàng theo DI-01 (Online + POS + Sỉ, không gồm phí ship): tiền thực thu phân bổ theo dòng, hoàn tiền trừ vào ngày hoàn.',
+            cogs: 'actualCogs (giá vốn chụp lúc bán × SL cơ bản, trừ hàng trả nhập kho) + fallbackCogs (ƯỚC TÍNH theo giá vốn hiện tại cho dòng thiếu giá vốn chụp).',
+            costStatus:
+              'ACTUAL = mọi dòng có giá vốn chụp; PARTIAL_FALLBACK = có dòng ước tính theo giá vốn hiện tại; MISSING = có dòng giá vốn = 0.',
             grossProfit: 'revenue − cogs',
             grossMargin: 'grossProfit / revenue × 100 (%)',
           },
           limitations: [
-            'Báo cáo này tính doanh thu và giá vốn trên hai tập dữ liệu khác nhau, nên lãi/lỗ từng sản phẩm chỉ mang tính tham khảo (DI-02).',
+            'Sản phẩm có costStatus khác ACTUAL chưa đủ căn cứ để kết luận lãi/lỗ hay dùng cho KPI/hoa hồng.',
             'Chỉ xếp hạng trong tối đa 100 sản phẩm đầu tiên của báo cáo.',
             ...((report as { limitations?: string[] }).limitations || []),
             ...(report.total > 100
@@ -379,6 +386,7 @@ export class ReportBusinessTools implements OnModuleInit {
               cogs: Math.round(Number(r.cogs) || 0),
               grossProfit: Math.round(Number(r.grossProfit) || 0),
               grossMargin: r.grossMargin,
+              costStatus: r.costStatus,
               exportQty: r.exportQty,
               closingStock: r.closingStock,
             })),

@@ -23,6 +23,14 @@ import {
   CategoryRevenueRow,
 } from './category-revenue';
 import {
+  buildProductProfit,
+  PRODUCT_PROFIT_DEFINITION,
+  PRODUCT_PROFIT_LIMITATIONS,
+  ProductProfitRow,
+  ProfitOnlineOrder,
+  ProfitPosOrder,
+} from './product-profit';
+import {
   buildDailyRevenueRows,
   OnlineOrderLike,
   PosOrderLike,
@@ -290,6 +298,47 @@ export class RevenueMetricsService {
         posSales,
         posRefunds,
         categoryOf: (id) => categoryNames.get(id),
+      }),
+    };
+  }
+
+  /**
+   * DI-02b: lợi nhuận gộp theo sản phẩm, cùng tập đơn với getDailyRows.
+   * `currentCostOf` chỉ dùng để ước tính dòng thiếu giá vốn chụp (tách riêng fallbackCogs).
+   */
+  async getProductProfit(
+    start: Date,
+    end: Date,
+    channel: RevenueChannel,
+    currentCostOf: (productId: string) => number | undefined,
+  ): Promise<{
+    rows: ProductProfitRow[];
+    definition: string;
+    limitations: string[];
+  }> {
+    const [onlineSales, onlineRefunds, posSales, posRefunds] =
+      await this.loadSources<ProfitOnlineOrder, ProfitPosOrder>(
+        start,
+        end,
+        channel,
+        {
+          onlineSale: CATEGORY_ONLINE_SALE_FIELDS,
+          onlineRefund: CATEGORY_ONLINE_REFUND_FIELDS,
+          posSale: CATEGORY_POS_SALE_FIELDS,
+          posRefund: CATEGORY_POS_REFUND_FIELDS,
+        },
+      );
+    return {
+      definition: PRODUCT_PROFIT_DEFINITION,
+      limitations: PRODUCT_PROFIT_LIMITATIONS,
+      rows: buildProductProfit({
+        start,
+        end,
+        onlineSales,
+        onlineRefunds,
+        posSales,
+        posRefunds,
+        currentCostOf,
       }),
     };
   }

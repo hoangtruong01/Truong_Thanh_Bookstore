@@ -12,7 +12,6 @@ import { ProductsService } from '../products/products.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { CustomersService } from '../customers/customers.service';
 import {
-  OrderSource,
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
@@ -29,7 +28,6 @@ import {
   POSOrder,
   POSOrderDocument,
   POSOrderStatus,
-  POSCustomerType,
 } from '../pos/schemas/pos-order.schema';
 import {
   Inventory,
@@ -108,6 +106,28 @@ export interface DashboardNotificationItem {
   message: string;
   createdAt: string | Date;
   meta?: Record<string, unknown>;
+}
+
+/**
+ * Phiếu kho có làm đổi TỒN TỔNG (Inventory.currentStock) không.
+ * Chuyển kho và hao hụt vận chuyển chỉ ghi vào tồn theo kho (WarehouseStock) — DI-04.
+ */
+export function affectsTotalStock(tx: {
+  type?: string;
+  reference?: string;
+}): boolean {
+  if (
+    tx.type === InventoryTransactionType.TRANSFER_IN ||
+    tx.type === InventoryTransactionType.TRANSFER_OUT
+  )
+    return false;
+  if (
+    tx.type === InventoryTransactionType.DAMAGE &&
+    typeof tx.reference === 'string' &&
+    tx.reference.endsWith('-VAR')
+  )
+    return false;
+  return true;
 }
 
 @Injectable()
@@ -598,41 +618,32 @@ export class ReportsService {
       {
         imports: number;
         exports: number;
+        returns: number;
         damages: number;
         adjustments: number;
-        salesCogs: number;
+        netChange: number;
       }
     >();
-    let costFallbackTxCount = 0;
-    let missingCostTxCount = 0;
     for (const tx of periodTx) {
       const pid = tx.product.toString();
       if (!txInPeriodByProduct.has(pid)) {
         txInPeriodByProduct.set(pid, {
           imports: 0,
           exports: 0,
+          returns: 0,
           damages: 0,
           adjustments: 0,
-          salesCogs: 0,
+          netChange: 0,
         });
       }
       const entry = txInPeriodByProduct.get(pid)!;
+      if (affectsTotalStock(tx)) entry.netChange += tx.change || 0;
       if (tx.type === InventoryTransactionType.IMPORT) {
         entry.imports += tx.change || 0;
       } else if (tx.type === InventoryTransactionType.SALE) {
-        const qty = Math.abs(tx.change || 0);
-        entry.exports += qty;
-        const hasSnapshotCost = tx.costPrice !== undefined && tx.costPrice > 0;
-        const txUnitCost = hasSnapshotCost
-          ? tx.costPrice
-          : invMap.get(pid)?.costPrice || 0;
-        entry.salesCogs += qty * txUnitCost;
-        // DI-02: phiếu xuất bán không chụp giá vốn (POS hiện không ghi costPrice)
-        // → đang dùng giá vốn HIỆN TẠI, không phải giá vốn lúc bán.
-        if (!hasSnapshotCost) {
-          costFallbackTxCount += 1;
-          if (!txUnitCost) missingCostTxCount += 1;
-        }
+        entry.exports += Math.abs(tx.change || 0);
+      } else if (tx.type === InventoryTransactionType.RETURN) {
+        entry.returns += tx.change || 0;
       } else if (tx.type === InventoryTransactionType.DAMAGE) {
         entry.damages += Math.abs(tx.change || 0);
       } else if (tx.type === InventoryTransactionType.ADJUSTMENT) {
@@ -642,6 +653,7 @@ export class ReportsService {
 
     const netChangeAfterByProduct = new Map<string, number>();
     for (const tx of afterPeriodTx) {
+      if (!affectsTotalStock(tx)) continue;
       const pid = tx.product.toString();
       netChangeAfterByProduct.set(
         pid,
@@ -649,92 +661,20 @@ export class ReportsService {
       );
     }
 
-    // 4. Doanh thu theo sản phẩm trong kỳ (từ POS và Online)
-    const revenueByProduct = new Map<string, number>();
-
-    // 4.1 Doanh thu POS
-    if (
-      this.posOrderModel &&
-      query.channel !== 'WEB' &&
-      query.channel !== 'MOBILE'
-    ) {
-      const posFilter: any = {
-        status: { $ne: POSOrderStatus.CANCELLED },
-        createdAt: { $gte: startDate, $lte: endDate },
-      };
-      if (query.channel === 'WHOLESALE') {
-        posFilter.customerType = POSCustomerType.WHOLESALE;
-      } else if (query.channel === 'POS') {
-        posFilter.customerType = { $ne: POSCustomerType.WHOLESALE };
-      }
-
-      const posOrders = await this.posOrderModel.find(posFilter).lean().exec();
-      for (const order of posOrders) {
-        for (const item of order.items || []) {
-          const pid =
-            (item.product as any)?._id?.toString() || item.product?.toString();
-          if (pid) {
-            const netUnitPrice =
-              item.netUnitPrice ||
-              (item.quantity > 0
-                ? Math.round(item.effectiveLineTotal / item.quantity)
-                : 0);
-            const activeQty = Math.max(
-              0,
-              item.quantity - (item.returnedQuantity || 0),
-            );
-            const lineRev = activeQty * netUnitPrice;
-            revenueByProduct.set(
-              pid,
-              (revenueByProduct.get(pid) || 0) + lineRev,
-            );
-          }
-        }
-      }
-    }
-
-    // 4.2 Doanh thu Online
-    if (
-      this.orderModel &&
-      query.channel !== 'POS' &&
-      query.channel !== 'WHOLESALE'
-    ) {
-      const orderFilter: any = {
-        orderStatus: {
-          $in: [
-            OrderStatus.CONFIRMED,
-            OrderStatus.PROCESSING,
-            OrderStatus.SHIPPING,
-            OrderStatus.DELIVERED,
-            OrderStatus.COMPLETED,
-          ],
-        },
-        createdAt: { $gte: startDate, $lte: endDate },
-      };
-      if (query.channel === 'WEB') {
-        orderFilter.orderSource = OrderSource.WEB;
-      } else if (query.channel === 'MOBILE') {
-        orderFilter.orderSource = OrderSource.MOBILE;
-      }
-
-      const onlineOrders = await this.orderModel
-        .find(orderFilter)
-        .lean()
-        .exec();
-      for (const o of onlineOrders || []) {
-        for (const item of o.items || []) {
-          const pid =
-            (item.product as any)?._id?.toString() || item.product?.toString();
-          if (pid) {
-            const lineRev = (item.quantity || 0) * (item.price || 0);
-            revenueByProduct.set(
-              pid,
-              (revenueByProduct.get(pid) || 0) + lineRev,
-            );
-          }
-        }
-      }
-    }
+    // 4. DI-02b: doanh thu và giá vốn theo sản phẩm theo định nghĩa DI-01
+    //    (giá vốn chụp lúc bán trên dòng đơn, không lấy từ phiếu xuất kho).
+    const channel = (
+      ['POS', 'WEB', 'MOBILE', 'WHOLESALE'].includes(String(query.channel))
+        ? query.channel
+        : 'ALL'
+    ) as RevenueChannel;
+    const profit = await this.revenueMetrics.getProductProfit(
+      startDate,
+      endDate,
+      channel,
+      (id) => invMap.get(id)?.costPrice,
+    );
+    const profitByProduct = new Map(profit.rows.map((r) => [r.productId, r]));
 
     // 5. Tính toán chi tiết từng dòng sản phẩm
     let totalOpeningStock = 0;
@@ -744,7 +684,12 @@ export class ReportsService {
     let totalClosingStock = 0;
     let totalRevenue = 0;
     let totalCogs = 0;
+    let totalActualCogs = 0;
+    let totalFallbackCogs = 0;
     let totalGrossProfit = 0;
+    let fallbackCostLines = 0;
+    let missingCostLines = 0;
+    let unreliableProducts = 0;
 
     const rows = products.map((prod) => {
       const pid = prod._id.toString();
@@ -755,24 +700,25 @@ export class ReportsService {
       const txPeriod = txInPeriodByProduct.get(pid) || {
         imports: 0,
         exports: 0,
+        returns: 0,
         damages: 0,
         adjustments: 0,
-        salesCogs: 0,
+        netChange: 0,
       };
       const netAfter = netChangeAfterByProduct.get(pid) || 0;
 
+      // Tồn cuối = tồn hiện tại − biến động sau kỳ; tồn đầu = tồn cuối − biến động
+      // trong kỳ (mọi loại phiếu làm đổi tồn tổng, gồm hàng trả và tồn đầu kỳ).
       const closingStock = currentStock - netAfter;
-      const openingStock =
-        closingStock -
-        txPeriod.imports +
-        (txPeriod.exports + txPeriod.damages) -
-        txPeriod.adjustments;
+      const openingStock = closingStock - txPeriod.netChange;
 
-      const revenue = revenueByProduct.get(pid) || 0;
-      const cogs = txPeriod.salesCogs;
+      const p = profitByProduct.get(pid);
+      const revenue = p?.revenue ?? 0;
+      const cogs = p?.cogs ?? 0;
       const grossProfit = revenue - cogs;
       const grossMargin =
         revenue > 0 ? Math.round((grossProfit / revenue) * 10000) / 100 : 0;
+      const costStatus = p?.costStatus ?? 'NO_SALES';
 
       totalOpeningStock += openingStock;
       totalImports += txPeriod.imports;
@@ -781,7 +727,13 @@ export class ReportsService {
       totalClosingStock += closingStock;
       totalRevenue += revenue;
       totalCogs += cogs;
+      totalActualCogs += p?.actualCogs ?? 0;
+      totalFallbackCogs += p?.fallbackCogs ?? 0;
       totalGrossProfit += grossProfit;
+      fallbackCostLines += p?.fallbackCostLines ?? 0;
+      missingCostLines += p?.missingCostLines ?? 0;
+      if (p && !p.reliable && costStatus !== 'NO_SALES')
+        unreliableProducts += 1;
 
       return {
         productId: pid,
@@ -793,12 +745,20 @@ export class ReportsService {
         openingStock,
         importQty: txPeriod.imports,
         exportQty: txPeriod.exports,
+        returnQty: txPeriod.returns,
+        damageQty: txPeriod.damages,
         adjustQty: txPeriod.adjustments,
         closingStock,
         revenue,
+        sales: p?.sales ?? 0,
+        refund: p?.refund ?? 0,
         cogs,
+        actualCogs: p?.actualCogs ?? 0,
+        fallbackCogs: p?.fallbackCogs ?? 0,
         grossProfit,
         grossMargin,
+        costStatus,
+        reliable: p ? p.reliable : true,
       };
     });
 
@@ -827,24 +787,33 @@ export class ReportsService {
         totalClosingStock,
         totalRevenue,
         totalCogs,
+        totalActualCogs,
+        totalFallbackCogs,
         totalGrossProfit,
         overallGrossMargin,
-        // DI-02: mức độ tin cậy của giá vốn trong báo cáo này
-        costFallbackTxCount,
-        missingCostTxCount,
+        // DI-02/02b: mức độ tin cậy của giá vốn (đếm theo dòng hàng bán trong kỳ).
+        fallbackCostLines,
+        missingCostLines,
+        unreliableProducts,
+        /** @deprecated giữ tên cũ cho client cũ; nay đếm theo dòng hàng bán. */
+        costFallbackTxCount: fallbackCostLines + missingCostLines,
+        /** @deprecated giữ tên cũ cho client cũ; nay đếm theo dòng hàng bán. */
+        missingCostTxCount: missingCostLines,
       },
+      definition: profit.definition,
       limitations: [
-        ...(costFallbackTxCount > 0
+        ...(fallbackCostLines > 0
           ? [
-              `${costFallbackTxCount} phiếu xuất bán không có giá vốn chụp lúc bán; giá vốn các phiếu này đang lấy theo giá vốn hiện tại nên lãi gộp lịch sử có thể sai.`,
+              `${fallbackCostLines} dòng hàng bán không có giá vốn chụp lúc bán; giá vốn các dòng này (${totalFallbackCogs.toLocaleString('vi-VN')} đ) là ƯỚC TÍNH theo giá vốn hiện tại.`,
             ]
           : []),
-        ...(missingCostTxCount > 0
+        ...(missingCostLines > 0
           ? [
-              `${missingCostTxCount} phiếu xuất bán không có cả giá vốn hiện tại; giá vốn được tính bằng 0 nên lãi gộp bị thổi phồng.`,
+              `${missingCostLines} dòng hàng bán không có cả giá vốn chụp lẫn giá vốn hiện tại; giá vốn tính bằng 0 nên lãi gộp bị thổi phồng.`,
             ]
           : []),
-        'Doanh thu theo sản phẩm chưa theo định nghĩa DI-01: online tính số lượng × đơn giá theo ngày tạo đơn (chưa trừ giảm giá cấp đơn, gồm đơn đã xác nhận chưa giao); POS trừ hàng đã trả về ngày bán. Không dùng làm căn cứ KPI/hoa hồng (DI-02b).',
+        ...profit.limitations,
+        'Tồn đầu/cuối kỳ tính theo tồn tổng; phiếu chuyển kho (TRANSFER_IN/OUT) và hao hụt vận chuyển chỉ đổi tồn theo kho nên không làm đổi tồn tổng (DI-04).',
       ],
     };
   }
