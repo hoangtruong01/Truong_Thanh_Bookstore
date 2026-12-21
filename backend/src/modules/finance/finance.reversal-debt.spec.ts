@@ -9,7 +9,11 @@
  */
 import { Test, TestingModule } from '@nestjs/testing';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { Types } from 'mongoose';
 import { FinanceService } from './finance.service';
 import { CashAccount, CashAccountStatus } from './schemas/cash-account.schema';
@@ -567,5 +571,99 @@ describe('DI-11: Hoàn đảo phiếu khôi phục công nợ NCC / khách sỉ'
     expect(res.debtAdjustment).toBeNull();
     expect(models.payables.findOne).not.toHaveBeenCalled();
     expect(models.receivables.findOne).not.toHaveBeenCalled();
+  });
+  describe('Audit 21/12: DI-11b, DI-11c, DI-11d, DI-11e', () => {
+    const originalEnv = process.env.NODE_ENV;
+    afterEach(() => {
+      process.env.NODE_ENV = originalEnv;
+    });
+
+    it('DI-11b: production không mở được transaction -> 503, không ghi gì (đảo phiếu, trả NCC, thu nợ, hủy công nợ)', async () => {
+      const entry = await paySupplier(4_000_000);
+      const before = clone(stores);
+      process.env.NODE_ENV = 'production';
+      transactionsEnabled = false;
+
+      await expect(reverse(entry._id)).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      await expect(paySupplier(1_000_000)).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      await expect(collect(1_000_000)).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      await expect(
+        service.cancelReceivable(receivableId.toString(), 'Hủy'),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(stores).toEqual(before);
+    });
+
+    it('DI-11c: sổ quỹ bị khóa giữa chừng khi đảo phiếu chi (phiếu đảo chiều IN) -> lỗi và rollback, không cộng lại công nợ', async () => {
+      const entry = await paySupplier(4_000_000);
+      const before = clone(stores);
+      models.accounts.findOneAndUpdate.mockImplementationOnce(() =>
+        makeQuery(() => null),
+      );
+
+      await expect(reverse(entry._id)).rejects.toThrow(/khóa|ngừng hoạt động/);
+      expect(stores).toEqual(before);
+      expect(payable().paidAmount).toBe(4_000_000);
+    });
+
+    it('DI-11e: E11000 do idempotency key vừa được phiếu khác dùng -> 409, không trả nhầm phiếu khác', async () => {
+      const entry = await paySupplier(4_000_000);
+      const other = await service.createEntry(
+        {
+          account: accountId.toString(),
+          direction: CashEntryDirection.OUT,
+          category: CashEntryCategory.OTHER_EXPENSE,
+          amount: 100_000,
+          idempotencyKey: 'shared-key',
+        },
+        userId,
+      );
+      // Mô phỏng phiếu khác được ghi SAU bước kiểm tra key ban đầu.
+      models.entries.findOne.mockImplementationOnce(() =>
+        makeQuery(() => null),
+      );
+
+      await expect(reverse(entry._id, 'shared-key')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(other.idempotencyKey).toBe('shared-key');
+      expect(
+        stores.entries.find((e) => String(e._id) === String(entry._id))!.status,
+      ).toBe(CashEntryStatus.POSTED);
+      expect(payable().paidAmount).toBe(4_000_000);
+    });
+
+    it('DI-11d: hủy công nợ sau khi thu + đảo phiếu thu -> giải phóng đúng dư nợ còn lại', async () => {
+      const entry = await collect(2_000_000);
+      await reverse(entry._id);
+      expect(receivable().remainingAmount).toBe(5_000_000);
+      const exposureBefore = profile().currentExposure;
+
+      await service.cancelReceivable(receivableId.toString(), 'Hủy đơn');
+
+      expect(receivable().status).toBe(CustomerReceivableStatus.CANCELLED);
+      expect(receivable().remainingAmount).toBe(0);
+      expect(profile().currentExposure).toBe(exposureBefore - 5_000_000);
+    });
+
+    it('DI-11d: đảo phiếu thu chen vào giữa lúc hủy (đọc cũ) -> 409, không ghi đè và không lệch dư nợ', async () => {
+      const entry = await collect(2_000_000);
+      const stale = clone(receivable()); // remainingAmount 3.000.000
+      await reverse(entry._id); // remainingAmount quay về 5.000.000
+      const before = clone(stores);
+      models.receivables.findOne.mockImplementationOnce(() =>
+        makeQuery(() => stale),
+      );
+
+      await expect(
+        service.cancelReceivable(receivableId.toString(), 'Hủy'),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(stores).toEqual(before);
+    });
   });
 });

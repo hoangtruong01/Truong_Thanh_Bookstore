@@ -10,7 +10,9 @@
 - DI-05/06 đã commit `b2ddf19` (review lại: công bố định nghĩa/giới hạn mới cho công cụ AI, thêm test hàng trả khác kỳ + PO cũ, mutation check DI-06).
 - **DI-02b:** báo cáo nhập-xuất-tồn & lãi gộp (`getInventoryLedgerAndProfit`) lấy doanh thu và giá vốn theo sản phẩm từ `RevenueMetricsService.getProductProfit` (DI-01), tách `actualCogs` / `fallbackCogs` / dòng MISSING, `costStatus`, `reliable`. Phiếu xuất bán + phiếu trả POS chụp `costPrice`. Sửa tồn đầu kỳ (Σ biến động tồn tổng; bỏ chuyển kho và hao hụt vận chuyển `-VAR` — DI-04).
 - **Hành vi đổi có chủ đích:** doanh thu theo sản phẩm giảm so với trước (trừ giảm giá cấp đơn, hoàn tiền theo ngày hoàn, chỉ đơn đã ghi nhận); giá vốn không còn lấy từ phiếu xuất kho; `summary.costFallbackTxCount/missingCostTxCount` giữ tên nhưng nay đếm theo dòng hàng bán (deprecated).
-- **Audit độc lập DI-11 (21/12):** phát hiện DI-11b..f (xem backlog). **Tiếp theo:** sửa DI-11b/c/d/e, rồi PROC-01.
+- **Audit độc lập DI-11 (21/12):** phát hiện DI-11b..f (xem backlog). DI-11b/c/d/e đã sửa + 5 test giả lập Mongo + 3 test util; mutation check từng bản sửa đều bị bắt. DI-11f 🔑 (đảo phiếu POS/COD không hoàn tác đơn/ca) chờ chính sách kế toán, chưa chặn.
+- **Hành vi đổi (DI-11b):** production không mở được transaction → 503 cho ghi sổ quỹ/đảo phiếu/trả NCC/thu nợ/hủy công nợ. Atlas (replica set) không bị ảnh hưởng.
+- **Tiếp theo:** PROC-01 (lead time NCC), rồi DI-12, DI-11-DATA (read-only audit/dry-run), INV-FC-01; integration test cho CI (`test/*.e2e-spec.ts`).
 - **CI:** `ci.yml` đã chạy Mongo replica set thật và `npm run test:e2e` (mọi `test/*.e2e-spec.ts`); mẫu: `backend/test/sprint4-regression.e2e-spec.ts`. Local: Docker daemon tắt, không có mongod → BLOCKED.
 - **SEC-HIST-01 (audit repo 21/12):** HEAD sạch; bí mật chỉ còn trong lịch sử (`0fd5bc4`, `bd09e67`, đã có trên GitHub và GitLab). CI có gitleaks quét toàn lịch sử. Việc cần chủ dự án: đổi mật khẩu Atlas + rà IP allowlist/log, revoke key Google, cập nhật secret deploy; viết lại lịch sử cần duyệt force-push (tùy chọn sau khi đã rotate).
 

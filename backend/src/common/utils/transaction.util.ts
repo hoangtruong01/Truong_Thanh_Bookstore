@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 
 const STANDALONE_TX_PATTERN =
   /Transaction numbers are only allowed|replica set|mongos|retryable writes|retryWrites|standalone/i;
@@ -23,6 +23,42 @@ export function rethrowIfTransactionUnsupported(
   if (isTransactionUnsupportedError(error)) {
     throw new ServiceUnavailableException(
       `${operationName} yêu cầu MongoDB replica set để bảo đảm toàn vẹn dữ liệu`,
+    );
+  }
+}
+
+/**
+ * True khi MongoDB hủy transaction vì xung đột ghi đồng thời (WriteConflict, code 112)
+ * hoặc gắn nhãn TransientTransactionError — có thể thử lại an toàn.
+ */
+export function isTransientWriteConflict(error: unknown): boolean {
+  const e = error as {
+    code?: number;
+    codeName?: string;
+    errorLabels?: string[];
+    hasErrorLabel?: (label: string) => boolean;
+  } | null;
+  if (!e || typeof e !== 'object') return false;
+  if (e.code === 112 || e.codeName === 'WriteConflict') return true;
+  if (typeof e.hasErrorLabel === 'function') {
+    return e.hasErrorLabel('TransientTransactionError');
+  }
+  return Array.isArray(e.errorLabels)
+    ? e.errorLabels.includes('TransientTransactionError')
+    : false;
+}
+
+/**
+ * Đổi lỗi xung đột ghi đồng thời thành 409 (thay vì 500) để client biết có thể thử lại.
+ * Dữ liệu không bị ghi dở vì transaction đã bị hủy.
+ */
+export function rethrowIfWriteConflict(
+  error: unknown,
+  operationName = 'Giao dịch dữ liệu',
+): void {
+  if (isTransientWriteConflict(error)) {
+    throw new ConflictException(
+      `${operationName} đang bị thao tác khác cập nhật cùng lúc. Vui lòng thử lại.`,
     );
   }
 }

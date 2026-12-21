@@ -5,6 +5,7 @@ import {
   ConflictException,
   Logger,
   Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectModel, InjectConnection } from '@nestjs/mongoose';
 import { Model, Types, Connection, ClientSession } from 'mongoose';
@@ -50,7 +51,10 @@ import {
   CustomerReceivableQueryDto,
 } from './dto/finance.dto';
 import { PaginatedResult, paginate } from '../../common/dto/pagination.dto';
-import { rethrowIfTransactionUnsupported } from '../../common/utils/transaction.util';
+import {
+  rethrowIfTransactionUnsupported,
+  rethrowIfWriteConflict,
+} from '../../common/utils/transaction.util';
 import { assertValidDateOrder } from '../../common/utils/date-range.util';
 
 /**
@@ -86,6 +90,27 @@ function debtStatusAfterChange(
 @Injectable()
 export class FinanceService {
   private readonly logger = new Logger(FinanceService.name);
+
+  /**
+   * DI-11b: Không mở được session transaction thì các bước (phiếu, sổ quỹ, công nợ,
+   * dư nợ) sẽ ghi rời rạc, lỗi giữa chừng để lại trạng thái lệch không thể thử lại.
+   * Production: từ chối (503), cùng chính sách NEW-012 của nghiệp vụ tồn kho.
+   * Môi trường khác: ghi cảnh báo và chạy không transaction như trước.
+   */
+  private onTransactionUnavailable(operation: string, err: unknown): void {
+    const reason = err instanceof Error ? err.message : String(err);
+    if (process.env.NODE_ENV === 'production') {
+      this.logger.error(
+        `CRITICAL: không mở được MongoDB transaction cho "${operation}": ${reason}`,
+      );
+      throw new ServiceUnavailableException(
+        `${operation} yêu cầu MongoDB transaction để bảo đảm toàn vẹn dữ liệu. Vui lòng thử lại sau.`,
+      );
+    }
+    this.logger.warn(
+      `${operation}: chạy KHÔNG transaction (môi trường ${process.env.NODE_ENV || 'development'}): ${reason}`,
+    );
+  }
 
   constructor(
     @InjectModel(CashAccount.name)
@@ -341,10 +366,11 @@ export class FinanceService {
         session = await this.connection.startSession();
         session.startTransaction();
         isTransactionActive = true;
-      } catch {
+      } catch (err) {
         // Standalone MongoDB không hỗ trợ replica set transactions
         session = null;
         isTransactionActive = false;
+        this.onTransactionUnavailable('Ghi sổ quỹ', err);
       }
     }
 
@@ -444,6 +470,7 @@ export class FinanceService {
         }
       }
       rethrowIfTransactionUnsupported(err, 'Ghi sổ quỹ');
+      rethrowIfWriteConflict(err, 'Ghi sổ quỹ');
       throw err;
     } finally {
       if (isTransactionActive && session) {
@@ -566,10 +593,16 @@ export class FinanceService {
         session = await this.connection.startSession();
         session.startTransaction();
         isTransactionActive = true;
-      } catch {
+      } catch (err) {
         session = null;
         isTransactionActive = false;
+        this.onTransactionUnavailable('Hoàn đảo phiếu thu/chi', err);
       }
+    } else {
+      this.onTransactionUnavailable(
+        'Hoàn đảo phiếu thu/chi',
+        new Error('Không có kết nối MongoDB hỗ trợ session'),
+      );
     }
 
     try {
@@ -690,9 +723,13 @@ export class FinanceService {
           ? await accountUpdateQuery.exec()
           : await accountUpdateQuery;
 
-      if (!updatedAccount && reverseDirection === CashEntryDirection.OUT) {
+      if (!updatedAccount) {
+        // DI-11c: chiều IN cũng phải báo lỗi (sổ quỹ bị khóa/xóa giữa chừng),
+        // nếu không phiếu đảo được ghi mà số dư quỹ không đổi.
         throw new BadRequestException(
-          `Số dư sổ quỹ không đủ để hoàn đảo phiếu thu ${original.amount.toLocaleString('vi-VN')} đ`,
+          reverseDirection === CashEntryDirection.OUT
+            ? `Số dư sổ quỹ không đủ để hoàn đảo phiếu thu ${original.amount.toLocaleString('vi-VN')} đ`
+            : 'Sổ quỹ đã bị khóa hoặc ngừng hoạt động trong lúc hoàn đảo; không ghi nhận phiếu đảo',
         );
       }
 
@@ -736,6 +773,12 @@ export class FinanceService {
             })
             .exec();
           if (existing) {
+            // DI-11e: key có thể thuộc một phiếu khác vừa được ghi → không trả nhầm.
+            if (existing.reversalOf?.toString() !== original._id.toString()) {
+              throw new ConflictException(
+                `Idempotency key "${dto.idempotencyKey}" đã được sử dụng cho giao dịch khác.`,
+              );
+            }
             const orig = await this.entryModel.findById(id).exec();
             return {
               original: orig || original,
@@ -766,6 +809,7 @@ export class FinanceService {
       }
 
       rethrowIfTransactionUnsupported(err, 'Hoàn đảo phiếu thu/chi');
+      rethrowIfWriteConflict(err, 'Hoàn đảo phiếu thu/chi');
       throw err;
     } finally {
       if (isTransactionActive && session) {
@@ -1277,9 +1321,10 @@ export class FinanceService {
       session = await this.connection.startSession();
       session.startTransaction();
       isTransactionActive = true;
-    } catch {
+    } catch (err) {
       session = null;
       isTransactionActive = false;
+      this.onTransactionUnavailable('Thanh toán công nợ nhà cung cấp', err);
     }
 
     try {
@@ -1403,6 +1448,7 @@ export class FinanceService {
         }
       }
       rethrowIfTransactionUnsupported(err, 'Thanh toán công nợ nhà cung cấp');
+      rethrowIfWriteConflict(err, 'Thanh toán công nợ nhà cung cấp');
       throw err;
     } finally {
       if (isTransactionActive && session) {
@@ -1839,9 +1885,10 @@ export class FinanceService {
       session = await this.connection.startSession();
       session.startTransaction();
       isTransactionActive = true;
-    } catch {
+    } catch (err) {
       session = null;
       isTransactionActive = false;
+      this.onTransactionUnavailable('Thu nợ khách hàng', err);
     }
 
     try {
@@ -1978,6 +2025,7 @@ export class FinanceService {
         }
       }
       rethrowIfTransactionUnsupported(err, 'Thu nợ khách hàng');
+      rethrowIfWriteConflict(err, 'Thu nợ khách hàng');
       throw err;
     } finally {
       if (isTransactionActive && session) {
@@ -2085,10 +2133,9 @@ export class FinanceService {
     if (!Types.ObjectId.isValid(id)) {
       throw new BadRequestException('ID khoản công nợ không hợp lệ');
     }
-    const receivable = await this.receivableModel.findOne({
-      _id: id,
-      isDeleted: false,
-    });
+    const receivable = await this.receivableModel
+      .findOne({ _id: id, isDeleted: false })
+      .exec();
     if (!receivable) {
       throw new NotFoundException('Không tìm thấy khoản công nợ để hủy');
     }
@@ -2096,19 +2143,73 @@ export class FinanceService {
       return receivable; // idempotent replay
     }
 
+    // DI-11d: compare-and-set theo số còn nợ đã đọc. Nếu một lần thu/đảo phiếu thu
+    // chen vào giữa, không ghi đè mà báo xung đột để người dùng thử lại; giải phóng
+    // dư nợ tín dụng trong cùng transaction.
     const releasedAmount = receivable.remainingAmount;
-    receivable.status = CustomerReceivableStatus.CANCELLED;
-    receivable.remainingAmount = 0;
-    receivable.note = `${receivable.note || ''} [Đã hủy: ${reason}]`.trim();
-    const saved = await receivable.save();
-
-    if (this.creditProfileModel && receivable.customer && releasedAmount > 0) {
-      await this.creditProfileModel.updateOne(
-        { customer: receivable.customer },
-        { $inc: { currentExposure: -releasedAmount } },
-      );
+    let session: ClientSession | null = null;
+    try {
+      session = await this.connection.startSession();
+      session.startTransaction();
+    } catch (err) {
+      session = null;
+      this.onTransactionUnavailable('Hủy công nợ khách hàng', err);
     }
-    return saved;
+
+    try {
+      const cancelQuery = this.receivableModel.findOneAndUpdate(
+        {
+          _id: receivable._id,
+          isDeleted: false,
+          status: { $ne: CustomerReceivableStatus.CANCELLED },
+          remainingAmount: releasedAmount,
+        },
+        {
+          $set: {
+            status: CustomerReceivableStatus.CANCELLED,
+            remainingAmount: 0,
+            note: `${receivable.note || ''} [Đã hủy: ${reason}]`.trim(),
+          },
+        },
+        { new: true },
+      );
+      if (session) cancelQuery.session(session);
+      const saved = await cancelQuery.exec();
+      if (!saved) {
+        throw new ConflictException(
+          'Khoản công nợ vừa thay đổi (thu nợ hoặc hoàn đảo phiếu thu). Vui lòng tải lại và thử hủy lại.',
+        );
+      }
+
+      if (
+        this.creditProfileModel &&
+        receivable.customer &&
+        releasedAmount > 0
+      ) {
+        const exposureQuery = this.creditProfileModel.updateOne(
+          { customer: receivable.customer },
+          { $inc: { currentExposure: -releasedAmount } },
+        );
+        if (session && typeof exposureQuery?.session === 'function') {
+          exposureQuery.session(session);
+        }
+        if (typeof exposureQuery?.exec === 'function') {
+          await exposureQuery.exec();
+        } else {
+          await exposureQuery;
+        }
+      }
+
+      if (session) await session.commitTransaction();
+      return saved;
+    } catch (err) {
+      if (session) await session.abortTransaction();
+      rethrowIfTransactionUnsupported(err, 'Hủy công nợ khách hàng');
+      rethrowIfWriteConflict(err, 'Hủy công nợ khách hàng');
+      throw err;
+    } finally {
+      if (session) await session.endSession();
+    }
   }
 
   /**
