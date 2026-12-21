@@ -28,6 +28,11 @@ import {
 import { InventoryService } from '../inventory/inventory.service';
 import { paginate, PaginatedResult } from '../../common/dto/pagination.dto';
 import { escapeRegex } from '../../common/security/security.sanitizer';
+import {
+  failClosedIfTransactionUnavailable,
+  rethrowIfTransactionUnsupported,
+  rethrowIfWriteConflict,
+} from '../../common/utils/transaction.util';
 
 @Injectable()
 export class StockAuditsService {
@@ -273,12 +278,16 @@ export class StockAuditsService {
       session = await this.auditModel.db.startSession();
       session.startTransaction();
       isTransactionActive = true;
-    } catch (sessionErr: any) {
-      this.logger.warn(
-        `Session/Transaction not supported (${sessionErr?.message || sessionErr}). Falling back to multi-step execution.`,
-      );
+    } catch (sessionErr: unknown) {
+      // DI-TX-01: production fail-closed (503); dev/test chạy tiếp nhưng log cảnh báo
+      await session?.endSession().catch(() => undefined);
       session = null;
       isTransactionActive = false;
+      failClosedIfTransactionUnavailable(
+        this.logger,
+        'Phê duyệt kiểm kê',
+        sessionErr,
+      );
     }
 
     try {
@@ -334,6 +343,8 @@ export class StockAuditsService {
       if (isTransactionActive && session) {
         await session.abortTransaction();
       }
+      rethrowIfTransactionUnsupported(err, 'Phê duyệt kiểm kê');
+      rethrowIfWriteConflict(err, 'Phê duyệt kiểm kê');
       throw err;
     } finally {
       if (session) {

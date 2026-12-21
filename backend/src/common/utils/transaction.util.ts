@@ -62,3 +62,27 @@ export function rethrowIfWriteConflict(
     );
   }
 }
+
+/**
+ * NEW-012 / DI-TX-01: gọi khi KHÔNG mở được MongoDB transaction (standalone, thiếu
+ * session...). Production: fail-closed → 503, không cho chạy nhiều bước không
+ * transaction. Môi trường khác: cho phép chạy tiếp không transaction nhưng log cảnh báo.
+ */
+export function failClosedIfTransactionUnavailable(
+  logger: { error(message: string): void; warn(message: string): void },
+  operationName: string,
+  error: unknown,
+): void {
+  const reason = error instanceof Error ? error.message : String(error);
+  if (process.env.NODE_ENV === 'production') {
+    logger.error(
+      `CRITICAL: không mở được MongoDB transaction cho "${operationName}": ${reason}`,
+    );
+    throw new ServiceUnavailableException(
+      `${operationName} yêu cầu MongoDB transaction để bảo đảm toàn vẹn dữ liệu. Vui lòng thử lại sau.`,
+    );
+  }
+  logger.warn(
+    `${operationName}: chạy KHÔNG transaction (môi trường ${process.env.NODE_ENV || 'development'}): ${reason}`,
+  );
+}

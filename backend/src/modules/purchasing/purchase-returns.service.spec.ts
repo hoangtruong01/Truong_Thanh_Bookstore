@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken, getConnectionToken } from '@nestjs/mongoose';
 import {
   BadRequestException,
+  ConflictException,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -848,6 +849,106 @@ describe('PurchaseReturnsService', () => {
 
       expect(sessionSpy).toHaveBeenCalledWith(mockSession);
       expect(mockSession.abortTransaction).toHaveBeenCalled();
+    });
+  });
+
+  describe('DI-TX-01: không chạy im lặng khi thiếu MongoDB transaction', () => {
+    const prId = new Types.ObjectId().toString();
+    const userId = new Types.ObjectId().toString();
+    const originalEnv = process.env.NODE_ENV;
+
+    const mockPendingPR = () => ({
+      _id: new Types.ObjectId(prId),
+      returnCode: 'PR261030-0009',
+      goodsReceipt: new Types.ObjectId(),
+      totalAmount: 500000,
+      creditAdjustmentStatus: CreditAdjustmentStatus.PENDING,
+    });
+
+    beforeEach(() => {
+      const pr = mockPendingPR();
+      mockReturnModel.findOne.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(pr),
+      });
+      mockReturnModel.findOneAndUpdate.mockReturnValue({
+        exec: jest.fn().mockResolvedValue({
+          ...pr,
+          creditAdjustmentStatus: CreditAdjustmentStatus.APPLIED,
+          save: jest.fn().mockResolvedValue(undefined),
+        }),
+      });
+    });
+
+    afterEach(() => {
+      process.env.NODE_ENV = originalEnv;
+    });
+
+    it('production + Mongo không hỗ trợ transaction -> 503, không ghi gì', async () => {
+      process.env.NODE_ENV = 'production';
+      mockConnection.startSession.mockRejectedValueOnce(
+        new Error(
+          'Transaction numbers are only allowed on a replica set member or mongos',
+        ),
+      );
+
+      await expect(
+        service.confirmCreditAdjustment(prId, {}, userId),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+      expect(mockReturnModel.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(
+        mockFinanceService.applyPurchaseReturnCredit,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('production + kết nối không có startSession -> 503, không ghi gì', async () => {
+      process.env.NODE_ENV = 'production';
+      delete mockConnection.startSession;
+
+      await expect(
+        service.confirmCreditAdjustment(prId, {}, userId),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+      expect(mockReturnModel.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('development -> chạy tiếp không transaction (fallback có cảnh báo)', async () => {
+      process.env.NODE_ENV = 'development';
+      mockConnection.startSession.mockRejectedValueOnce(
+        new Error(
+          'Transaction numbers are only allowed on a replica set member or mongos',
+        ),
+      );
+
+      const res = await service.confirmCreditAdjustment(prId, {}, userId);
+
+      expect(res.creditAdjustmentStatus).toBe(CreditAdjustmentStatus.APPLIED);
+      expect(mockFinanceService.applyPurchaseReturnCredit).toHaveBeenCalled();
+    });
+
+    it('WriteConflict trong transaction -> 409 và abort', async () => {
+      process.env.NODE_ENV = 'production';
+      const mockSession = {
+        startTransaction: jest.fn(),
+        commitTransaction: jest.fn(),
+        abortTransaction: jest.fn().mockResolvedValue(undefined),
+        endSession: jest.fn().mockResolvedValue(undefined),
+      };
+      mockConnection.startSession.mockResolvedValueOnce(mockSession);
+      mockReturnModel.findOneAndUpdate.mockReturnValue({
+        session: jest.fn(),
+        exec: jest
+          .fn()
+          .mockRejectedValue(
+            Object.assign(new Error('WriteConflict'), { code: 112 }),
+          ),
+      });
+
+      await expect(
+        service.confirmCreditAdjustment(prId, {}, userId),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(mockSession.abortTransaction).toHaveBeenCalled();
+      expect(mockSession.commitTransaction).not.toHaveBeenCalled();
     });
   });
 });

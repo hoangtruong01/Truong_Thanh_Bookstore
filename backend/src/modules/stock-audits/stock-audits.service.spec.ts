@@ -6,7 +6,11 @@ import { StockAudit, StockAuditStatus } from './schemas/stock-audit.schema';
 import { Product } from '../products/schemas/product.schema';
 import { Inventory } from '../inventory/schemas/inventory.schema';
 import { InventoryService } from '../inventory/inventory.service';
-import { ConflictException, BadRequestException } from '@nestjs/common';
+import {
+  ConflictException,
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 
 describe('StockAuditsService (ERP-04)', () => {
   let service: StockAuditsService;
@@ -352,6 +356,98 @@ describe('StockAuditsService (ERP-04)', () => {
       expect(res.status).toBe(StockAuditStatus.REJECTED);
       expect(res.rejectionReason).toBe('Số liệu không chính xác, đếm lại');
       expect(inventoryService.adjustStock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('DI-TX-01: phê duyệt kiểm kê không chạy im lặng khi thiếu transaction', () => {
+    const originalEnv = process.env.NODE_ENV;
+
+    const pendingAudit = (): any => ({
+      _id: auditId,
+      auditCode: 'AUD261030-0009',
+      status: StockAuditStatus.PENDING_APPROVAL,
+      items: [
+        {
+          product: new Types.ObjectId(productId1),
+          productName: 'Bút bi TL-027',
+          unit: 'cây',
+          systemStock: 100,
+          actualStock: 95,
+          discrepancy: -5,
+        },
+      ],
+      save: jest.fn().mockImplementation(function (this: any) {
+        return Promise.resolve(this);
+      }),
+    });
+
+    let audit: any;
+    beforeEach(() => {
+      audit = pendingAudit();
+      auditModel.findOne.mockReturnValue({
+        populate: jest.fn().mockReturnThis(),
+        exec: jest.fn().mockResolvedValue(audit),
+      });
+    });
+
+    afterEach(() => {
+      process.env.NODE_ENV = originalEnv;
+    });
+
+    it('production + Mongo không hỗ trợ transaction -> 503, không điều chỉnh tồn', async () => {
+      process.env.NODE_ENV = 'production';
+      auditModel.db.startSession = jest
+        .fn()
+        .mockRejectedValue(
+          new Error(
+            'Transaction numbers are only allowed on a replica set member or mongos',
+          ),
+        );
+
+      await expect(service.approve(auditId, userId)).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      expect(inventoryService.adjustStock).not.toHaveBeenCalled();
+      expect(audit.save).not.toHaveBeenCalled();
+      expect(audit.status).toBe(StockAuditStatus.PENDING_APPROVAL);
+    });
+
+    it('development -> fallback chạy không transaction', async () => {
+      process.env.NODE_ENV = 'development';
+      auditModel.db.startSession = jest
+        .fn()
+        .mockRejectedValue(new Error('replica set required'));
+
+      const res = await service.approve(auditId, userId);
+
+      expect(res.status).toBe(StockAuditStatus.APPROVED);
+      expect(inventoryService.adjustStock).toHaveBeenCalledWith(
+        expect.objectContaining({ product: productId1, newStock: 95 }),
+        userId,
+      );
+    });
+
+    it('WriteConflict trong transaction -> 409 và abort', async () => {
+      process.env.NODE_ENV = 'production';
+      const session = {
+        startTransaction: jest.fn(),
+        commitTransaction: jest.fn(),
+        abortTransaction: jest.fn().mockResolvedValue(undefined),
+        endSession: jest.fn().mockResolvedValue(undefined),
+      };
+      auditModel.db.startSession = jest.fn().mockResolvedValue(session);
+      inventoryService.adjustStock.mockRejectedValue(
+        Object.assign(new Error('WriteConflict'), {
+          code: 112,
+          codeName: 'WriteConflict',
+        }),
+      );
+
+      await expect(service.approve(auditId, userId)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(session.abortTransaction).toHaveBeenCalled();
+      expect(session.commitTransaction).not.toHaveBeenCalled();
     });
   });
 });

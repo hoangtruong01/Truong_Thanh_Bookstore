@@ -28,7 +28,11 @@ import { InventoryService } from '../inventory/inventory.service';
 import { FinanceService } from '../finance/finance.service';
 import { paginate, PaginatedResult } from '../../common/dto/pagination.dto';
 import { escapeRegex } from '../../common/security/security.sanitizer';
-import { rethrowIfTransactionUnsupported } from '../../common/utils/transaction.util';
+import {
+  failClosedIfTransactionUnavailable,
+  rethrowIfTransactionUnsupported,
+  rethrowIfWriteConflict,
+} from '../../common/utils/transaction.util';
 
 @Injectable()
 export class PurchaseReturnsService {
@@ -222,10 +226,23 @@ export class PurchaseReturnsService {
         session = await this.connection.startSession();
         session.startTransaction();
         isTransactionActive = true;
-      } catch {
+      } catch (err) {
+        // DI-TX-01: production fail-closed (503); dev/test chạy tiếp nhưng log cảnh báo
+        await session?.endSession().catch(() => undefined);
         session = null;
         isTransactionActive = false;
+        failClosedIfTransactionUnavailable(
+          this.logger,
+          'Tạo phiếu trả hàng nhà cung cấp',
+          err,
+        );
       }
+    } else {
+      failClosedIfTransactionUnavailable(
+        this.logger,
+        'Tạo phiếu trả hàng nhà cung cấp',
+        new Error('Không có kết nối MongoDB hỗ trợ session'),
+      );
     }
 
     try {
@@ -395,6 +412,7 @@ export class PurchaseReturnsService {
       }
 
       rethrowIfTransactionUnsupported(err, 'Tạo phiếu trả hàng nhà cung cấp');
+      rethrowIfWriteConflict(err, 'Tạo phiếu trả hàng nhà cung cấp');
       throw err;
     } finally {
       if (isTransactionActive && session) {
@@ -437,10 +455,23 @@ export class PurchaseReturnsService {
         session = await this.connection.startSession();
         session.startTransaction();
         isTransactionActive = true;
-      } catch {
+      } catch (err) {
+        // DI-TX-01: production fail-closed (503); dev/test chạy tiếp nhưng log cảnh báo
+        await session?.endSession().catch(() => undefined);
         session = null;
         isTransactionActive = false;
+        failClosedIfTransactionUnavailable(
+          this.logger,
+          'Hoàn tất bù trừ công nợ trả hàng NCC',
+          err,
+        );
       }
+    } else {
+      failClosedIfTransactionUnavailable(
+        this.logger,
+        'Hoàn tất bù trừ công nợ trả hàng NCC',
+        new Error('Không có kết nối MongoDB hỗ trợ session'),
+      );
     }
 
     try {
@@ -519,6 +550,7 @@ export class PurchaseReturnsService {
         err,
         'Hoàn tất bù trừ công nợ trả hàng NCC',
       );
+      rethrowIfWriteConflict(err, 'Hoàn tất bù trừ công nợ trả hàng NCC');
       throw err;
     } finally {
       if (isTransactionActive && session) {
