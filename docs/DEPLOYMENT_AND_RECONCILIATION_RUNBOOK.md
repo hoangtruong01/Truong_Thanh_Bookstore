@@ -196,3 +196,27 @@ Thiết kế cho script sau này. Mỗi `entryCode` đã duyệt chạy trong m�
   - Các dòng đã sửa phải chuyển sang `ALREADY_RESTORED`.
   - `amountToRestore` giảm đúng bằng tổng tiền đã duyệt.
   - Tổng `remainingAmount` của công nợ tăng đúng bằng số đó.
+
+## 6. DI-12-COMPAT — Số tiền VND lưu dạng số lẻ
+
+**Audit (chỉ đọc):** `GET /api/finance/audits/non-integer-money` (quyền `MANAGE_FINANCE`).
+
+- Quét toàn bộ Order, POSOrder, Product, CashEntry, CashAccount, CustomerReceivable, SupplierPayable, nên chạy ngoài giờ cao điểm.
+- Kết quả gồm:
+  - số bản ghi đã quét;
+  - số bản ghi có ít nhất một số tiền lẻ;
+  - số bản ghi lẻ theo từng trường (vd. `items.discount`);
+  - tối đa 5 mẫu (`_id` + mã chứng từ).
+- Kết quả không trả giá trị tiền hay dữ liệu khách hàng.
+- Không kiểm tra giá vốn bình quân (`costPrice`), `netUnitPrice`, tỷ lệ % và số lượng. Các trường này được phép lẻ.
+
+**Diễn giải:**
+
+- `0` ở mọi collection: có thể bật `@IsInt` cho COD (`codAmount` lấy từ `order.total`) và giá sản phẩm mà không chặn dữ liệu cũ.
+- Có bản ghi lẻ: **không tự làm tròn**. Sửa dữ liệu là S3 và theo cùng quy trình mục 5:
+  1. Chủ cửa hàng duyệt danh sách.
+  2. Backup bằng `mongodump`.
+  3. Chạy script làm tròn bằng `roundVnd` (nửa xa số 0).
+  4. Rollback bằng `mongorestore --drop` nếu cần.
+  5. Chạy lại audit để kiểm chứng.
+- Riêng công nợ (`remainingAmount`): làm tròn phải giữ `totalAmount = paidAmount + remainingAmount`.

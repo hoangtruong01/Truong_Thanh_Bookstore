@@ -5,6 +5,7 @@
  *    đảo đồng thời chỉ 1 lần thành công, retry idempotent, hủy công nợ dùng CAS.
  *  - DI-05 / DI-06: truy vấn đơn online "đã ghi nhận" trong đề xuất nhập chạy đúng trên Mongo.
  *  - PROC-01: lead time NCC từ PO ↔ phiếu nhập.
+ *  - DI-12-COMPAT: biểu thức audit số tiền lẻ chạy đúng trên Mongo thật.
  *
  * Mỗi lần chạy dùng database riêng (hậu tố thời gian) và chỉ xóa database do chính test tạo.
  */
@@ -65,6 +66,7 @@ import {
 } from '../src/modules/pos/schemas/pos-order.schema';
 import { ReportsService } from '../src/modules/reports/reports.service';
 import { SupplierLeadTimeService } from '../src/modules/reports/lead-time/supplier-lead-time.service';
+import { NonIntegerMoneyAuditService } from '../src/modules/finance/services/non-integer-money-audit.service';
 
 jest.setTimeout(60000);
 
@@ -438,6 +440,67 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
       expect(report.data[0].sampleCount).toBe(2);
       expect(report.data[0].medianDays).toBe(4.5);
       expect(report.data[0].firstReceiptSampleCount).toBe(3);
+    });
+  });
+
+  describe('DI-12-COMPAT: audit số tiền lẻ (biểu thức $isNumber/$trunc/$anyElementTrue trên Mongo thật)', () => {
+    it('đếm đúng theo trường, bỏ qua giá vốn/netUnitPrice/null, chỉ đọc', async () => {
+      const audit = new NonIntegerMoneyAuditService(connection);
+      const byModel = async () => {
+        const res = await audit.run();
+        return Object.fromEntries(res.collections.map((c) => [c.model, c]));
+      };
+      const before = await byModel();
+
+      const pos = m[POSOrder.name].collection;
+      await pos.insertMany([
+        {
+          invoiceCode: 'COMPAT-1',
+          finalAmount: 1000.5, // lẻ
+          items: [
+            { lineTotal: 500, discount: 0.25, netUnitPrice: 33.33 }, // discount lẻ
+            { lineTotal: 500, costPrice: 1234.567 }, // costPrice không tính
+          ],
+        },
+        {
+          invoiceCode: 'COMPAT-2',
+          finalAmount: 2000,
+          items: [{ lineTotal: 2000, netUnitPrice: 666.6667 }], // sạch
+        },
+        { invoiceCode: 'COMPAT-3', finalAmount: null, items: null }, // null/thiếu
+      ]);
+      const cash = m[CashEntry.name].collection;
+      await cash.insertOne({ entryCode: 'COMPAT-PT', amount: 10.1 });
+
+      const after = await byModel();
+      const posBefore = before[POSOrder.name];
+      const posAfter = after[POSOrder.name];
+      expect(posAfter.available).toBe(true);
+      expect(posAfter.scanned - posBefore.scanned).toBe(3);
+      expect(
+        posAfter.documentsWithNonInteger - posBefore.documentsWithNonInteger,
+      ).toBe(1);
+      expect(
+        (posAfter.byField.finalAmount || 0) -
+          (posBefore.byField.finalAmount || 0),
+      ).toBe(1);
+      expect(
+        (posAfter.byField['items.discount'] || 0) -
+          (posBefore.byField['items.discount'] || 0),
+      ).toBe(1);
+      expect(
+        (posAfter.byField['items.lineTotal'] || 0) -
+          (posBefore.byField['items.lineTotal'] || 0),
+      ).toBe(0);
+      expect(posAfter.samples.map((s) => s.label)).toContain('COMPAT-1');
+      expect(
+        after[CashEntry.name].documentsWithNonInteger -
+          before[CashEntry.name].documentsWithNonInteger,
+      ).toBe(1);
+
+      // Chỉ đọc: dữ liệu giữ nguyên
+      const doc = await pos.findOne({ invoiceCode: 'COMPAT-1' });
+      expect(doc?.finalAmount).toBe(1000.5);
     });
   });
 });

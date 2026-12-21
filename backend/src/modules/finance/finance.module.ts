@@ -26,6 +26,7 @@ import { CodReconciliationService } from './services/cod-reconciliation.service'
 import { FinanceController } from './finance.controller';
 
 import { ReversalDebtAuditService } from './services/reversal-debt-audit.service';
+import { NonIntegerMoneyAuditService } from './services/non-integer-money-audit.service';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { ReversalDebtAuditService } from './services/reversal-debt-audit.service
     CustomerCreditService,
     CodReconciliationService,
     ReversalDebtAuditService,
+    NonIntegerMoneyAuditService,
   ],
   exports: [
     FinanceService,

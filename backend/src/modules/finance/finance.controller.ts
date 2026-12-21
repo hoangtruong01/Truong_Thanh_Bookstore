@@ -38,6 +38,7 @@ import {
   AgingReportQueryDto,
 } from './dto/customer-credit.dto';
 import { ReversalDebtAuditService } from './services/reversal-debt-audit.service';
+import { NonIntegerMoneyAuditService } from './services/non-integer-money-audit.service';
 
 @Controller('finance')
 @UseGuards(AuthGuard('jwt'), PermissionsGuard)
@@ -47,6 +48,7 @@ export class FinanceController {
     private readonly customerCreditService: CustomerCreditService,
     private readonly codReconciliationService: CodReconciliationService,
     private readonly reversalDebtAuditService: ReversalDebtAuditService,
+    private readonly nonIntegerMoneyAuditService: NonIntegerMoneyAuditService,
   ) {}
 
   // ==================== DATA AUDIT (READ-ONLY) ====================
@@ -59,6 +61,15 @@ export class FinanceController {
   @Permissions(StaffPermission.MANAGE_FINANCE)
   auditReversalDebt() {
     return this.reversalDebtAuditService.run();
+  }
+
+  /**
+   * DI-12-COMPAT: đếm bản ghi có số tiền VND lưu dạng số lẻ (chỉ đọc, quét toàn collection).
+   */
+  @Get('audits/non-integer-money')
+  @Permissions(StaffPermission.MANAGE_FINANCE)
+  auditNonIntegerMoney() {
+    return this.nonIntegerMoneyAuditService.run();
   }
 
   // ==================== CASH ACCOUNTS ====================
