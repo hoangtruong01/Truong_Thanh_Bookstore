@@ -25,6 +25,13 @@ import {
   posLineNetBaseQuantity,
 } from './reorder-velocity';
 import {
+  DEMAND_FORECAST_DEFINITION,
+  DEMAND_FORECAST_LIMITATIONS,
+  addToDailySeries,
+  forecastDemand,
+  forecastParametersFromEnv,
+} from './forecast/demand-forecast';
+import {
   POSOrder,
   POSOrderDocument,
   POSOrderStatus,
@@ -909,8 +916,22 @@ export class ReportsService {
    * - Gợi ý số lượng nên nhập & mức độ khẩn cấp (CRITICAL, HIGH, MEDIUM, LOW)
    */
   async getReorderSuggestions(query: ReorderSuggestionQueryDto) {
+    const forecastParams = forecastParametersFromEnv();
+    const forecastPolicy = {
+      applied: false as const,
+      parameters: forecastParams,
+      definition: DEMAND_FORECAST_DEFINITION,
+      limitations: DEMAND_FORECAST_LIMITATIONS,
+    };
     if (!this.productModel || !this.inventoryDataModel) {
-      return { data: [], total: 0, page: 1, limit: 20, totalPages: 0 };
+      return {
+        data: [],
+        total: 0,
+        page: 1,
+        limit: 20,
+        totalPages: 0,
+        forecastPolicy,
+      };
     }
 
     const now = new Date();
@@ -983,6 +1004,17 @@ export class ReportsService {
     const windows = createSalesWindows();
     const cutoffs = { d7, d30, d90 };
     const pidOf = (p: any): string => (p?._id ?? p)?.toString() ?? '';
+    // INV-FC-01: chuỗi bán theo ngày (90 ngày) cho dự báo tham khảo
+    const dailySeries = new Map<string, number[]>();
+    const addDaily = (pid: string, qty: number, at: Date) => {
+      if (!pid) return;
+      let series = dailySeries.get(pid);
+      if (!series) {
+        series = new Array<number>(90).fill(0);
+        dailySeries.set(pid, series);
+      }
+      addToDailySeries(series, qty, at, now);
+    };
 
     if (this.posOrderModel) {
       const recentOrders = await this.posOrderModel
@@ -1003,6 +1035,7 @@ export class ReportsService {
             at,
             cutoffs,
           );
+          addDaily(pidOf(it.product), posLineNetBaseQuantity(it), at);
         }
       }
     }
@@ -1053,6 +1086,7 @@ export class ReportsService {
             at,
             cutoffs,
           );
+          addDaily(pidOf(it.product), onlineLineNetQuantity(it), at);
         }
       }
     }
@@ -1139,6 +1173,19 @@ export class ReportsService {
 
         const supInfo = supplierInfoMap.get(pid);
         const lt = supInfo ? leadTimeMap.get(supInfo.id) : undefined;
+        const leadTimeDays = lt?.leadTimeDays ?? defaultLeadTime;
+        const leadTimeP90Days = lt?.source === 'HISTORY' ? lt.p90Days : null;
+        // INV-FC-01: chỉ tham khảo, KHÔNG thay suggestedQty (applied = false)
+        const forecast = forecastDemand(
+          {
+            series: dailySeries.get(pid) ?? new Array<number>(90).fill(0),
+            currentStock,
+            pendingPoQty: pendingPOQty,
+            leadTimeDays,
+            leadTimeP90Days,
+          },
+          forecastParams,
+        );
 
         return {
           productId: pid,
@@ -1159,11 +1206,12 @@ export class ReportsService {
           urgency,
           costPrice: supInfo?.lastPrice || costPrice,
           supplierName: supInfo?.name || 'Chưa gắn NCC',
-          leadTimeDays: lt?.leadTimeDays ?? defaultLeadTime,
+          leadTimeDays,
           leadTimeSource: lt?.source ?? 'DEFAULT',
           leadTimeSamples: lt?.sampleCount ?? 0,
-          leadTimeP90Days: lt?.source === 'HISTORY' ? lt.p90Days : null,
+          leadTimeP90Days,
           supplierOnTimeRate: lt?.onTimeRate ?? null,
+          forecast,
         };
       })
       .filter((item) => {
@@ -1194,6 +1242,7 @@ export class ReportsService {
       page,
       limit,
       totalPages: Math.ceil(suggestions.length / limit),
+      forecastPolicy,
     };
   }
 

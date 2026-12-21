@@ -1115,6 +1115,54 @@ describe('ReportsService', () => {
       expect(sug.sales90d).toBe(3);
       expect(sug.pendingPOQty).toBe(18);
     });
+
+    it('INV-FC-01: dự báo tham khảo dùng chuỗi ngày POS + online, applied=false, không đổi suggestedQty', async () => {
+      const pId = new Types.ObjectId();
+      const day = 24 * 60 * 60 * 1000;
+      // 2 cái/ngày POS trong 90 ngày gần nhất + 1 đơn online 30 cái hôm qua
+      const posOrders = Array.from({ length: 90 }, (_, i) => ({
+        createdAt: new Date(Date.now() - i * day - 60_000),
+        items: [{ product: pId, quantity: 2 }],
+      }));
+      const svc = new ReportsService(
+        mockOrdersService,
+        mockProductsService,
+        mockInventoryService,
+        mockCustomersService,
+        chain(posOrders) as any,
+        chain([]) as any,
+        chain([{ product: pId, currentStock: 5, minStock: 4 }]) as any,
+        undefined,
+        chain([{ _id: pId, sku: 'F', name: 'F', category: null }]) as any,
+        chain([]) as any,
+      );
+      (svc as any).orderModel = chain([
+        {
+          createdAt: new Date(Date.now() - day - 60_000),
+          items: [{ product: pId, quantity: 30 }],
+        },
+      ]);
+
+      const res = await svc.getReorderSuggestions({});
+      const sug = res.data[0];
+      // Công thức hiện hành giữ nguyên: targetStock = round(4 × 2.5) = 10
+      expect(sug.suggestedQty).toBe(5);
+      expect(sug.sales90d).toBe(210);
+      expect(sug.forecast.applied).toBe(false);
+      expect(sug.forecast.method).toBe('WMA_7_30_90');
+      expect(sug.forecast.leadTimeUsedDays).toBe(3);
+      expect(sug.forecast.avgDailyDemand).toBeGreaterThan(2);
+      expect(sug.forecast.safetyStock).toBeGreaterThan(0);
+      expect(sug.forecast.reorderPoint).toBeGreaterThan(5);
+      expect(sug.forecast.belowReorderPoint).toBe(true);
+      expect(sug.forecast.modelSuggestedQty).toBe(
+        sug.forecast.orderUpToLevel - 5,
+      );
+      expect(sug.forecast.backtest.samples).toBeGreaterThan(0);
+      expect(res.forecastPolicy.applied).toBe(false);
+      expect(res.forecastPolicy.parameters.serviceLevelZ).toBe(1.65);
+      expect(res.forecastPolicy.limitations.join(' ')).toMatch(/phê duyệt/);
+    });
   });
 
   describe('PROC-01: lead time NCC trong đề xuất nhập', () => {
