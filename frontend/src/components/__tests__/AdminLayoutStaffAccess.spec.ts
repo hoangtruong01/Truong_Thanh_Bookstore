@@ -69,4 +69,22 @@ describe('AdminLayout — staff access', () => {
     expect(wrapper.find('aside').text()).toContain('Người dùng & Phân quyền')
     expect(warehouseService.getMode).toHaveBeenCalledTimes(1)
   })
+
+  it('mobile tab bar: staff gets Việc của tôi / Đơn hàng / Chấm công + Thêm', async () => {
+    const wrapper = await mountAs('STAFF', ['MANAGE_ORDERS'])
+    const tabs = wrapper.find('[data-testid="admin-mobile-tabs"]').text()
+    expect(tabs).toContain('Việc của tôi')
+    expect(tabs).toContain('Đơn hàng')
+    expect(tabs).toContain('Chấm công')
+    expect(tabs).toContain('Thêm')
+    expect(tabs).not.toContain('POS')
+  })
+
+  it('mobile tab bar: admin gets Tổng quan / Đơn hàng / POS + Thêm', async () => {
+    const wrapper = await mountAs('ADMIN', [])
+    const tabs = wrapper.find('[data-testid="admin-mobile-tabs"]').text()
+    expect(tabs).toContain('Tổng quan')
+    expect(tabs).toContain('POS')
+    expect(tabs).not.toContain('Chấm công')
+  })
 })

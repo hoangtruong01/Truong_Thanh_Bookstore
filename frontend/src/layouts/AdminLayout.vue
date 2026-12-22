@@ -528,10 +528,38 @@
       <!-- Main Content Container (Scrolls Independently from Left Sidebar) -->
       <main
         class="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar"
-        :class="focusMode ? 'p-3 lg:p-4' : 'p-6 lg:p-8'"
+        :class="focusMode ? 'p-3 lg:p-4' : 'p-4 pb-24 sm:p-6 sm:pb-24 md:pb-6 lg:p-8'"
       >
         <router-view />
       </main>
+      <!-- Thanh tab dưới (chỉ điện thoại/tablet dọc) -->
+      <nav
+        v-if="!focusMode && mobileTabs.length"
+        aria-label="Điều hướng nhanh"
+        data-testid="admin-mobile-tabs"
+        class="md:hidden fixed inset-x-0 bottom-0 z-30 grid border-t border-slate-200 bg-white/95 backdrop-blur-sm pb-[env(safe-area-inset-bottom)] dark:bg-slate-900/95 dark:border-slate-800"
+        :style="{ gridTemplateColumns: `repeat(${mobileTabs.length + 1}, minmax(0, 1fr))` }"
+      >
+        <router-link
+          v-for="tab in mobileTabs"
+          :key="tab.name"
+          :to="tab.to"
+          class="flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold"
+          :class="isItemActive(tab) ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'"
+          :aria-current="isItemActive(tab) ? 'page' : undefined"
+        >
+          <span class="w-5 h-5"><AdminNavIcon :name="tab.icon" /></span>
+          <span class="truncate max-w-full px-1">{{ tab.label }}</span>
+        </router-link>
+        <button
+          type="button"
+          class="flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 cursor-pointer"
+          @click="sidebarOpen = true"
+        >
+          <span class="w-5 h-5"><AdminNavIcon name="menu" /></span>
+          <span>Thêm</span>
+        </button>
+      </nav>
       <!-- Thoát chế độ toàn màn hình (POS…) -->
       <button
         v-if="focusMode"
@@ -985,8 +1013,23 @@ function autoExpandActiveGroup() {
 
 watch(() => route.path, (path, prev) => {
   autoExpandActiveGroup()
-  if (prev !== undefined && path !== prev) setFocusMode(false)
+  // Đổi trang thì tắt toàn màn hình, trừ khi link yêu cầu ?focus=1 (vd. "Mở POS toàn màn hình").
+  if (prev === undefined || path !== prev) setFocusMode(route.query.focus === '1')
 }, { immediate: true })
+
+// Thanh tab dưới trên điện thoại (mockup role-based-layouts): 3 lối tắt theo vai trò/quyền + "Thêm" mở menu.
+const mobileTabs = computed<NavItem[]>(() => {
+  const user = authStore.user
+  if (!user) return []
+  const isAdminUser = user.role === 'ADMIN' || user.role === 'SUPER_ADMIN'
+  const perms = user.permissions || []
+  const can = (p: string) => isAdminUser || perms.includes(p)
+  const tabs: NavItem[] = [...topNavItems.value]
+  if (can('MANAGE_ORDERS')) tabs.push({ name: 'AdminOrders', label: 'Đơn hàng', to: '/admin/orders', icon: 'orders' })
+  if (can('POS_ACCESS')) tabs.push({ name: 'AdminPOS', label: 'POS', to: '/admin/pos', icon: 'pos' })
+  if (!isAdminUser) tabs.push({ name: 'AdminMyAttendance', label: 'Chấm công', to: '/admin/workforce/my-attendance', icon: 'stockAudits' })
+  return tabs.slice(0, 3)
+})
 
 function handleLogout() {
   authStore.logout()
