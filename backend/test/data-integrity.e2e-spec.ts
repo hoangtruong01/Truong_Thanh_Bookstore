@@ -117,6 +117,12 @@ import {
   ShiftDefinitionSchema,
 } from '../src/modules/workforce/schemas/shift.schema';
 import {
+  LeaveRequest,
+  LeaveRequestSchema,
+  OvertimeRequest,
+  OvertimeRequestSchema,
+} from '../src/modules/workforce/schemas/leave.schema';
+import {
   AttendanceRecord,
   AttendanceRecordSchema,
 } from '../src/modules/workforce/schemas/attendance.schema';
@@ -164,6 +170,8 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
       [ShiftAssignment.name, ShiftAssignmentSchema],
       [AttendanceAdjustment.name, AttendanceAdjustmentSchema],
       [AttendancePeriodLock.name, AttendancePeriodLockSchema],
+      [LeaveRequest.name, LeaveRequestSchema],
+      [OvertimeRequest.name, OvertimeRequestSchema],
       [InventoryTransaction.name, InventoryTransactionSchema],
       [StockAlert.name, StockAlertSchema],
       [ChannelAccount.name, ChannelAccountSchema],
@@ -667,6 +675,8 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
         m[ShiftAssignment.name],
         m[AttendanceAdjustment.name],
         m[AttendancePeriodLock.name],
+        m[LeaveRequest.name],
+        m[OvertimeRequest.name],
       );
 
       const manual = await attendance.createManual(
@@ -745,6 +755,38 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
       expect(new Date(adjusted.original.clockInAt).toISOString()).toBe(
         '2026-11-10T01:00:00.000Z',
       );
+
+      // Quyết định 22/12: SUPER_ADMIN điều chỉnh trực tiếp (có lý do), giữ giá trị gốc ban đầu
+      const owner = { _id: String(new Types.ObjectId()), role: 'SUPER_ADMIN' };
+      await ops.directAdjust(
+        String(record._id),
+        {
+          clockInAt: '2026-11-10T07:45:00+07:00',
+          clockOutAt: '2026-11-10T17:00:00+07:00',
+          reason: 'Nhân viên đến sớm hỗ trợ kiểm kho, có xác nhận',
+          expectedRevision: adjusted.revision,
+        },
+        owner,
+      );
+      const direct = await m[AttendanceRecord.name].findById(record._id).lean();
+      expect(new Date(direct.clockInAt).toISOString()).toBe(
+        '2026-11-10T00:45:00.000Z',
+      );
+      expect(new Date(direct.original.clockInAt).toISOString()).toBe(
+        '2026-11-10T01:00:00.000Z',
+      );
+      await expect(
+        ops.directAdjust(
+          String(record._id),
+          {
+            clockInAt: '2026-11-10T07:00:00+07:00',
+            clockOutAt: '2026-11-10T17:00:00+07:00',
+            reason: 'ADMIN thử điều chỉnh trực tiếp',
+            expectedRevision: direct.revision,
+          },
+          adminA,
+        ),
+      ).rejects.toThrow();
 
       await ops.lockPeriod('2026-11', 'Chốt công tháng 11', adminA);
       await expect(
