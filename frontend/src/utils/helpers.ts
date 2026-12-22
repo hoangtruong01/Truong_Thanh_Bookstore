@@ -174,6 +174,7 @@ export const REFUND_STATUS_META: Record<string, StatusMeta> = {
   NONE: { label: '', tone: 'slate' },
   REQUESTED: { label: 'Chờ hoàn tiền', tone: 'amber' },
   PROCESSING: { label: 'Đang hoàn tiền', tone: 'blue' },
+  PARTIAL: { label: 'Đã hoàn tiền một phần', tone: 'sky' },
   REFUNDED: { label: 'Đã hoàn tiền', tone: 'emerald' },
   FAILED: { label: 'Hoàn tiền thất bại', tone: 'rose' },
   MANUAL_REQUIRED: { label: 'Cần xử lý thủ công', tone: 'purple' },
