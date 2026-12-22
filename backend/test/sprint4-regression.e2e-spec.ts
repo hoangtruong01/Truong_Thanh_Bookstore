@@ -326,6 +326,15 @@ describe('Sprint 4 regression on real MongoDB transactions and aggregation', () 
     expect(
       results.filter((result) => result.status === 'fulfilled'),
     ).toHaveLength(1);
+    // QA-FLAKY-01: the loser must get a controlled 4xx, never a raw write conflict.
+    const loser = results.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected',
+    );
+    const loserStatus = (
+      loser?.reason as { getStatus?: () => number } | undefined
+    )?.getStatus?.();
+    expect(loserStatus).toBeGreaterThanOrEqual(400);
+    expect(loserStatus).toBeLessThan(500);
     expect((await userModel.findById(user._id))?.loyaltyPoints).toBe(1500);
     expect((await orderModel.findById(order._id))?.loyaltyPointsRefunded).toBe(
       true,

@@ -8,6 +8,20 @@ import {
   computeMaxLoyaltyDiscount,
 } from '../checkout-policy';
 
+function isTransientWriteConflict(err: unknown): boolean {
+  const e = err as {
+    code?: unknown;
+    codeName?: unknown;
+    hasErrorLabel?: (label: string) => boolean;
+  };
+  return (
+    e?.code === 112 ||
+    e?.codeName === 'WriteConflict' ||
+    (typeof e?.hasErrorLabel === 'function' &&
+      e.hasErrorLabel('TransientTransactionError'))
+  );
+}
+
 @Injectable()
 export class OrderLoyaltyService {
   private readonly logger = new Logger(OrderLoyaltyService.name);
@@ -81,6 +95,15 @@ export class OrderLoyaltyService {
     try {
       await this.usersService.refundLoyaltyPoints(userId, points, session);
     } catch (err) {
+      // Inside a transaction a write conflict is expected under concurrency
+      // (e.g. two cancellations racing) and the caller retries/aborts, so it is
+      // not an operational error. QA-FLAKY-01: this ERROR line was misleading.
+      if (session && isTransientWriteConflict(err)) {
+        this.logger.warn(
+          `Hoàn điểm thưởng bị xung đột ghi cho user ${userId}; transaction sẽ được thử lại hoặc hủy`,
+        );
+        throw err;
+      }
       this.logger.error(
         `Hoàn điểm thưởng thất bại cho user ${userId}:`,
         err instanceof Error ? err.message : err,
