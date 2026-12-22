@@ -1,7 +1,14 @@
 <template>
-  <div class="space-y-6">
-    <!-- Header with Top Navigation & Action -->
-    <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+  <!-- Ở màn thu ngân (lg+), trang vừa khít chiều cao vùng nội dung: hai cột tự cuộn bên trong,
+       cột giỏ hàng/thanh toán luôn thấy nút "Hoàn tất & In hóa đơn". -->
+  <div :class="activeMode === 'pos' ? 'space-y-4 lg:space-y-0 lg:h-full lg:min-h-[560px] lg:flex lg:flex-col lg:gap-4' : 'space-y-6'">
+    <!-- Header with Top Navigation & Action. Khi toàn màn hình: chừa chỗ cho nút thoát cố định ở góc phải của AdminLayout. -->
+    <div
+      :class="[
+        'bg-white border border-slate-200 rounded-2xl shadow-xs px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3 shrink-0',
+        focusMode ? 'pt-12 md:pt-3 md:pr-48' : '',
+      ]"
+    >
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-xl bg-red-50 text-[#dc2626] flex items-center justify-center font-bold shadow-xs">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
@@ -14,6 +21,7 @@
         </div>
       </div>
 
+      <div class="flex flex-wrap items-center gap-2">
       <!-- Mode Tabs -->
       <div class="flex items-center gap-2 bg-slate-100 p-1 rounded-xl">
         <button
@@ -38,16 +46,41 @@
           Báo cáo ca bán
         </button>
       </div>
+
+      <!-- Chế độ toàn màn hình: AdminLayout ẩn menu và thanh trên, và hiện nút "Thoát toàn màn hình"
+           cố định ở góc phải (đúng chỗ nút này) nên nút này ẩn đi khi đang bật để không trùng. -->
+      <button
+        v-show="!focusMode"
+        type="button"
+        data-test="pos-focus-toggle"
+        :aria-pressed="focusMode"
+        title="Ẩn menu và thanh trên để bán hàng"
+        class="inline-flex items-center gap-1.5 min-h-11 md:min-h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        @click="toggleFocusMode"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15"
+          />
+        </svg>
+        <span>Toàn màn hình</span>
+      </button>
+      </div>
     </div>
 
     <!-- ========================================== -->
     <!-- VIEW 1: POS SCREEN (QUẦY THU NGÂN)        -->
     <!-- ========================================== -->
-    <div v-if="activeMode === 'pos'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <div
+      v-if="activeMode === 'pos'"
+      class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-4 items-start lg:items-stretch lg:flex-1 lg:min-h-0 lg:grid-rows-[minmax(0,1fr)]"
+    >
       <!-- Left: Products Catalog & Search (7 cols) -->
-      <div class="lg:col-span-7 space-y-4">
+      <div class="lg:col-span-7 space-y-4 lg:space-y-0 lg:min-h-0 lg:flex lg:flex-col lg:gap-4">
         <!-- Search bar with Barcode scanner support -->
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3 shrink-0">
           <div class="relative">
             <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
@@ -101,7 +134,7 @@
         </div>
 
         <!-- Quick Category Browsing or Product Grid -->
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-4">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-4 lg:space-y-0 lg:flex-1 lg:min-h-0 lg:flex lg:flex-col lg:gap-3">
           <div class="flex items-center justify-between">
             <h3 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider">Danh mục sản phẩm</h3>
             <span class="text-[11px] font-semibold text-slate-400">Bấm sản phẩm để thêm vào đơn</span>
@@ -115,7 +148,7 @@
             Không có sản phẩm nào đang hoạt động.
           </div>
 
-          <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[600px] overflow-y-auto pr-1">
+          <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 content-start max-h-[600px] lg:max-h-none lg:flex-1 lg:min-h-0 overflow-y-auto pr-1">
             <div
               v-for="p in catalogProducts"
               :key="p._id"
@@ -166,10 +199,10 @@
         </div>
       </div>
 
-      <!-- Right: Active Cart & Billing (5 cols) -->
-      <div class="lg:col-span-5 space-y-4">
+      <!-- Right: Active Cart & Billing (5 cols) — lg+: cao bằng vùng nội dung, danh sách cuộn bên trong -->
+      <div class="lg:col-span-5 space-y-4 lg:space-y-0 lg:min-h-0 lg:flex lg:flex-col lg:gap-2" data-test="pos-checkout-column">
         <!-- Multi-cart Hold Tabs (POS-09) -->
-        <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1 shrink-0">
           <div
             v-for="(cart, index) in heldCarts"
             :key="cart.id"
@@ -202,9 +235,11 @@
         </div>
 
         <!-- Cart Box -->
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-4">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-4 lg:space-y-0 lg:flex-1 lg:min-h-0 lg:flex lg:flex-col lg:gap-3">
+          <!-- Phần cuộn: khách hàng, dòng hàng, ghi chú -->
+          <div class="space-y-4 lg:space-y-3 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1" data-test="pos-cart-scroll">
           <!-- Customer Selection Box -->
-          <div class="border border-slate-100 bg-slate-50/50 rounded-xl p-3 space-y-2">
+          <div class="border border-slate-100 bg-slate-50/50 rounded-xl p-3 lg:p-2.5 space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Khách hàng</span>
               <!-- Toggle Retail / Wholesale (POS-06) -->
@@ -253,7 +288,7 @@
               Giỏ hàng đang trống. Quét mã vạch hoặc chọn sản phẩm từ danh mục để bắt đầu.
             </div>
 
-            <div v-else class="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+            <div v-else class="space-y-3 max-h-[300px] lg:max-h-none overflow-y-auto lg:overflow-visible pr-1 lg:pr-0">
               <div
                 v-for="(item, idx) in currentCart.items"
                 :key="item.productId + '_' + item.unit"
@@ -328,8 +363,22 @@
             </div>
           </div>
 
+          <!-- Note Input -->
+          <div>
+            <input
+              v-model="currentCart.note"
+              type="text"
+              aria-label="Ghi chú đơn hàng"
+              placeholder="Ghi chú đơn hàng (nếu có)..."
+              class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#dc2626]"
+            />
+          </div>
+          </div>
+
+          <!-- Phần cố định ở đáy cột: tổng tiền, thanh toán, nút hoàn tất -->
+          <div class="space-y-4 lg:space-y-2 shrink-0" data-test="pos-checkout-footer">
           <!-- Billing Summary Details -->
-          <div class="border-t border-slate-100 pt-3 space-y-2 text-xs">
+          <div class="border-t border-slate-100 pt-3 lg:pt-2 space-y-2 lg:space-y-1.5 text-xs">
             <div class="flex justify-between text-slate-500 font-semibold">
               <span>Tổng tiền hàng (Tạm tính):</span>
               <span class="font-bold text-slate-800">{{ formatPrice(cartSubtotal) }}</span>
@@ -360,19 +409,19 @@
               />
             </div>
 
-            <div class="flex justify-between text-sm font-extrabold text-slate-900 border-t border-slate-100 pt-2">
+            <div class="flex justify-between items-center text-sm font-extrabold text-slate-900 border-t border-slate-100 pt-2 lg:pt-1.5">
               <span>Khách cần trả:</span>
               <span class="text-base text-[#dc2626]">{{ formatPrice(cartFinalAmount) }}</span>
             </div>
 
             <!-- Payment Method: Cash vs Transfer -->
-            <div class="pt-2">
+            <div class="pt-2 lg:pt-1">
               <label class="text-[10px] font-extrabold uppercase text-slate-400 block mb-1">Hình thức thanh toán</label>
               <div class="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   :class="[
-                    'py-2 px-3 rounded-xl text-xs font-bold border cursor-pointer flex items-center justify-center gap-1.5 transition-all',
+                    'py-2 lg:py-1.5 px-3 rounded-xl text-xs font-bold border cursor-pointer flex items-center justify-center gap-1.5 transition-all',
                     currentCart.paymentMethod === 'CASH'
                       ? 'border-[#dc2626] bg-red-50 text-[#dc2626]'
                       : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -384,7 +433,7 @@
                 <button
                   type="button"
                   :class="[
-                    'py-2 px-3 rounded-xl text-xs font-bold border cursor-pointer flex items-center justify-center gap-1.5 transition-all',
+                    'py-2 lg:py-1.5 px-3 rounded-xl text-xs font-bold border cursor-pointer flex items-center justify-center gap-1.5 transition-all',
                     currentCart.paymentMethod === 'BANK_TRANSFER'
                       ? 'border-[#dc2626] bg-red-50 text-[#dc2626]'
                       : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -397,19 +446,20 @@
             </div>
 
             <!-- Cash change calculation -->
-            <div v-if="currentCart.paymentMethod === 'CASH'" class="pt-2 space-y-2">
+            <div v-if="currentCart.paymentMethod === 'CASH'" class="pt-2 lg:pt-1 space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-x-4 lg:gap-y-1.5 lg:items-center">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-slate-500 font-semibold">Tiền khách đưa:</span>
+                <label for="pos-cash-given" class="text-slate-500 font-semibold whitespace-nowrap">Tiền khách đưa:</label>
                 <input
+                  id="pos-cash-given"
                   v-model.number="currentCart.cashGiven"
                   type="number"
                   min="0"
-                  class="w-32 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-right text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#dc2626]"
+                  class="w-32 lg:w-28 min-w-0 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-right text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#dc2626]"
                 />
               </div>
 
               <!-- Quick cash suggestion buttons -->
-              <div class="flex gap-1.5 justify-end flex-wrap">
+              <div class="flex gap-1.5 justify-end flex-wrap lg:order-3 lg:col-span-2">
                 <button
                   type="button"
                   class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded cursor-pointer"
@@ -428,7 +478,7 @@
                 </button>
               </div>
 
-              <div class="flex justify-between font-bold text-xs pt-1">
+              <div class="flex justify-between font-bold text-xs pt-1 lg:pt-0 lg:order-2">
                 <span>Tiền thối lại:</span>
                 <span :class="cashChange >= 0 ? 'text-emerald-600' : 'text-red-500'">
                   {{ formatPrice(Math.max(0, cashChange)) }}
@@ -436,23 +486,15 @@
               </div>
             </div>
 
-            <!-- Note Input -->
-            <div class="pt-2">
-              <input
-                v-model="currentCart.note"
-                type="text"
-                placeholder="Ghi chú đơn hàng (nếu có)..."
-                class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#dc2626]"
-              />
-            </div>
           </div>
 
-          <!-- POS Submit Action Buttons -->
-          <div class="pt-2 space-y-2">
+          <!-- POS Submit Action Buttons (lg+: một hàng để luôn nằm trong cột) -->
+          <div class="pt-2 lg:pt-1 space-y-2 lg:space-y-0 lg:flex lg:gap-2">
             <button
               type="button"
               :disabled="submittingOrder || currentCart.items.length === 0"
-              class="w-full bg-[#dc2626] hover:bg-[#b91c1c] text-white font-extrabold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition-colors shadow-xs disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+              data-test="pos-submit-print"
+              class="w-full lg:flex-[3] lg:min-w-0 bg-[#dc2626] hover:bg-[#b91c1c] text-white font-extrabold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition-colors shadow-xs disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
               @click="submitPOSOrder(true)"
             >
               <svg v-if="submittingOrder" class="animate-spin w-4 h-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
@@ -462,11 +504,15 @@
             <button
               type="button"
               :disabled="submittingOrder || currentCart.items.length === 0"
-              class="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition-colors shadow-xs disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+              data-test="pos-submit-no-print"
+              aria-label="Hoàn tất (Không in phiếu)"
+              class="w-full lg:flex-[2] lg:min-w-0 bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 lg:py-3 px-4 rounded-xl text-xs transition-colors shadow-xs disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
               @click="submitPOSOrder(false)"
             >
-              <span>Hoàn tất (Không in phiếu)</span>
+              <span class="lg:hidden">Hoàn tất (Không in phiếu)</span>
+              <span class="hidden lg:inline whitespace-nowrap">Không in phiếu</span>
             </button>
+          </div>
           </div>
         </div>
       </div>
@@ -831,8 +877,10 @@ import { productService } from '@/services/product.service'
 import { getStoreInfo } from '@/services/store-info.service'
 import RowActions from '@/components/RowActions.vue'
 import type { RowAction } from '@/components/rowActions'
+import { useFocusMode } from '@/composables/useFocusMode'
 
 const toast = useToast()
+const { focusMode, toggleFocusMode } = useFocusMode()
 
 // Store configuration for receipts (NEW-010)
 const storeInfo = ref(getStoreInfo())
