@@ -9,6 +9,9 @@ import {
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, Model, Types } from 'mongoose';
 import * as crypto from 'crypto';
+import { encryptSecret } from '../../common/security/secret-cipher';
+
+const SALES_CHANNELS_DEV_SECRET = 'truongthanh_channel_secret_2026';
 import {
   ChannelAccount,
   ChannelAccountDocument,
@@ -105,22 +108,14 @@ export class SalesChannelsService {
     }
   }
 
+  /**
+   * SEC-CHN-01: AES-256-GCM, IV ngẫu nhiên (common/security/secret-cipher.ts).
+   * Production bắt buộc ENCRYPTION_SECRET; secret dưới đây chỉ dùng ngoài production
+   * và để giải mã token định dạng cũ đã lưu (decryptSecret với
+   * `{ fallbackSecret: <hằng DEV_SECRET>, ivSeed: 'truongthanh_channel_iv_seed' }`).
+   */
   private encryptToken(token?: string): string | undefined {
-    if (!token) return undefined;
-    const key = crypto
-      .createHash('sha256')
-      .update(
-        process.env.ENCRYPTION_SECRET || 'truongthanh_channel_secret_2026',
-      )
-      .digest();
-    const iv = crypto
-      .createHash('md5')
-      .update('truongthanh_channel_iv_seed')
-      .digest();
-    const cipher = crypto.createCipheriv('aes-256-cbc', key, iv);
-    let encrypted = cipher.update(token, 'utf8', 'hex');
-    encrypted += cipher.final('hex');
-    return encrypted;
+    return encryptSecret(token, SALES_CHANNELS_DEV_SECRET);
   }
 
   // --- 1. CHANNEL ACCOUNT DISCOVERY & CONNECTION (CHN-01) ---
