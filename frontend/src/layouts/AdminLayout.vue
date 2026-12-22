@@ -9,6 +9,7 @@
 
     <!-- Sidebar (Modern Minimal ERP: White/Soft Gray background, Blue Brand Accent) -->
     <aside
+      v-show="!focusMode"
       class="fixed inset-y-0 left-0 h-full md:h-screen md:max-h-screen bg-white dark:bg-slate-900 border-r border-slate-200/90 dark:border-slate-800 flex flex-col shadow-xs flex-shrink-0 z-40 transition-[width,transform] duration-300 ease-in-out md:translate-x-0 md:static select-none"
       :class="[
         sidebarOpen ? 'translate-x-0' : '-translate-x-full',
@@ -357,7 +358,7 @@
     <!-- Main Workspace (Smoothly expands and auto-adjusts width) -->
     <div class="flex-1 h-screen max-h-screen flex flex-col overflow-hidden min-w-0 transition-all duration-300">
       <!-- Top Header Bar -->
-      <header class="h-16 flex-shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200/90 dark:border-slate-800 flex items-center justify-between px-6 lg:px-8 shadow-2xs">
+      <header v-show="!focusMode" class="h-16 flex-shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200/90 dark:border-slate-800 flex items-center justify-between px-6 lg:px-8 shadow-2xs">
         <!-- Left: Mobile menu toggle + Page Context -->
         <div class="flex items-center gap-3">
           <!-- Mobile hamburger menu button -->
@@ -525,9 +526,22 @@
       </header>
 
       <!-- Main Content Container (Scrolls Independently from Left Sidebar) -->
-      <main class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-6 lg:p-8 custom-scrollbar">
+      <main
+        class="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar"
+        :class="focusMode ? 'p-3 lg:p-4' : 'p-6 lg:p-8'"
+      >
         <router-view />
       </main>
+      <!-- Thoát chế độ toàn màn hình (POS…) -->
+      <button
+        v-if="focusMode"
+        type="button"
+        data-testid="exit-focus-mode"
+        class="fixed top-3 right-3 z-50 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-100 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
+        @click="setFocusMode(false)"
+      >
+        Thoát toàn màn hình
+      </button>
     </div>
 
     <!-- Profile Modal -->
@@ -548,11 +562,13 @@ import AdminHelpModal from '@/components/AdminHelpModal.vue'
 import AdminNavIcon from '@/components/AdminNavIcon.vue'
 import { useI18n } from 'vue-i18n'
 import { useWarehouseMode } from '@/composables/useWarehouseMode'
+import { useFocusMode } from '@/composables/useFocusMode'
 
 const authStore = useAuthStore()
 const router = useRouter()
 const route = useRoute()
 const { isSingleWarehouse, fetchWarehouseMode } = useWarehouseMode()
+const { focusMode, setFocusMode } = useFocusMode()
 
 const showProfile = ref(false)
 const showHelp = ref(false)
@@ -787,6 +803,8 @@ interface NavItem {
   permission?: string
   /** Chỉ ADMIN/SUPER_ADMIN (khớp meta requiresSuperAdminOrAdmin của route). */
   adminOnly?: boolean
+  /** Chỉ STAFF (mục tự phục vụ: chấm công, đơn nghỉ của tôi). */
+  staffOnly?: boolean
 }
 
 interface NavGroup {
@@ -803,40 +821,36 @@ function isItemActive(item: NavItem): boolean {
   return route.name === item.name || route.path.startsWith(item.to)
 }
 
-// 1. Top Standalone Quick Links (Trang chủ & Báo cáo & Thống kê theo mockup)
+// 1. Mục đứng đầu: ADMIN thấy "Tổng quan"; STAFF thấy "Việc của tôi" (mockup role-based-layouts, đã duyệt 23/12).
 const topNavItems = computed<NavItem[]>(() => {
   const isEn = locale.value === 'en'
-  const rawItems: NavItem[] = [
-    { name: 'AdminDashboard', label: isEn ? 'Dashboard' : 'Trang chủ', to: '/admin/dashboard', icon: 'home' },
-    { name: 'AdminReports', label: isEn ? 'Reports & Analytics' : 'Báo cáo & Thống kê', to: '/admin/reports', icon: 'reports', permission: 'VIEW_REPORTS' },
-  ]
   const user = authStore.user
   if (!user) return []
-  if (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') return rawItems
-
-  const userPermissions = user.permissions || []
-  return rawItems.filter(item => !item.permission || userPermissions.includes(item.permission))
+  if (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') {
+    return [{ name: 'AdminDashboard', label: isEn ? 'Overview' : 'Tổng quan', to: '/admin/dashboard', icon: 'home' }]
+  }
+  return [{ name: 'AdminMyWork', label: isEn ? 'My work' : 'Việc của tôi', to: '/admin/my-work', icon: 'home' }]
 })
 
-// 2. Business Groups (Bán hàng, Kho & Hàng hóa, Tài chính, Marketing, Hệ thống)
+// 2. Nhóm theo công việc: "Hằng ngày" trước, nhóm ít dùng thu gọn mặc định.
 const navGroups = computed<NavGroup[]>(() => {
   const isEn = locale.value === 'en'
 
   const rawGroups: NavGroup[] = [
     {
-      key: 'sales',
-      label: isEn ? 'Sales' : 'Bán hàng',
+      key: 'daily',
+      label: isEn ? 'Daily' : 'Hằng ngày',
       icon: 'sales',
       items: [
         { name: 'AdminOrders', label: isEn ? 'Orders' : 'Đơn hàng', to: '/admin/orders', icon: 'orders', permission: 'MANAGE_ORDERS' },
         { name: 'AdminPOS', label: isEn ? 'POS Counter' : 'Bán hàng tại quầy (POS)', to: '/admin/pos', icon: 'pos', permission: 'POS_ACCESS' },
-        { name: 'AdminCustomers', label: isEn ? 'Customers' : 'Khách hàng', to: '/admin/customers', icon: 'customers', permission: 'MANAGE_CUSTOMERS' },
+        { name: 'AdminCustomers', label: isEn ? 'Customers & Debts' : 'Khách hàng & Công nợ', to: '/admin/customers', icon: 'customers', permission: 'MANAGE_CUSTOMERS' },
         { name: 'AdminPromotions', label: isEn ? 'Promotions & Discounts' : 'Khuyến mãi & Giảm giá', to: '/admin/promotions', icon: 'promotions', permission: 'MANAGE_PROMOTIONS' },
       ],
     },
     {
       key: 'inventory',
-      label: isEn ? 'Inventory & Goods' : 'Kho & Hàng hóa',
+      label: isEn ? 'Goods & Inventory' : 'Hàng hóa & Kho',
       icon: 'inventory',
       items: [
         { name: 'AdminProducts', label: isEn ? 'Products & Categories' : 'Hàng hóa & Danh mục', to: '/admin/products', icon: 'products', permission: 'MANAGE_PRODUCTS' },
@@ -854,11 +868,31 @@ const navGroups = computed<NavGroup[]>(() => {
     },
     {
       key: 'finance',
-      label: isEn ? 'Finance' : 'Tài chính',
+      label: isEn ? 'Finance & Reports' : 'Tài chính & Báo cáo',
       icon: 'finance',
       items: [
+        { name: 'AdminReports', label: isEn ? 'Reports & Analytics' : 'Báo cáo & Thống kê', to: '/admin/reports', icon: 'reports', permission: 'VIEW_REPORTS' },
         { name: 'AdminCashbook', label: isEn ? 'Cashbook & Cashflow' : 'Sổ quỹ & Thu chi', to: '/admin/cashbook', icon: 'cashbook', permission: 'MANAGE_FINANCE' },
         { name: 'AdminDocuments', label: isEn ? 'Documents & Invoices' : 'Hóa đơn & Chứng từ ERP', to: '/admin/documents', icon: 'documents', permission: 'MANAGE_FINANCE' },
+      ],
+    },
+    {
+      key: 'hr',
+      label: isEn ? 'People' : 'Nhân sự',
+      icon: 'users',
+      items: [
+        { name: 'AdminWorkforceAttendance', label: isEn ? 'Attendance & Shifts' : 'Chấm công & Ca', to: '/admin/workforce/attendance', icon: 'stockAudits', adminOnly: true },
+        { name: 'AdminWorkforceRequests', label: isEn ? 'Leave & Overtime' : 'Nghỉ phép & Tăng ca', to: '/admin/workforce/requests', icon: 'documents', adminOnly: true },
+        { name: 'AdminWorkforceEmployees', label: isEn ? 'Employee profiles' : 'Hồ sơ nhân viên', to: '/admin/workforce/employees', icon: 'users', adminOnly: true },
+      ],
+    },
+    {
+      key: 'personal',
+      label: isEn ? 'Personal' : 'Cá nhân',
+      icon: 'users',
+      items: [
+        { name: 'AdminMyAttendance', label: isEn ? 'My attendance' : 'Chấm công của tôi', to: '/admin/workforce/my-attendance', icon: 'stockAudits', staffOnly: true },
+        { name: 'AdminMyRequests', label: isEn ? 'My leave & overtime' : 'Nghỉ phép & Tăng ca của tôi', to: '/admin/workforce/my-requests', icon: 'documents', staffOnly: true },
       ],
     },
     {
@@ -888,15 +922,15 @@ const navGroups = computed<NavGroup[]>(() => {
 
   const user = authStore.user
   if (!user) return []
-  if (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') return rawGroups
-
+  const isAdminUser = user.role === 'ADMIN' || user.role === 'SUPER_ADMIN'
   const userPermissions = user.permissions || []
   return rawGroups
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => {
-        if (item.adminOnly) return false
-        if (!item.permission) return true
+        if (item.adminOnly) return isAdminUser
+        if (item.staffOnly) return !isAdminUser
+        if (isAdminUser || !item.permission) return true
         return userPermissions.includes(item.permission)
       }),
     }))
@@ -920,12 +954,15 @@ const filteredItems = computed<NavItem[]>(() => {
 })
 
 // Collapsible group state
+// Nhóm dùng hằng ngày mở sẵn; nhóm ít dùng thu gọn (vẫn tự mở khi đang ở trang thuộc nhóm).
 const openGroups = ref<Record<string, boolean>>({
-  sales: true,
+  daily: true,
   inventory: true,
   finance: true,
-  marketing: true,
-  system: true,
+  hr: true,
+  personal: true,
+  marketing: false,
+  system: false,
 })
 
 function toggleGroup(key: string) {
@@ -946,8 +983,9 @@ function autoExpandActiveGroup() {
   }
 }
 
-watch(() => route.path, () => {
+watch(() => route.path, (path, prev) => {
   autoExpandActiveGroup()
+  if (prev !== undefined && path !== prev) setFocusMode(false)
 }, { immediate: true })
 
 function handleLogout() {

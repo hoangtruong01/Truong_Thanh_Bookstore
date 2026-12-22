@@ -53,6 +53,13 @@ const AdminDocuments = () => import('@/pages/admin/Documents.vue');
 const AdminQuotations = () => import('@/pages/admin/SupplierQuotations.vue');
 const AdminUsers = () => import('@/pages/admin/Users.vue');
 const AdminDebtReminderTemplate = () => import('@/pages/admin/DebtReminderTemplate.vue');
+// Bố cục theo vai trò (mockup docs/mockups/role-based-layouts.html, duyệt 23/12/2026)
+const AdminMyWork = () => import('@/pages/admin/MyWork.vue');
+const AdminMyAttendance = () => import('@/pages/admin/workforce/MyAttendance.vue');
+const AdminMyRequests = () => import('@/pages/admin/workforce/MyRequests.vue');
+const AdminWorkforceAttendance = () => import('@/pages/admin/workforce/AttendanceManage.vue');
+const AdminWorkforceRequests = () => import('@/pages/admin/workforce/RequestsManage.vue');
+const AdminWorkforceEmployees = () => import('@/pages/admin/workforce/EmployeesManage.vue');
 
 // 404 Page (UX-04)
 const NotFound = () => import('@/pages/NotFound.vue');
@@ -121,6 +128,14 @@ const routes = [
       // Xem: MANAGE_FINANCE; sửa/xem thử mẫu: chỉ ADMIN/SUPER_ADMIN (trang tự khóa ở chế độ chỉ đọc).
       { path: 'settings/debt-reminder-template', name: 'AdminDebtReminderTemplate', component: AdminDebtReminderTemplate, meta: { permission: 'MANAGE_FINANCE' } },
       { path: 'users', name: 'AdminUsers', component: AdminUsers, meta: { requiresSuperAdminOrAdmin: true } },
+      // Nhân viên: trang đầu + tự phục vụ (API /workforce/*/me, STAFF trở lên)
+      { path: 'my-work', name: 'AdminMyWork', component: AdminMyWork },
+      { path: 'workforce/my-attendance', name: 'AdminMyAttendance', component: AdminMyAttendance },
+      { path: 'workforce/my-requests', name: 'AdminMyRequests', component: AdminMyRequests },
+      // Quản lý nhân sự: API chỉ ADMIN/SUPER_ADMIN
+      { path: 'workforce/attendance', name: 'AdminWorkforceAttendance', component: AdminWorkforceAttendance, meta: { requiresSuperAdminOrAdmin: true } },
+      { path: 'workforce/requests', name: 'AdminWorkforceRequests', component: AdminWorkforceRequests, meta: { requiresSuperAdminOrAdmin: true } },
+      { path: 'workforce/employees', name: 'AdminWorkforceEmployees', component: AdminWorkforceEmployees, meta: { requiresSuperAdminOrAdmin: true } },
     ],
   },
   // UX-04: Proper 404 page instead of silent redirect
@@ -157,6 +172,11 @@ router.beforeEach(async (to, _from, next) => {
       next({ name: 'Login', query: { redirect: to.fullPath } });
     } else {
       const user = authStore.user;
+      // Nhân viên mở "Tổng quan" (kể cả sau đăng nhập) → trang "Việc của tôi".
+      if (to.name === 'AdminDashboard' && user && user.role === 'STAFF') {
+        next({ name: 'AdminMyWork' });
+        return;
+      }
       if (to.matched.some((record) => record.meta.requiresSuperAdminOrAdmin)) {
         if (!authStore.isAdmin) {
           next({ name: 'AdminDashboard' });
@@ -229,6 +249,12 @@ router.afterEach((to, from) => {
     AdminSalesChannels: 'Kênh Bán Hàng & TikTok Shop — Trường Thành Admin',
     AdminUsers: 'Quản Lý Nhân Viên & Phân Quyền — Trường Thành Admin',
     AdminDebtReminderTemplate: 'Mẫu Thông Báo Nhắc Nợ — Trường Thành Admin',
+    AdminMyWork: 'Việc Của Tôi — Trường Thành Admin',
+    AdminMyAttendance: 'Chấm Công Của Tôi — Trường Thành Admin',
+    AdminMyRequests: 'Nghỉ Phép & Tăng Ca Của Tôi — Trường Thành Admin',
+    AdminWorkforceAttendance: 'Chấm Công & Ca — Trường Thành Admin',
+    AdminWorkforceRequests: 'Nghỉ Phép & Tăng Ca — Trường Thành Admin',
+    AdminWorkforceEmployees: 'Hồ Sơ Nhân Viên — Trường Thành Admin',
     DealHot: 'Deal Sốc Giờ Vàng — Trường Thành Stationery',
     Info: 'Thông Tin & Chính Sách — Trường Thành Stationery',
     LandingPageDetail: 'Trường Thành Stationery',

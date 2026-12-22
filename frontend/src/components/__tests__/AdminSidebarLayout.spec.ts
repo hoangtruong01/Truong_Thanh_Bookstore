@@ -108,19 +108,25 @@ describe('AdminLayout Sidebar Redesign', () => {
     expect(wrapper.text()).toContain('Bookstore & Office Supplies')
   })
 
-  it('renders primary standalone links: Trang chủ and Báo cáo & Thống kê', () => {
+  it('admin top link is Tổng quan; reports live in Tài chính & Báo cáo', () => {
     const wrapper = createWrapper()
-    expect(wrapper.text()).toContain('Trang chủ')
+    expect(wrapper.text()).toContain('Tổng quan')
     expect(wrapper.text()).toContain('Báo cáo & Thống kê')
+    expect(wrapper.text()).not.toContain('Việc của tôi')
   })
 
-  it('renders the reorganized ERP business groups', () => {
+  it('renders the task-based groups (role-based layout mockup)', () => {
     const wrapper = createWrapper()
-    expect(wrapper.text()).toContain('Bán hàng')
-    expect(wrapper.text()).toContain('Kho & Hàng hóa')
-    expect(wrapper.text()).toContain('Tài chính')
-    expect(wrapper.text()).toContain('Marketing & Truyền thông')
-    expect(wrapper.text()).toContain('Hệ thống')
+    const text = wrapper.find('aside').text()
+    expect(text).toContain('Hằng ngày')
+    expect(text).toContain('Hàng hóa & Kho')
+    expect(text).toContain('Tài chính & Báo cáo')
+    expect(text).toContain('Nhân sự')
+    expect(text).toContain('Chấm công & Ca')
+    expect(text).toContain('Marketing & Truyền thông')
+    expect(text).toContain('Hệ thống')
+    // Admin không có mục tự phục vụ của nhân viên
+    expect(text).not.toContain('Chấm công của tôi')
   })
 
   it('collapses and expands sidebar when toggled, storing in localStorage', async () => {

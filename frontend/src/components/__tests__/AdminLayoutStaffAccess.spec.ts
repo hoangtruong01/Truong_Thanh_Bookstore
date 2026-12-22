@@ -27,7 +27,7 @@ describe('AdminLayout — staff access', () => {
     useAuthStore().user = { id: 'u1', fullName: 'Nhân viên', role, permissions } as any
     const router = createRouter({
       history: createWebHistory(),
-      routes: ['/admin/dashboard', '/admin/orders', '/admin/users', '/admin/warehouses', '/'].map((path) => ({
+      routes: ['/admin/dashboard', '/admin/my-work', '/admin/orders', '/admin/users', '/admin/warehouses', '/'].map((path) => ({
         path,
         component: { template: '<div />' },
       })),
@@ -47,6 +47,16 @@ describe('AdminLayout — staff access', () => {
     expect(sidebar).toContain('Đơn hàng')
     expect(sidebar).not.toContain('Người dùng & Phân quyền')
     expect(warehouseService.getMode).not.toHaveBeenCalled()
+  })
+
+  it('staff sees Việc của tôi and the personal group, not admin HR pages', async () => {
+    const wrapper = await mountAs('STAFF', ['MANAGE_ORDERS'])
+    const sidebar = wrapper.find('aside').text()
+    expect(sidebar).toContain('Việc của tôi')
+    expect(sidebar).toContain('Chấm công của tôi')
+    expect(sidebar).not.toContain('Tổng quan')
+    expect(sidebar).not.toContain('Chấm công & Ca')
+    expect(sidebar).not.toContain('Hồ sơ nhân viên')
   })
 
   it('staff with MANAGE_INVENTORY loads the warehouse mode quietly', async () => {
