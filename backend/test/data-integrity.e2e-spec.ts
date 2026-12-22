@@ -7,6 +7,8 @@
  *  - PROC-01: lead time NCC từ PO ↔ phiếu nhập.
  *  - DI-12-COMPAT: biểu thức audit số tiền lẻ chạy đúng trên Mongo thật.
  *  - WF-TIME-01a: index duy nhất lượt chấm công OPEN và tuần tự hóa nhập tay trùng giờ.
+ *  - CHN-STK-01: đơn sàn TikTok lưu đúng schema, trừ tồn đúng 1 lần (kể cả đồng thời),
+ *    hủy hoàn tồn đúng 1 lần, hết hàng thì cách ly không tạo đơn.
  *
  * Mỗi lần chạy dùng database riêng (hậu tố thời gian) và chỉ xóa database do chính test tạo.
  */
@@ -51,7 +53,38 @@ import {
 import {
   Inventory,
   InventorySchema,
+  InventoryTransaction,
+  InventoryTransactionSchema,
 } from '../src/modules/inventory/schemas/inventory.schema';
+import {
+  StockAlert,
+  StockAlertSchema,
+} from '../src/modules/products/schemas/stock-alert.schema';
+import { ProductsService } from '../src/modules/products/products.service';
+import { InventoryService } from '../src/modules/inventory/inventory.service';
+import { OrderInventoryService } from '../src/modules/orders/services/order-inventory.service';
+import { SalesChannelsService } from '../src/modules/sales-channels/sales-channels.service';
+import {
+  ChannelAccount,
+  ChannelAccountSchema,
+  ChannelProvider,
+} from '../src/modules/sales-channels/schemas/channel-account.schema';
+import {
+  ChannelSkuMapping,
+  ChannelSkuMappingSchema,
+} from '../src/modules/sales-channels/schemas/channel-sku-mapping.schema';
+import {
+  ChannelWebhookInbox,
+  ChannelWebhookInboxSchema,
+} from '../src/modules/sales-channels/schemas/channel-webhook-inbox.schema';
+import {
+  ChannelException,
+  ChannelExceptionSchema,
+} from '../src/modules/sales-channels/schemas/channel-exception.schema';
+import {
+  ChannelSettlement,
+  ChannelSettlementSchema,
+} from '../src/modules/sales-channels/schemas/channel-settlement.schema';
 import {
   Product,
   ProductSchema,
@@ -113,6 +146,13 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
       [Employee.name, EmployeeSchema],
       [AttendanceRecord.name, AttendanceRecordSchema],
       [WorkforceAudit.name, WorkforceAuditSchema],
+      [InventoryTransaction.name, InventoryTransactionSchema],
+      [StockAlert.name, StockAlertSchema],
+      [ChannelAccount.name, ChannelAccountSchema],
+      [ChannelSkuMapping.name, ChannelSkuMappingSchema],
+      [ChannelWebhookInbox.name, ChannelWebhookInboxSchema],
+      [ChannelException.name, ChannelExceptionSchema],
+      [ChannelSettlement.name, ChannelSettlementSchema],
     ];
     for (const [name, schema] of defs) {
       m[name] = connection.model(name, schema) as unknown as Model<any>;
@@ -568,6 +608,162 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
       });
       // CLOCK_IN + CLOCK_OUT + 1 MANUAL_CREATE; lượt thất bại không để lại audit
       expect(audits).toBe(3);
+    });
+  });
+
+  describe('CHN-STK-01: đơn sàn TikTok trên Mongo thật', () => {
+    function buildChannelService(): SalesChannelsService {
+      const products = new ProductsService(
+        m[Product.name],
+        m[Category.name],
+        m[Inventory.name],
+        m[StockAlert.name],
+        {} as never,
+        { sendMail: () => Promise.resolve() } as never,
+        { get: () => undefined } as never,
+        m[InventoryTransaction.name],
+      );
+      const inventory = new InventoryService(
+        m[Inventory.name],
+        m[InventoryTransaction.name],
+        products,
+      );
+      const orderInventory = new OrderInventoryService(products, inventory);
+      return new SalesChannelsService(
+        m[ChannelAccount.name],
+        m[ChannelSkuMapping.name],
+        m[ChannelWebhookInbox.name],
+        m[ChannelException.name],
+        m[ChannelSettlement.name],
+        m[Order.name],
+        products,
+        orderInventory,
+        connection,
+      );
+    }
+
+    const shopId = 'shop-e2e';
+    const productId = new Types.ObjectId();
+
+    beforeAll(async () => {
+      await m[Product.name].collection.insertOne({
+        _id: productId,
+        sku: 'INT-SACH',
+        name: 'Sách tích hợp sàn',
+        price: 50000,
+        stock: 10,
+        sold: 0,
+        isDeleted: false,
+      });
+      await m[Inventory.name].collection.insertOne({
+        product: productId,
+        currentStock: 10,
+        minStock: 2,
+      });
+      await m[ChannelSkuMapping.name].create({
+        provider: ChannelProvider.TIKTOK_SHOP,
+        shopId,
+        externalSkuId: 'TT-SKU-1',
+        externalProductId: 'TT-P-1',
+        externalSkuName: 'Sách sàn',
+        productId,
+        sku: 'INT-SACH',
+        packMultiplier: 1,
+      });
+    });
+
+    const created = (eventId: string, orderId: string, quantity: number) => ({
+      provider: ChannelProvider.TIKTOK_SHOP,
+      shopId,
+      eventId,
+      eventType: 'ORDER_CREATED',
+      payload: {
+        orderId,
+        items: [{ externalSkuId: 'TT-SKU-1', quantity, price: 48000 }],
+        subtotal: 48000 * quantity,
+        totalAmount: 48000 * quantity,
+      },
+    });
+
+    const stockOf = async () =>
+      (await m[Product.name].findById(productId).lean<{ stock: number }>())!
+        .stock;
+
+    it('tạo đơn: lưu đúng schema, trừ tồn + ghi sổ SALE; sự kiện lặp và đồng thời không trừ lần 2', async () => {
+      const svc = buildChannelService();
+      const res = await svc.processWebhook(created('ev-1', 'TT-1001', 2));
+      expect(res.status).toBe('PROCESSED');
+      expect(await stockOf()).toBe(8);
+
+      const order = await m[Order.name]
+        .findOne({ orderCode: 'TTS-TT-1001' })
+        .lean<Record<string, unknown>>();
+      expect(order).toBeTruthy();
+      expect(order!.inventoryDeductedAt).toBeInstanceOf(Date);
+      expect(order!.paymentMethod).toBe('EWALLET');
+      const saleRows = await m[InventoryTransaction.name].countDocuments({
+        product: productId,
+        type: 'SALE',
+        reference: 'TTS-TT-1001',
+      });
+      expect(saleRows).toBe(1);
+
+      // Sự kiện khác nhưng cùng đơn sàn → DUPLICATE, không trừ thêm
+      const dup = await svc.processWebhook(created('ev-2', 'TT-1001', 2));
+      expect(dup.status).toBe('DUPLICATE');
+      expect(await stockOf()).toBe(8);
+
+      // 4 sự kiện đồng thời cho cùng một đơn mới → chỉ 1 đơn, trừ đúng 1 lần
+      const results = await Promise.allSettled(
+        ['ev-3', 'ev-4', 'ev-5', 'ev-6'].map((e) =>
+          svc.processWebhook(created(e, 'TT-1002', 3) as never),
+        ),
+      );
+      const processed = results.filter(
+        (r) => r.status === 'fulfilled' && r.value.status === 'PROCESSED',
+      );
+      expect(processed).toHaveLength(1);
+      expect(
+        await m[Order.name].countDocuments({ orderCode: 'TTS-TT-1002' }),
+      ).toBe(1);
+      expect(await stockOf()).toBe(5);
+    });
+
+    it('hủy đơn: hoàn tồn đúng 1 lần dù nhận sự kiện hủy lặp', async () => {
+      const svc = buildChannelService();
+      const cancel = (eventId: string) => ({
+        provider: ChannelProvider.TIKTOK_SHOP,
+        shopId,
+        eventId,
+        eventType: 'ORDER_CANCELLED',
+        payload: { orderId: 'TT-1001' },
+      });
+      const before = await stockOf();
+      await Promise.allSettled(
+        ['c-1', 'c-2', 'c-3'].map((e) =>
+          svc.processWebhook(cancel(e) as never),
+        ),
+      );
+      await svc.processWebhook(cancel('c-4'));
+      expect(await stockOf()).toBe(before + 2);
+      const order = await m[Order.name]
+        .findOne({ orderCode: 'TTS-TT-1001' })
+        .lean<Record<string, unknown>>();
+      expect(order!.orderStatus).toBe('CANCELLED');
+      expect(order!.inventoryRestoredAt).toBeInstanceOf(Date);
+    });
+
+    it('hết hàng: cách ly, không tạo đơn, không đổi tồn', async () => {
+      const svc = buildChannelService();
+      const before = await stockOf();
+      const res = await svc.processWebhook(
+        created('ev-big', 'TT-1003', before + 1),
+      );
+      expect(res.status).toBe('EXCEPTION_QUARANTINED');
+      expect(
+        await m[Order.name].countDocuments({ orderCode: 'TTS-TT-1003' }),
+      ).toBe(0);
+      expect(await stockOf()).toBe(before);
     });
   });
 });
