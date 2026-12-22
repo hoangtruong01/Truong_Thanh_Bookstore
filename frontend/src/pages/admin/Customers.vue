@@ -10,6 +10,26 @@
       </div>
     </div>
 
+    <!-- Tabs: Khách hàng | Công nợ -->
+    <div v-if="canViewDebts" class="flex gap-6 border-b border-slate-200 px-1" role="tablist">
+      <button
+        v-for="t in pageTabs"
+        :key="t.key"
+        type="button"
+        role="tab"
+        :aria-selected="activeTab === t.key"
+        class="py-2.5 px-1 border-b-2 -mb-px text-sm transition-colors cursor-pointer"
+        :class="activeTab === t.key ? 'border-blue-600 text-blue-600 font-bold' : 'border-transparent text-slate-500 hover:text-slate-700 font-medium'"
+        :data-tab="t.key"
+        @click="activeTab = t.key"
+      >
+        {{ t.label }}
+      </button>
+    </div>
+
+    <WholesaleDebtsTab v-if="activeTab === 'debts'" />
+
+    <div v-show="activeTab === 'customers'" class="space-y-6">
     <!-- Search / FilterBar -->
     <FilterBar
       v-model="customerQuery"
@@ -81,6 +101,7 @@
         <RowActions :actions="customerActions(row)" />
       </template>
     </DataTable>
+    </div>
 
     <!-- MODAL: UPDATE CREDIT & TIER -->
     <div
@@ -195,7 +216,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, defineAsyncComponent } from 'vue'
 import { useToast } from 'vue-toastification'
 import { customerService } from '@/services/customer.service'
 import { financeService } from '@/services/finance.service'
@@ -205,6 +226,16 @@ import DataTable, { type TableColumn } from '@/components/DataTable.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import RowActions from '@/components/RowActions.vue'
 import type { RowAction } from '@/components/rowActions'
+import { useDebtReminderAccess } from '@/composables/useDebtReminderAccess'
+
+// Loaded on demand so the customer list never pays for the debt-reminder code.
+const WholesaleDebtsTab = defineAsyncComponent(() => import('@/components/admin/debt-reminders/WholesaleDebtsTab.vue'))
+const { canManageDebts: canViewDebts } = useDebtReminderAccess()
+const pageTabs = [
+  { key: 'customers', label: 'Khách hàng' },
+  { key: 'debts', label: 'Công nợ' },
+] as const
+const activeTab = ref<'customers' | 'debts'>('customers')
 
 const toast = useToast()
 

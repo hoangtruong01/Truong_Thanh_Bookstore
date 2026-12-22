@@ -16,6 +16,10 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
+            // Rich-text editor (admin template page only) stays in its lazy page chunk:
+            // "@tiptap/vue-3" matches 'vue' and would otherwise land in vendor-vue,
+            // which every storefront page loads.
+            if (id.includes('@tiptap')) return undefined
             if (id.includes('vue') || id.includes('pinia')) {
               return 'vendor-vue'
             }

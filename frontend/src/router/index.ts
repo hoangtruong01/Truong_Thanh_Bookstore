@@ -52,6 +52,7 @@ const AdminWarehouses = () => import('@/pages/admin/Warehouses.vue');
 const AdminDocuments = () => import('@/pages/admin/Documents.vue');
 const AdminQuotations = () => import('@/pages/admin/SupplierQuotations.vue');
 const AdminUsers = () => import('@/pages/admin/Users.vue');
+const AdminDebtReminderTemplate = () => import('@/pages/admin/DebtReminderTemplate.vue');
 
 // 404 Page (UX-04)
 const NotFound = () => import('@/pages/NotFound.vue');
@@ -117,6 +118,8 @@ const routes = [
       { path: 'marketing/social', name: 'AdminSocialPosts', component: AdminSocialPosts, meta: { permission: 'MANAGE_BANNERS' } },
       { path: 'marketing/optimization', name: 'AdminOptimization', component: AdminOptimization, meta: { permission: 'MANAGE_BANNERS' } },
       { path: 'sales-channels', name: 'AdminSalesChannels', component: AdminSalesChannels, meta: { permission: 'MANAGE_BANNERS' } },
+      // Xem: MANAGE_FINANCE; sửa/xem thử mẫu: chỉ ADMIN/SUPER_ADMIN (trang tự khóa ở chế độ chỉ đọc).
+      { path: 'settings/debt-reminder-template', name: 'AdminDebtReminderTemplate', component: AdminDebtReminderTemplate, meta: { permission: 'MANAGE_FINANCE' } },
       { path: 'users', name: 'AdminUsers', component: AdminUsers, meta: { requiresSuperAdminOrAdmin: true } },
     ],
   },
@@ -225,6 +228,7 @@ router.afterEach((to, from) => {
     AdminOptimization: 'Tối Ưu Hóa & Tăng Trưởng (R4) — Trường Thành Admin',
     AdminSalesChannels: 'Kênh Bán Hàng & TikTok Shop — Trường Thành Admin',
     AdminUsers: 'Quản Lý Nhân Viên & Phân Quyền — Trường Thành Admin',
+    AdminDebtReminderTemplate: 'Mẫu Thông Báo Nhắc Nợ — Trường Thành Admin',
     DealHot: 'Deal Sốc Giờ Vàng — Trường Thành Stationery',
     Info: 'Thông Tin & Chính Sách — Trường Thành Stationery',
     LandingPageDetail: 'Trường Thành Stationery',

@@ -875,6 +875,7 @@ const navGroups = computed<NavGroup[]>(() => {
       icon: 'users',
       items: [
         { name: 'AdminUsers', label: isEn ? 'Users & Permissions' : 'Người dùng & Phân quyền', to: '/admin/users', icon: 'users' },
+        { name: 'AdminDebtReminderTemplate', label: isEn ? 'Debt reminder template' : 'Mẫu thông báo nhắc nợ', to: '/admin/settings/debt-reminder-template', icon: 'settings', permission: 'MANAGE_FINANCE' },
       ],
     },
   ]
