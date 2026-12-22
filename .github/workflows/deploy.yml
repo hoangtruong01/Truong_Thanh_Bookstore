@@ -25,15 +25,19 @@ jobs:
           fetch-depth: 0
 
       # TASK-004: Render does not rebuild for commits that leave backend/ untouched,
-      # so the last commit that changed backend/ is also an acceptable live release.
+      # and may have deployed any intermediate commit of a multi-commit push.
+      # Every commit from the last one that changed backend/ up to HEAD ships the
+      # same backend/ tree, so any of them is an acceptable live release.
       - name: Resolve acceptable backend releases
         id: release
         env:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           BACKEND_SHA=$(git log -1 --format=%H "$HEAD_SHA" -- backend)
-          echo "expected=${HEAD_SHA},${BACKEND_SHA}" >> "$GITHUB_OUTPUT"
-          echo "Accepting backend release ${HEAD_SHA} or ${BACKEND_SHA}"
+          SAME_BACKEND=$(git rev-list --max-count=50 "${BACKEND_SHA}..${HEAD_SHA}" | paste -sd, -)
+          EXPECTED="${HEAD_SHA},${BACKEND_SHA}${SAME_BACKEND:+,${SAME_BACKEND}}"
+          echo "expected=${EXPECTED}" >> "$GITHUB_OUTPUT"
+          echo "Accepting backend releases: ${EXPECTED}"
 
       - name: Trigger Render Deploy Hook (if configured)
         env:

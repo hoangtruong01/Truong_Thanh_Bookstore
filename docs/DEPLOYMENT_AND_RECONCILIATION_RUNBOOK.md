@@ -38,6 +38,8 @@ Kiểm tra trực tiếp qua công cụ `scripts/verify-release-parity.mjs` trê
    `❌ SMOKE TEST FAILED: Service failed to report HEALTHY within 600s`
 4. **Bảo vệ Frontend (TASK-004):**
    Job `deploy-frontend` có điều kiện `needs: deploy-backend`. Khi backend fail smoke test, frontend deploy lập tức bị hủy để tránh tình trạng frontend mới gọi các API backend chưa được cập nhật.
+5. **Release hợp lệ của backend (22/12/2026):**
+   Bước *Resolve acceptable backend releases* chấp nhận HEAD và mọi commit từ commit cuối cùng sửa `backend/` đến HEAD (tối đa 50), vì các commit này có thư mục `backend/` giống hệt nhau. Trước đây chỉ chấp nhận HEAD hoặc commit cuối sửa `backend/`, nên khi Render deploy một commit trung gian chỉ sửa docs/frontend của cùng lần push, smoke test báo sai và frontend không được deploy.
 
 ---
 
