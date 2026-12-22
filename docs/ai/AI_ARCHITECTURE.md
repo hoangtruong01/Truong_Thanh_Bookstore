@@ -75,6 +75,8 @@ Vòng cuối hoặc khi hết lượt công cụ: không gửi `tools`, buộc m
 | `get_reorder_suggestions` | `getReorderSuggestions` | VIEW_REPORTS, MANAGE_INVENTORY | DI-05 ✔, DI-06 ✔, PROC-01 ✔ (unit 21/12): lead time đo được hoặc DEFAULT có gắn nhãn; chưa dùng cho suggestedQty |
 | `get_low_stock_products` | `getLowStockProducts` | VIEW_REPORTS, MANAGE_INVENTORY | tồn tổng, chưa theo kho |
 | `get_order_status_breakdown` | `getOrderStatusStats` | VIEW_REPORTS, MANAGE_ORDERS | chỉ online, toàn thời gian |
+| `get_overdue_receivables` | `CustomerCreditService.getAgingReport` (gom theo khách ở backend) | MANAGE_FINANCE, VIEW_REPORTS | AI-TOOL-02; không trả SĐT/email; ngày quá hạn tính 24h UTC; khoản phải thu cũ còn chờ DI-11-DATA |
+| `get_slow_moving_stock` | `ReportsService.getSlowMovingStock` | VIEW_REPORTS, MANAGE_INVENTORY | AI-TOOL-02; bán theo DI-05, cửa sổ 90 ngày, ngưỡng 7–90 ngày (mặc định 60, không phải chính sách); tồn hiện tại, chưa tính tuổi lô |
 
 `getFinancialReconciliation` **cố ý không được đưa vào** vì lỗi DI-07.
 
