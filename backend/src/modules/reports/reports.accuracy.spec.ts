@@ -16,9 +16,15 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
   // 1. Known Seed Dataset representing diverse lifecycle states
   const now = new Date();
   const tzOffset = 7 * 60 * 60 * 1000;
-  const vnNow = new Date(now.getTime() + tzOffset);
-  vnNow.setUTCHours(10, 0, 0, 0);
-  const todayVN = new Date(vnNow.getTime() - tzOffset);
+  // Mốc "hôm nay" phải luôn <= hiện tại: trước đây cố định 10:00 VN nên chạy test
+  // trước 10 giờ sáng thì đơn nằm ở tương lai và doanh thu hôm nay = 0 (flaky theo giờ).
+  const vnMidnight = new Date(now.getTime() + tzOffset);
+  vnMidnight.setUTCHours(0, 0, 0, 0);
+  const vnDayStartUtc = vnMidnight.getTime() - tzOffset;
+  const elapsedToday = now.getTime() - vnDayStartUtc;
+  const todayVN = new Date(
+    vnDayStartUtc + Math.min(10 * 60 * 60 * 1000, Math.floor(elapsedToday / 2)),
+  );
 
   const yesterdayVN = new Date(todayVN.getTime() - 24 * 60 * 60 * 1000);
   const twoDaysAgoVN = new Date(todayVN.getTime() - 48 * 60 * 60 * 1000);
@@ -548,8 +554,12 @@ describe('Reports composition contract with mocked OrdersService (QA-03)', () =>
 
   describe('3. Date Range Revenue Accuracy', () => {
     it('should correctly filter and format revenue when date range is provided', async () => {
-      const startStr = yesterdayVN.toISOString().split('T')[0];
-      const endStr = todayVN.toISOString().split('T')[0];
+      const startStr = new Date(yesterdayVN.getTime() + tzOffset)
+        .toISOString()
+        .split('T')[0];
+      const endStr = new Date(todayVN.getTime() + tzOffset)
+        .toISOString()
+        .split('T')[0];
 
       const revenueByRange = (await reportsService.getRevenue(
         startStr,
