@@ -377,6 +377,7 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
       await m[Product.name].collection.insertOne({
         _id: productId,
         sku: 'INT-BUT',
+        slug: 'int-but',
         name: 'Bút tích hợp',
         isDeleted: false,
       });
@@ -402,6 +403,7 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
       await m[Order.name].collection.insertMany([
         // Đã thanh toán, ghi nhận 2 ngày trước: 10 − 2 trả = 8
         {
+          orderCode: 'INT-DI05-1',
           orderStatus: 'SHIPPING',
           paymentStatus: 'PAID',
           revenueRecognizedAt: new Date(now - 2 * DAY),
@@ -410,6 +412,7 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
         },
         // Đơn cũ không có revenueRecognizedAt, đã giao: 5
         {
+          orderCode: 'INT-DI05-2',
           orderStatus: 'DELIVERED',
           paymentStatus: 'PENDING',
           createdAt: new Date(now - 5 * DAY),
@@ -417,6 +420,7 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
         },
         // COD chưa thanh toán, đang giao: KHÔNG tính
         {
+          orderCode: 'INT-DI05-3',
           orderStatus: 'SHIPPING',
           paymentStatus: 'PENDING',
           createdAt: new Date(now - 1 * DAY),
@@ -424,6 +428,7 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
         },
         // Đã hủy: KHÔNG tính
         {
+          orderCode: 'INT-DI05-4',
           orderStatus: 'CANCELLED',
           paymentStatus: 'PAID',
           revenueRecognizedAt: new Date(now - 1 * DAY),
@@ -470,6 +475,7 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
       await m[GoodsReceipt.name].collection.insertMany(
         poIds.map((id, i) => ({
           purchaseOrder: id,
+          receiptCode: `GR-INT-${i}`,
           supplier: supplierId,
           receivedAt: new Date(now - (40 - (4 + i)) * DAY), // 4, 5, 6 ngày
           isDeleted: false,
@@ -799,6 +805,7 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
       await m[Product.name].collection.insertOne({
         _id: productId,
         sku: 'INT-SACH',
+        slug: 'int-sach',
         name: 'Sách tích hợp sàn',
         price: 50000,
         stock: 10,
