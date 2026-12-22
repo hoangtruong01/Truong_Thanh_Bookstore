@@ -368,14 +368,17 @@ class OrderProvider with ChangeNotifier {
       final guestToken = await _storage.read(key: _guestTokenKey(orderId));
       if ((guestToken == null || guestToken.isEmpty) && (token == null || token.isEmpty)) return false;
       final isGuest = guestToken != null && guestToken.isNotEmpty;
-      final body = reason != null && reason.trim().isNotEmpty ? {'reason': reason.trim()} : null;
+      final trimmedReason = reason?.trim() ?? '';
       // Guest capability and account bearer are never sent together.
+      // Account: POST /orders/:id/cancel keeps the reason (DELETE /orders/:id drops the body).
+      // Guest: DELETE /orders/guest/:id has no reason field on the backend.
       final response = isGuest
           ? await _api.delete(ApiConstants.guestOrder(orderId),
-              headers: {'x-guest-order-token': guestToken}, body: body)
-          : await _api.delete(ApiConstants.order(orderId), token: token, body: body);
+              headers: {'x-guest-order-token': guestToken})
+          : await _api.post(ApiConstants.orderCancel(orderId), token: token,
+              body: {if (trimmedReason.isNotEmpty) 'reason': trimmedReason});
 
-      if (response.statusCode == 200) {
+      if (response.isSuccess) {
         if (isGuest) {
           await fetchGuestOrders();
         } else if (token != null) {

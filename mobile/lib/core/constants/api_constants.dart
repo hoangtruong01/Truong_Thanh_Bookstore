@@ -63,6 +63,8 @@ class ApiConstants {
   static String order(String id) => '$baseUrl/orders/$id';
   static String guestOrder(String id) => '$baseUrl/orders/guest/$id';
   static String orderReturnRequest(String id) => '$baseUrl/orders/$id/return-request';
+  // Customer cancel with optional reason (CancelOrderDto). DELETE /orders/:id ignores any body.
+  static String orderCancel(String id) => '$baseUrl/orders/$id/cancel';
   // PDF invoice: JWT (or x-guest-order-token) header required, no query-token auth.
   static String orderInvoice(String id) => '$baseUrl/orders/$id/invoice';
   static String guestOrderInvoice(String id) => '$baseUrl/orders/guest/$id/invoice';

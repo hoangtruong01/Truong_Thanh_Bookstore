@@ -71,6 +71,8 @@ abstract final class OrderStatusMeta {
     'NONE': StatusMeta('', StatusToneName.slate),
     'REQUESTED': StatusMeta('Chờ hoàn tiền', StatusToneName.amber),
     'PROCESSING': StatusMeta('Đang hoàn tiền', StatusToneName.blue),
+    // Backend RefundStatus.PARTIAL (chưa có trong REFUND_STATUS_META của web).
+    'PARTIAL': StatusMeta('Đã hoàn tiền một phần', StatusToneName.sky),
     'REFUNDED': StatusMeta('Đã hoàn tiền', StatusToneName.emerald),
     'FAILED': StatusMeta('Hoàn tiền thất bại', StatusToneName.rose),
     'MANUAL_REQUIRED': StatusMeta('Cần xử lý thủ công', StatusToneName.purple),
