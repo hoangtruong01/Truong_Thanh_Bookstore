@@ -186,6 +186,38 @@ describe('OutboxService (RELIABILITY-01 Transactional Outbox Pattern)', () => {
       );
     });
 
+    it('routes a registered event type to its handler; a throwing handler is retried', async () => {
+      const handler = jest.fn().mockResolvedValueOnce(undefined);
+      service.registerHandler(OutboxEventType.DEBT_REMINDER_EMAIL, handler);
+      const eventId = new Types.ObjectId();
+      const payload = { batchId: 'b', itemId: 'i', sendToken: 't' };
+      mockOutboxModel.findOneAndUpdate.mockResolvedValue({
+        _id: eventId,
+        eventType: OutboxEventType.DEBT_REMINDER_EMAIL,
+        payload,
+        retryCount: 0,
+        maxRetries: 5,
+      });
+      mockOutboxModel.updateOne.mockResolvedValue({ modifiedCount: 1 });
+      expect(await service.processSingleEvent(eventId.toString())).toBe(true);
+      expect(handler).toHaveBeenCalledWith(payload);
+      expect(
+        mockNotificationsService.sendOrderNotification,
+      ).not.toHaveBeenCalled();
+
+      handler.mockRejectedValueOnce(new Error('smtp down'));
+      expect(await service.processSingleEvent(eventId.toString())).toBe(false);
+      expect(mockOutboxModel.updateOne).toHaveBeenLastCalledWith(
+        { _id: eventId },
+        {
+          $set: expect.objectContaining({
+            status: OutboxStatus.FAILED,
+            retryCount: 1,
+          }),
+        },
+      );
+    });
+
     it('does not re-process if event is already locked by another worker', async () => {
       const eventId = new Types.ObjectId().toString();
       mockOutboxModel.findOneAndUpdate.mockResolvedValue(null);

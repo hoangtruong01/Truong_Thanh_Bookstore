@@ -31,10 +31,14 @@ export interface OrderOutboxPayload {
   createdAt?: string | Date;
 }
 
+/** Handler registered by a feature module; throw to make the outbox retry. */
+export type OutboxHandler = (payload: Record<string, unknown>) => Promise<void>;
+
 @Injectable()
 export class OutboxService {
   private readonly logger = new Logger(OutboxService.name);
   private isProcessing = false;
+  private readonly handlers = new Map<OutboxEventType, OutboxHandler>();
 
   constructor(
     @InjectModel(OutboxEvent.name)
@@ -43,6 +47,14 @@ export class OutboxService {
     private readonly emailService: EmailService,
     private readonly configService: ConfigService,
   ) {}
+
+  /**
+   * Feature modules register their own event handler (avoids a circular
+   * dependency from the outbox to every feature). One handler per type.
+   */
+  registerHandler(eventType: OutboxEventType, handler: OutboxHandler): void {
+    this.handlers.set(eventType, handler);
+  }
 
   /**
    * Ghi nhận một sự kiện Outbox vào CSDL.
@@ -214,6 +226,12 @@ export class OutboxService {
     payload: Record<string, unknown>,
   ): Promise<void> {
     const orderPayload = payload as unknown as OrderOutboxPayload;
+
+    const handler = this.handlers.get(eventType);
+    if (handler) {
+      await handler(payload);
+      return;
+    }
 
     switch (eventType) {
       case OutboxEventType.ORDER_CREATED: {

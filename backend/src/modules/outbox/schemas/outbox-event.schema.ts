@@ -13,6 +13,8 @@ export enum OutboxEventType {
   ORDER_STATUS_CHANGED = 'ORDER_STATUS_CHANGED',
   STOCK_ALERT = 'STOCK_ALERT',
   GOOGLE_SHEET_SYNC = 'GOOGLE_SHEET_SYNC',
+  // Payload {batchId, itemId, sendToken} only; handled by the debt-reminders module.
+  DEBT_REMINDER_EMAIL = 'DEBT_REMINDER_EMAIL',
 }
 
 export type OutboxEventDocument = OutboxEvent & Document;

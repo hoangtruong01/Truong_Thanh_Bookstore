@@ -77,6 +77,42 @@ describe('EmailService (BE-05)', () => {
       );
       expect(result).toBe(false);
     });
+
+    it('passes CC and keeps recipients/subject out of logs when redactLog is set', async () => {
+      mockSendMail.mockResolvedValueOnce({ messageId: 'm' });
+      const logSpy = jest.spyOn((service as any).logger, 'log');
+      const errSpy = jest.spyOn((service as any).logger, 'error');
+      const ok = await service.sendMail(
+        'kt@school.vn',
+        'Công nợ Trường A',
+        '<p>x</p>',
+        {
+          cc: ['ht@school.vn'],
+          redactLog: true,
+        },
+      );
+      expect(ok).toBe(true);
+      expect(mockSendMail).toHaveBeenCalledWith(
+        expect.objectContaining({ to: 'kt@school.vn', cc: ['ht@school.vn'] }),
+      );
+      mockSendMail.mockRejectedValueOnce(
+        Object.assign(new Error('550 kt@school.vn rejected'), {
+          code: 'EENVELOPE',
+        }),
+      );
+      expect(
+        await service.sendMail('kt@school.vn', 'Công nợ Trường A', '<p>x</p>', {
+          redactLog: true,
+        }),
+      ).toBe(false);
+      const logged = JSON.stringify([
+        ...logSpy.mock.calls,
+        ...errSpy.mock.calls,
+      ]);
+      expect(logged).not.toContain('school.vn');
+      expect(logged).not.toContain('Trường A');
+      expect(service.isConfigured()).toBe(true);
+    });
   });
 
   describe('SEC-011: HTML escaping of user-controlled fields', () => {

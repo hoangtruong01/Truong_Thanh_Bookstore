@@ -81,7 +81,23 @@ export class EmailService {
     }
   }
 
-  async sendMail(to: string, subject: string, html: string): Promise<boolean> {
+  /** True when SMTP credentials are configured (otherwise dev simulation / prod failure). */
+  isConfigured(): boolean {
+    return this.transporter !== null;
+  }
+
+  /**
+   * `options.cc` adds CC recipients. `options.redactLog` keeps recipients,
+   * subject and body out of logs (business documents with customer data).
+   */
+  async sendMail(
+    to: string,
+    subject: string,
+    html: string,
+    options: { cc?: string[]; redactLog?: boolean } = {},
+  ): Promise<boolean> {
+    const cc = options.cc?.length ? options.cc : undefined;
+    const target = options.redactLog ? '[redacted]' : to;
     const from =
       this.configService.get<string>('EMAIL_FROM') ||
       '"Trường Thành Bookstore" <no-reply@truongthanh.vn>';
@@ -91,15 +107,21 @@ export class EmailService {
         await this.transporter.sendMail({
           from,
           to,
+          cc,
           subject,
           html,
         });
         this.logger.log(
-          `📧 Email sent successfully to ${to} (Subject: ${subject})`,
+          options.redactLog
+            ? '📧 Email sent successfully (details redacted)'
+            : `📧 Email sent successfully to ${to} (Subject: ${subject})`,
         );
         return true;
       } catch (err) {
-        this.logger.error(`❌ Failed to send email to ${to}:`, err);
+        if (options.redactLog) {
+          const code = (err as { code?: string } | null)?.code ?? 'UNKNOWN';
+          this.logger.error(`❌ Failed to send email (redacted), code=${code}`);
+        } else this.logger.error(`❌ Failed to send email to ${to}:`, err);
         // BE-05: Do not report success when SMTP delivery fails!
         return false;
       }
@@ -110,9 +132,14 @@ export class EmailService {
       this.configService.get<string>('NODE_ENV') === 'production';
     if (isProduction) {
       this.logger.error(
-        `❌ [SMTP ERROR] Cannot send email to ${to}: SMTP is not configured in production!`,
+        `❌ [SMTP ERROR] Cannot send email to ${target}: SMTP is not configured in production!`,
       );
       return false;
+    }
+
+    if (options.redactLog) {
+      this.logger.log('📧 [EMAIL SIMULATION - DEV ONLY] details redacted');
+      return true;
     }
 
     // Fallback in development simulation: NEVER log sensitive OTPs or raw credentials

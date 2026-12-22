@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mockup v2 — Mẫu thông báo nhắc nợ & Công nợ khách sỉ</title>
+<!--
+  MOCKUP TĨNH v2 — chỉ để duyệt UX trước khi code (AGENTS.md §8). Không phải mã sản phẩm.
+  - Mở offline, không CDN. Màu/khung mô phỏng frontend/src/pages/admin/Customers.vue
+    (slate + blue-600, rounded-xl).
+  - Màn A theo ảnh tham chiếu của người dùng: tiêu đề, trình soạn thảo có thanh công cụ,
+    nút "Mã nguồn" (HTML), biến dạng {:TEN_BIEN:}.
+  - Màn B đặt trong trang Khách hàng & CRM Khách Sỉ, tab mới "Công nợ".
+  - Dữ liệu là MẪU theo shape CustomerReceivable
+    (backend/src/modules/finance/schemas/customer-receivable.schema.ts).
+-->
+<style>
+  :root{--b6:#2563eb;--b7:#1d4ed8;--b50:#eff6ff;--s50:#f8fafc;--s100:#f1f5f9;--s200:#e2e8f0;--s300:#cbd5e1;--s400:#94a3b8;--s500:#64748b;--s700:#334155;--s900:#0f172a;--r6:#dc2626;--r50:#fef2f2;--a7:#b45309;--a50:#fffbeb;--e7:#047857;--e50:#ecfdf5}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Outfit,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--s50);color:var(--s900);font-size:14px}
+  .top{background:#fff;border-bottom:1px solid var(--s200);padding:12px 24px;display:flex;gap:8px;align-items:center}
+  .crumb{color:var(--s500)} .crumb b{color:var(--s900)}
+  .switch{margin-left:auto;display:flex;gap:6px}
+  .switch button{border:1px solid var(--s200);background:#fff;border-radius:999px;padding:7px 14px;font:inherit;cursor:pointer;color:var(--s700)}
+  .switch button.on{background:var(--b6);border-color:var(--b6);color:#fff}
+  .wrap{max-width:1240px;margin:0 auto;padding:20px 24px 90px}
+  .card{background:#fff;border:1px solid var(--s200);border-radius:16px;padding:18px}
+  .muted{color:var(--s500)} .it{font-style:italic}
+  label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px;color:var(--s700)}
+  input,select{width:100%;border:1px solid var(--s300);border-radius:10px;padding:9px 11px;font:inherit;background:#fff}
+  .grid2{display:grid;grid-template-columns:1fr 300px;gap:16px}
+  @media(max-width:900px){.grid2{grid-template-columns:1fr}}
+  .tb{display:flex;flex-wrap:wrap;gap:2px;align-items:center;border:1px solid var(--s200);border-bottom:0;border-radius:10px 10px 0 0;padding:6px 8px;background:var(--s50)}
+  .tb span{min-width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--s700);font-weight:600;padding:0 6px;cursor:default}
+  .tb span:hover{background:var(--s100)}
+  .tb .sep{width:1px;min-width:1px;height:20px;background:var(--s200);margin:0 4px;padding:0}
+  .tb .src{cursor:pointer;border:1px solid var(--s300);background:#fff}
+  .tb .src.on{background:var(--b6);color:#fff;border-color:var(--b6)}
+  .editor{border:1px solid var(--s200);border-radius:0 0 10px 10px;height:520px;overflow:auto;background:#fff;padding:20px}
+  .code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;white-space:pre;color:var(--s700);line-height:1.7}
+  .doc{max-width:760px;margin:0 auto;font-family:"Times New Roman",serif;font-size:15px}
+  .doc table{width:100%;border-collapse:collapse}
+  .doc td,.doc th{border:1px solid #000;padding:6px 8px;vertical-align:middle}
+  .doc th{background:#d9ead3}
+  .v{background:#fef9c3;border-radius:3px;padding:0 2px;font-family:ui-monospace,monospace;font-size:12.5px}
+  .vars{display:flex;flex-direction:column;gap:6px;max-height:560px;overflow:auto}
+  .var{display:flex;justify-content:space-between;gap:8px;border:1px solid var(--s200);border-radius:10px;padding:7px 10px;cursor:pointer}
+  .var code{color:var(--b7);font-size:12px}
+  .var small{color:var(--s500)}
+  .grp{font-size:12px;font-weight:700;color:var(--s500);text-transform:uppercase;margin-top:8px}
+  .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--s200);padding:12px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .btn{border:0;border-radius:10px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+  .btn-p{background:var(--b6);color:#fff}.btn-p:disabled{background:var(--s300);cursor:not-allowed}
+  .btn-s{background:#fff;border:1px solid var(--s300);color:var(--s700)}
+  .btn-sm{padding:6px 10px;font-size:13px}
+  .tabs{display:flex;gap:20px;border-bottom:1px solid var(--s200);margin:4px 0 14px}
+  .tabs a{padding:10px 0;color:var(--s500);text-decoration:none;font-weight:600}
+  .tabs a.on{color:var(--b6);border-bottom:2px solid var(--b6)}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+  @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}}
+  .kpi{background:#fff;border:1px solid var(--s200);border-radius:14px;padding:12px 14px}
+  .kpi b{display:block;font-size:20px;margin-top:4px;font-variant-numeric:tabular-nums}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .toolbar select,.toolbar input{width:auto}
+  table.t{width:100%;border-collapse:collapse}
+  .t th{text-align:left;font-size:12px;text-transform:uppercase;color:var(--s500);padding:10px;background:var(--s50);border-bottom:1px solid var(--s200)}
+  .t td{padding:10px;border-bottom:1px solid var(--s100);vertical-align:top}
+  .t tr.click:hover{background:var(--s50);cursor:pointer}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  .badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600}
+  .b-red{background:var(--r50);color:var(--r6)}.b-amb{background:var(--a50);color:var(--a7)}.b-grn{background:var(--e50);color:var(--e7)}.b-gry{background:var(--s100);color:var(--s500)}
+  .drawer-bg{position:fixed;inset:0;background:rgba(15,23,42,.35);display:none}
+  .drawer-bg.show{display:block}
+  .drawer{position:absolute;right:0;top:0;bottom:0;width:min(720px,100%);background:#fff;display:flex;flex-direction:column}
+  .drawer header{padding:18px 20px;border-bottom:1px solid var(--s200)}
+  .drawer .body{padding:16px 20px;overflow:auto;flex:1}
+  .drawer footer{padding:12px 20px;border-top:1px solid var(--s200);display:flex;justify-content:space-between;gap:8px;align-items:center}
+  details{border:1px solid var(--s200);border-radius:12px;margin-bottom:10px}
+  summary{padding:10px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:8px;list-style:none}
+  summary::-webkit-details-marker{display:none}
+  details .lines{padding:0 12px 10px}
+  .modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:center;justify-content:center;padding:16px}
+  .modal-bg.show{display:flex}
+  .modal{background:#fff;border-radius:16px;width:min(980px,100%);max-height:92vh;display:flex;flex-direction:column}
+  .modal .mh{padding:16px 20px;border-bottom:1px solid var(--s200);display:flex;justify-content:space-between}
+  .modal .mb{display:grid;grid-template-columns:240px 1fr;flex:1;overflow:hidden}
+  @media(max-width:760px){.modal .mb{grid-template-columns:1fr}}
+  .rlist{border-right:1px solid var(--s200);padding:10px;overflow:auto}
+  .rlist a{display:flex;justify-content:space-between;padding:9px 10px;border-radius:10px;color:inherit;text-decoration:none}
+  .rlist a.on{background:var(--b50)}
+  .mail{overflow:auto;padding:14px 18px}
+  .mhd{background:var(--s50);border:1px solid var(--s200);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.7;margin-bottom:12px}
+  .modal .mf{padding:12px 20px;border-top:1px solid var(--s200);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .note{background:var(--a50);border:1px solid #fde68a;color:#92400e;border-radius:10px;padding:9px 12px;font-size:13px}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="crumb" id="crumb">Cài đặt › <b>Mẫu thông báo</b></span>
+  <div class="switch">
+    <button data-v="A" class="on">A. Thiết lập mẫu nhắc nợ</button>
+    <button data-v="B">B. Khách sỉ › Công nợ</button>
+  </div>
+</div>
+
+<!-- ============ A. TEMPLATE ============ -->
+<div class="wrap" id="A">
+  <div class="card">
+    <div class="muted it">Cấu hình mẫu email nhắc nợ gửi đến khách sỉ (trường học, công ty, nhà máy…).<br/>Chèn biến để tự điền thông tin từng khách khi gửi.</div>
+    <div class="grid2" style="margin-top:6px">
+      <div>
+        <label>Loại mẫu</label>
+        <select><option>Nhắc nợ khách sỉ (DEBT_REMINDER)</option></select>
+        <label>Tiêu đề</label>
+        <input value="[Nhà sách Trường Thành] Thông báo công nợ – {:CUSTOMER_NAME:} – đến ngày {:REPORT_DATE:}" />
+        <label>Nội dung thông báo</label>
+        <div class="tb">
+          <span>B</span><span><i>I</i></span><span><u>U</u></span><span><s>S</s></span><span class="sep"></span>
+          <span>Times ▾</span><span>12pt ▾</span><span>A ▾</span><span class="sep"></span>
+          <span title="Bảng">▦</span><span>≡ ▾</span><span>• ▾</span><span>1. ▾</span><span class="sep"></span>
+          <span title="Liên kết">🔗</span><span title="Ảnh / logo">🖼</span><span title="Xóa định dạng">⌫</span><span class="sep"></span>
+          <span class="src" id="srcBtn" title="Mã nguồn">&lt;/&gt; Mã nguồn</span>
+          <span class="sep"></span><span>↶</span><span>↷</span>
+        </div>
+        <div class="editor">
+          <div class="doc" id="visual">
+            <table>
+              <tr><td rowspan="2" style="width:22%;text-align:center"><b>[LOGO]</b></td><td style="text-align:center"><b>NHÀ SÁCH TRƯỜNG THÀNH</b></td></tr>
+              <tr><td style="text-align:center;font-size:17px"><b>GIẤY BÁO CÔNG NỢ</b><br/><span class="it">Tính đến ngày <span class="v">{:REPORT_DATE:}</span></span></td></tr>
+            </table>
+            <table style="margin-top:-1px">
+              <tr><td style="width:22%">Kính gửi:</td><td><b><span class="v">{:CUSTOMER_NAME:}</span></b></td><td style="width:14%">Mã KH:</td><td style="width:18%"><span class="v">{:CUSTOMER_CODE:}</span></td></tr>
+              <tr><td>Địa chỉ:</td><td colspan="3"><span class="v">{:CUSTOMER_ADDRESS:}</span></td></tr>
+            </table>
+            <p>Nhà sách Trường Thành trân trọng thông báo Quý đơn vị còn các khoản chưa thanh toán như sau:</p>
+            <div style="border:2px dashed var(--b6);border-radius:8px;padding:10px;text-align:center;color:var(--b7);font-family:system-ui">
+              <span class="v">{:DEBT_TABLE:}</span><br/><small>Bảng chi tiết tự sinh: STT · Số hóa đơn · Ngày mua · Hạn TT · Tổng tiền · Đã trả · Còn nợ · Quá hạn (ngày)</small>
+            </div>
+            <table style="margin-top:8px">
+              <tr><td><b>Tổng còn nợ</b></td><td class="num" style="width:35%"><b><span class="v">{:TOTAL_REMAINING:}</span> đ</b></td></tr>
+              <tr><td>Trong đó đã quá hạn</td><td class="num"><span class="v">{:TOTAL_OVERDUE:}</span> đ</td></tr>
+              <tr><td colspan="2" style="text-align:center">Số tiền bằng chữ: <span class="v">{:TOTAL_REMAINING_IN_WORDS:}</span></td></tr>
+            </table>
+            <p><b><u>Lưu ý:</u></b> Quý khách vui lòng thanh toán trước ngày <span class="v">{:PAY_BEFORE_DATE:}</span>.</p>
+            <p style="text-align:center"><b>Hình thức thanh toán</b></p>
+            <p><b>1/ Chuyển khoản:</b><br/>&nbsp;&nbsp;– Ngân hàng: <span class="v">{:BANK_NAME:}</span><br/>&nbsp;&nbsp;– Số tài khoản: <span class="v">{:BANK_ACCOUNT_NUMBER:}</span><br/>&nbsp;&nbsp;– Nội dung chuyển khoản: <b>TT CONG NO <span class="v">{:CUSTOMER_CODE:}</span></b></p>
+            <p><b>2/ Tiền mặt</b> tại cửa hàng.</p>
+            <p>* Nếu Quý khách đã thanh toán, xin bỏ qua thông báo này và gửi lại chứng từ để đối chiếu.</p>
+            <p style="text-align:right">Người lập: <span class="v">{:SENDER_NAME:}</span></p>
+          </div>
+          <div class="code hidden" id="source">&lt;table style="width:100%;border-collapse:collapse"&gt;
+  &lt;tr&gt;&lt;td rowspan="2" style="width:22%;text-align:center"&gt;&lt;img src="…logo…"&gt;&lt;/td&gt;
+      &lt;td style="text-align:center"&gt;&lt;b&gt;NHÀ SÁCH TRƯỜNG THÀNH&lt;/b&gt;&lt;/td&gt;&lt;/tr&gt;
+  &lt;tr&gt;&lt;td style="text-align:center"&gt;&lt;b&gt;GIẤY BÁO CÔNG NỢ&lt;/b&gt;&lt;br&gt;Tính đến ngày {:REPORT_DATE:}&lt;/td&gt;&lt;/tr&gt;
+&lt;/table&gt;
+&lt;p&gt;Kính gửi: &lt;b&gt;{:CUSTOMER_NAME:}&lt;/b&gt; – Mã KH: {:CUSTOMER_CODE:}&lt;/p&gt;
+&lt;p&gt;Nhà sách Trường Thành trân trọng thông báo Quý đơn vị còn các khoản chưa thanh toán như sau:&lt;/p&gt;
+{:DEBT_TABLE:}
+&lt;table style="width:100%;border-collapse:collapse"&gt;
+  &lt;tr&gt;&lt;td&gt;&lt;b&gt;Tổng còn nợ&lt;/b&gt;&lt;/td&gt;&lt;td style="text-align:right"&gt;&lt;b&gt;{:TOTAL_REMAINING:} đ&lt;/b&gt;&lt;/td&gt;&lt;/tr&gt;
+  …
+&lt;/table&gt;
+&lt;!-- Khi lưu: hệ thống lọc bỏ script, iframe, form, onclick…; chỉ giữ thẻ định dạng an toàn. --&gt;</div>
+        </div>
+      </div>
+      <div>
+        <label>Biến có thể chèn <span class="muted" style="font-weight:400">(bấm để chèn)</span></label>
+        <div class="vars">
+          <div class="grp">Khách hàng</div>
+          <div class="var"><code>{:CUSTOMER_NAME:}</code><small>Tên trường / công ty</small></div>
+          <div class="var"><code>{:CUSTOMER_CODE:}</code><small>Mã khách</small></div>
+          <div class="var"><code>{:CUSTOMER_ADDRESS:}</code><small>Địa chỉ</small></div>
+          <div class="var"><code>{:CONTACT_NAME:}</code><small>Người liên hệ</small></div>
+          <div class="grp">Công nợ</div>
+          <div class="var"><code>{:DEBT_TABLE:}</code><small>Bảng chi tiết</small></div>
+          <div class="var"><code>{:INVOICE_COUNT:}</code><small>Số hóa đơn còn nợ</small></div>
+          <div class="var"><code>{:TOTAL_REMAINING:}</code><small>Tổng còn nợ</small></div>
+          <div class="var"><code>{:TOTAL_OVERDUE:}</code><small>Tổng quá hạn</small></div>
+          <div class="var"><code>{:TOTAL_REMAINING_IN_WORDS:}</code><small>Bằng chữ</small></div>
+          <div class="var"><code>{:EARLIEST_DUE_DATE:}</code><small>Hạn sớm nhất</small></div>
+          <div class="var"><code>{:PAY_BEFORE_DATE:}</code><small>Hạn đề nghị</small></div>
+          <div class="grp">Thanh toán & gửi</div>
+          <div class="var"><code>{:BANK_NAME:}</code><small>Từ cấu hình</small></div>
+          <div class="var"><code>{:BANK_ACCOUNT_NUMBER:}</code><small>Từ cấu hình</small></div>
+          <div class="var"><code>{:REPORT_DATE:}</code><small>Ngày lập</small></div>
+          <div class="var"><code>{:SENDER_NAME:}</code><small>Người gửi</small></div>
+        </div>
+        <label>Hạn đề nghị thanh toán</label>
+        <select><option>7 ngày sau ngày gửi</option><option>10 ngày</option><option>15 ngày</option></select>
+        <label>CC nội bộ (không bắt buộc)</label>
+        <input placeholder="ketoan@…" />
+        <label>Không nhắc lại cùng khách trong</label>
+        <select><option>3 ngày</option><option>7 ngày</option></select>
+      </div>
+    </div>
+  </div>
+  <div class="bar">
+    <span class="muted">Phiên bản 3 · sửa lần cuối 20/12/2026 · Lan</span>
+    <div style="display:flex;gap:8px"><button class="btn btn-s">Hủy</button><button class="btn btn-s">Xem thử với 1 khách</button><button class="btn btn-p">Lưu</button></div>
+  </div>
+</div>
+
+<!-- ============ B. WHOLESALE DEBTS ============ -->
+<div class="wrap hidden" id="B">
+  <h2 style="margin:0 0 2px">Quản Lý Khách Hàng &amp; CRM Khách Sỉ</h2>
+  <div class="tabs"><a href="#">Khách hàng</a><a href="#" class="on">Công nợ</a></div>
+  <div class="kpis">
+    <div class="kpi"><span class="muted">Khách còn nợ</span><b>5</b></div>
+    <div class="kpi"><span class="muted">Tổng còn nợ</span><b>186.450.000 đ</b></div>
+    <div class="kpi"><span class="muted">Đã quá hạn</span><b style="color:var(--r6)">121.650.000 đ</b></div>
+    <div class="kpi"><span class="muted">Đến hạn trong 7 ngày</span><b style="color:var(--a7)">22.200.000 đ</b></div>
+  </div>
+  <div class="card">
+    <div class="toolbar">
+      <input placeholder="Tìm tên trường, công ty, mã KH…" style="min-width:260px" />
+      <select><option>Tất cả loại khách</option><option>Trường học</option><option>Công ty / Nhà máy</option><option>Sỉ / Đại lý</option></select>
+      <select><option>Tất cả còn nợ</option><option>Có khoản quá hạn</option><option>Đến hạn trong 7 ngày</option></select>
+      <button class="btn btn-p" id="bulkBtn" style="margin-left:auto">Gửi nhắc nợ (3)</button>
+    </div>
+    <table class="t">
+      <thead><tr><th style="width:34px"><input type="checkbox" checked style="width:auto" /></th><th>Khách hàng</th><th class="num">Số HĐ nợ</th><th class="num">Tổng còn nợ</th><th class="num">Quá hạn</th><th>Hạn sớm nhất</th><th>Nhắc gần nhất</th><th></th></tr></thead>
+      <tbody>
+        <tr class="click" data-open><td><input type="checkbox" checked style="width:auto" onclick="event.stopPropagation()" /></td><td><b>Trường THCS Mẫu A</b><div class="muted">Trường học · KH000123 · ketoan@truong-a.edu.vn</div></td><td class="num">3</td><td class="num"><b>62.300.000</b></td><td class="num" style="color:var(--r6)">40.100.000</td><td><span class="badge b-red">Quá 35 ngày</span></td><td class="muted">Chưa nhắc</td><td><button class="btn btn-s btn-sm">Chi tiết</button></td></tr>
+        <tr class="click" data-open><td><input type="checkbox" checked style="width:auto" onclick="event.stopPropagation()" /></td><td><b>Công ty TNHH Mẫu B</b><div class="muted">Công ty · KH000087 · congno@cty-b.vn</div></td><td class="num">2</td><td class="num"><b>48.900.000</b></td><td class="num" style="color:var(--r6)">48.900.000</td><td><span class="badge b-amb">Quá 8 ngày</span></td><td class="muted">10/12/2026 · Lan<br/><span class="badge b-grn">Đã gửi</span></td><td><button class="btn btn-s btn-sm">Chi tiết</button></td></tr>
+        <tr class="click" data-open><td><input type="checkbox" checked style="width:auto" onclick="event.stopPropagation()" /></td><td><b>Nhà máy Mẫu C</b><div class="muted">Công ty · KH000140 · pkt@nhamay-c.vn</div></td><td class="num">1</td><td class="num"><b>31.250.000</b></td><td class="num" style="color:var(--r6)">31.250.000</td><td><span class="badge b-amb">Quá 3 ngày</span></td><td class="muted">Chưa nhắc</td><td><button class="btn btn-s btn-sm">Chi tiết</button></td></tr>
+        <tr class="click" data-open><td><input type="checkbox" disabled style="width:auto" /></td><td><b>Đại lý Mẫu D</b><div class="muted">Sỉ · KH000052 · <span class="badge b-red">Chưa có email nhận công nợ</span></div></td><td class="num">2</td><td class="num"><b>27.000.000</b></td><td class="num" style="color:var(--r6)">1.400.000</td><td><span class="badge b-red">Quá 12 ngày</span></td><td class="muted">—</td><td><button class="btn btn-s btn-sm">Chi tiết</button></td></tr>
+        <tr class="click" data-open><td><input type="checkbox" disabled style="width:auto" /></td><td><b>Trường Tiểu học Mẫu E</b><div class="muted">Trường học · KH000201 · vanphong@th-e.edu.vn</div></td><td class="num">1</td><td class="num"><b>17.000.000</b></td><td class="num">0</td><td><span class="badge b-gry">Còn 9 ngày</span></td><td class="muted">21/12/2026 · Lan<br/><span class="badge b-gry">Chờ đủ 3 ngày</span></td><td><button class="btn btn-s btn-sm">Chi tiết</button></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Drawer: chi tiết công nợ 1 khách -->
+<div class="drawer-bg" id="drawer">
+  <div class="drawer">
+    <header>
+      <div style="display:flex;justify-content:space-between;gap:8px"><h3 style="margin:0">Trường THCS Mẫu A</h3><button class="btn btn-s btn-sm" id="closeDrawer">Đóng</button></div>
+      <div class="muted">KH000123 · Trường học · Người liên hệ: Cô Hạnh (kế toán)</div>
+      <div class="muted">Email nhận công nợ: <b>ketoan@truong-a.edu.vn</b> · CC: hieutruong@truong-a.edu.vn · <a href="#">Sửa</a></div>
+      <div style="display:flex;gap:18px;margin-top:10px">
+        <div><span class="muted">Tổng còn nợ</span><br/><b style="font-size:18px">62.300.000 đ</b></div>
+        <div><span class="muted">Quá hạn</span><br/><b style="font-size:18px;color:var(--r6)">40.100.000 đ</b></div>
+        <div><span class="muted">Hạn mức nợ</span><br/><b style="font-size:18px">100.000.000 đ</b></div>
+      </div>
+    </header>
+    <div class="body">
+      <div class="muted" style="margin-bottom:8px">3 hóa đơn còn nợ · bấm để xem các mặt hàng</div>
+      <details open>
+        <summary><span><b>HD261030-0001</b> · mua 18/10/2026 · hạn 17/11/2026 <span class="badge b-red">Quá 35 ngày</span></span><span class="num"><b>30.100.000</b></span></summary>
+        <div class="lines">
+          <table class="t">
+            <thead><tr><th>Mặt hàng</th><th class="num">SL</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th></tr></thead>
+            <tbody>
+              <tr><td>Sách giáo khoa Toán 7 (bộ mẫu)</td><td class="num">300</td><td class="num">45.000</td><td class="num">13.500.000</td></tr>
+              <tr><td>Vở ô ly 96 trang</td><td class="num">2.000</td><td class="num">8.300</td><td class="num">16.600.000</td></tr>
+            </tbody>
+          </table>
+          <div class="muted" style="margin-top:6px">Tổng 30.100.000 · Đã trả 0 · <b>Còn nợ 30.100.000</b> · Chưa có lần thu</div>
+        </div>
+      </details>
+      <details>
+        <summary><span><b>HD261105-0004</b> · mua 05/11/2026 · hạn 05/12/2026 <span class="badge b-amb">Quá 17 ngày</span></span><span class="num"><b>10.000.000</b></span></summary>
+        <div class="lines muted">Tổng 15.000.000 · Đã trả 5.000.000 (PT-261120-003, 20/11/2026) · Còn nợ 10.000.000</div>
+      </details>
+      <details>
+        <summary><span><b>HD261201-0002</b> · mua 01/12/2026 · hạn 31/12/2026 <span class="badge b-gry">Còn 9 ngày</span></span><span class="num"><b>22.200.000</b></span></summary>
+        <div class="lines muted">Tổng 22.200.000 · Đã trả 0 · Còn nợ 22.200.000</div>
+      </details>
+      <div class="grp" style="margin-top:14px">Lịch sử nhắc nợ</div>
+      <div class="muted">Chưa nhắc lần nào.</div>
+    </div>
+    <footer>
+      <button class="btn btn-s">Thu nợ</button>
+      <button class="btn btn-p" id="oneBtn">Gửi nhắc nợ cho khách này</button>
+    </footer>
+  </div>
+</div>
+
+<!-- Modal: xem trước & xác nhận -->
+<div class="modal-bg" id="preview">
+  <div class="modal">
+    <div class="mh"><b>Xem trước thông báo nhắc nợ · 3 khách</b><button class="btn btn-s btn-sm" id="closePrev">Đóng</button></div>
+    <div class="mb">
+      <div class="rlist">
+        <a href="#" class="on"><span>Trường THCS Mẫu A</span><span>✓</span></a>
+        <a href="#"><span>Công ty TNHH Mẫu B</span><span class="muted">○</span></a>
+        <a href="#"><span>Nhà máy Mẫu C</span><span class="muted">○</span></a>
+        <div class="muted" style="font-size:12px;margin-top:8px">✓ đã xem · có thể bỏ khách khỏi đợt gửi</div>
+      </div>
+      <div class="mail">
+        <div class="note" style="margin-bottom:10px">Số liệu lấy lúc 09:12. Khi gửi, hệ thống tính lại: khách đã trả hết sẽ tự bỏ qua, số tiền đổi thì yêu cầu xem trước lại.</div>
+        <div class="mhd"><b>Đến:</b> ketoan@truong-a.edu.vn · <b>CC:</b> hieutruong@truong-a.edu.vn<br/><b>Tiêu đề:</b> [Nhà sách Trường Thành] Thông báo công nợ – Trường THCS Mẫu A – đến ngày 22/12/2026</div>
+        <div class="doc">
+          <table><tr><td rowspan="2" style="width:22%;text-align:center"><b>[LOGO]</b></td><td style="text-align:center"><b>NHÀ SÁCH TRƯỜNG THÀNH</b></td></tr><tr><td style="text-align:center"><b>GIẤY BÁO CÔNG NỢ</b><br/><i>Tính đến ngày 22/12/2026</i></td></tr></table>
+          <p>Kính gửi: <b>Trường THCS Mẫu A</b> – Mã KH: KH000123</p>
+          <table>
+            <tr><th>STT</th><th>Số HĐ</th><th>Hạn TT</th><th>Tổng</th><th>Đã trả</th><th>Còn nợ</th></tr>
+            <tr><td>1</td><td>HD261030-0001</td><td>17/11/2026</td><td class="num">30.100.000</td><td class="num">0</td><td class="num">30.100.000</td></tr>
+            <tr><td>2</td><td>HD261105-0004</td><td>05/12/2026</td><td class="num">15.000.000</td><td class="num">5.000.000</td><td class="num">10.000.000</td></tr>
+            <tr><td>3</td><td>HD261201-0002</td><td>31/12/2026</td><td class="num">22.200.000</td><td class="num">0</td><td class="num">22.200.000</td></tr>
+            <tr><td colspan="5"><b>Tổng còn nợ</b></td><td class="num"><b>62.300.000</b></td></tr>
+          </table>
+          <p>Bằng chữ: Sáu mươi hai triệu ba trăm nghìn đồng.</p>
+          <p><b><u>Lưu ý:</u></b> Quý khách vui lòng thanh toán trước ngày 29/12/2026.</p>
+          <p>Chuyển khoản: [BANK_NAME] – STK [BANK_ACCOUNT_NUMBER] – Nội dung: <b>TT CONG NO KH000123</b></p>
+        </div>
+      </div>
+    </div>
+    <div class="mf">
+      <label style="margin:0;font-weight:500;display:flex;gap:8px;align-items:center"><input type="checkbox" id="seen" style="width:auto" /> Tôi đã xem nội dung và số tiền của 3 thông báo</label>
+      <button class="btn btn-p" id="confirmBtn" disabled>Xác nhận gửi</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="confirm">
+  <div class="modal" style="width:min(440px,100%);padding:20px">
+    <h3 style="margin-top:0">Gửi 3 thông báo nhắc nợ?</h3>
+    <p>Tổng số tiền nhắc: <b>142.450.000 đ</b>. Email gửi đi không thu hồi được.</p>
+    <div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn btn-s" id="cancel">Hủy</button><button class="btn btn-p" id="send">Gửi nhắc nợ</button></div>
+  </div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  document.querySelectorAll('.switch button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.switch button').forEach(x => x.classList.toggle('on', x === b));
+    $('A').classList.toggle('hidden', b.dataset.v !== 'A');
+    $('B').classList.toggle('hidden', b.dataset.v !== 'B');
+    $('crumb').innerHTML = b.dataset.v === 'A' ? 'Cài đặt › <b>Mẫu thông báo</b>' : 'Khách hàng › <b>Công nợ khách sỉ</b>';
+  });
+  $('srcBtn').onclick = () => { $('srcBtn').classList.toggle('on'); $('visual').classList.toggle('hidden'); $('source').classList.toggle('hidden'); };
+  document.querySelectorAll('[data-open]').forEach(r => r.onclick = () => $('drawer').classList.add('show'));
+  $('closeDrawer').onclick = () => $('drawer').classList.remove('show');
+  const openPrev = () => { $('drawer').classList.remove('show'); $('preview').classList.add('show'); };
+  $('bulkBtn').onclick = openPrev; $('oneBtn').onclick = openPrev;
+  $('closePrev').onclick = () => $('preview').classList.remove('show');
+  $('seen').onchange = () => $('confirmBtn').disabled = !$('seen').checked;
+  $('confirmBtn').onclick = () => $('confirm').classList.add('show');
+  $('cancel').onclick = () => $('confirm').classList.remove('show');
+  $('send').onclick = () => { $('confirm').classList.remove('show'); $('preview').classList.remove('show'); alert('Mockup: đợt nhắc nợ được tạo; trạng thái từng khách hiện ở cột "Nhắc gần nhất".'); };
+</script>
+</body>
+</html>
