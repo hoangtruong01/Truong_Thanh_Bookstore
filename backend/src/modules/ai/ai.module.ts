@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { FinanceModule } from '../finance/finance.module';
 import { ReportsModule } from '../reports/reports.module';
 import { AiController } from './ai.controller';
 import { AiGatewayService } from './ai-gateway.service';
@@ -8,6 +9,7 @@ import { AI_PROVIDER } from './providers/ai-provider.interface';
 import { GeminiProvider } from './providers/gemini.provider';
 import { AiUsageLog, AiUsageLogSchema } from './schemas/ai-usage-log.schema';
 import { BusinessToolRegistry } from './tools/business-tool.registry';
+import { FinanceInventoryBusinessTools } from './tools/finance-inventory-tools';
 import { ReportBusinessTools } from './tools/report-tools';
 
 /**
@@ -20,6 +22,7 @@ import { ReportBusinessTools } from './tools/report-tools';
       { name: AiUsageLog.name, schema: AiUsageLogSchema },
     ]),
     ReportsModule,
+    FinanceModule,
   ],
   controllers: [AiController],
   providers: [
@@ -28,6 +31,7 @@ import { ReportBusinessTools } from './tools/report-tools';
     AiGatewayService,
     BusinessToolRegistry,
     ReportBusinessTools,
+    FinanceInventoryBusinessTools,
     CopilotService,
   ],
   exports: [AiGatewayService],

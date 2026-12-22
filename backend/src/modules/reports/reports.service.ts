@@ -25,6 +25,17 @@ import {
   posLineNetBaseQuantity,
 } from './reorder-velocity';
 import {
+  SLOW_STOCK_DEFAULT_LIMIT,
+  SLOW_STOCK_DEFAULT_MIN_DAYS,
+  SLOW_STOCK_DEFINITIONS,
+  SLOW_STOCK_LIMITATIONS,
+  SLOW_STOCK_LOOKBACK_DAYS,
+  SLOW_STOCK_MAX_LIMIT,
+  SLOW_STOCK_MIN_DAYS_RANGE,
+  clampInt,
+  rankSlowMovingStock,
+} from './slow-moving-stock';
+import {
   DEMAND_FORECAST_DEFINITION,
   DEMAND_FORECAST_LIMITATIONS,
   addToDailySeries,
@@ -890,6 +901,120 @@ export class ReportsService {
   }
 
   /**
+   * DI-05: lượng bán ròng 7/30/90 ngày (đơn vị cơ bản) từ POS + đơn online đã ghi
+   * nhận doanh thu. Dùng chung cho đề xuất nhập (getReorderSuggestions) và hàng
+   * chậm bán (getSlowMovingStock) để hai báo cáo cùng một định nghĩa "đã bán".
+   */
+  private async collectRecentSales(now: Date): Promise<{
+    windows: ReturnType<typeof createSalesWindows>;
+    dailySeries: Map<string, number[]>;
+    lastSaleAt: Map<string, Date>;
+  }> {
+    const d7 = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const d30 = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const d90 = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+    const windows = createSalesWindows();
+    const cutoffs = { d7, d30, d90 };
+    const pidOf = (p: any): string => (p?._id ?? p)?.toString() ?? '';
+    // AI-TOOL-02: lần bán ròng gần nhất trong 90 ngày (cho báo cáo hàng chậm bán)
+    const lastSaleAt = new Map<string, Date>();
+    const markSale = (pid: string, qty: number, at: Date) => {
+      if (!pid || qty <= 0 || at.getTime() < d90.getTime()) return;
+      const prev = lastSaleAt.get(pid);
+      if (!prev || at.getTime() > prev.getTime()) lastSaleAt.set(pid, at);
+    };
+    // INV-FC-01: chuỗi bán theo ngày (90 ngày) cho dự báo tham khảo
+    const dailySeries = new Map<string, number[]>();
+    const addDaily = (pid: string, qty: number, at: Date) => {
+      if (!pid) return;
+      let series = dailySeries.get(pid);
+      if (!series) {
+        series = new Array<number>(90).fill(0);
+        dailySeries.set(pid, series);
+      }
+      addToDailySeries(series, qty, at, now);
+    };
+
+    if (this.posOrderModel) {
+      const recentOrders = await this.posOrderModel
+        .find({
+          status: { $ne: POSOrderStatus.CANCELLED },
+          createdAt: { $gte: d90 },
+        })
+        .lean()
+        .exec();
+
+      for (const order of recentOrders) {
+        const at = new Date(order.createdAt);
+        for (const it of order.items || []) {
+          addToSalesWindows(
+            windows,
+            pidOf(it.product),
+            posLineNetBaseQuantity(it),
+            at,
+            cutoffs,
+          );
+          addDaily(pidOf(it.product), posLineNetBaseQuantity(it), at);
+          markSale(pidOf(it.product), posLineNetBaseQuantity(it), at);
+        }
+      }
+    }
+
+    if (this.orderModel) {
+      // Cùng điều kiện "đã ghi nhận" với DI-01: không hủy/hoàn, và đã thanh toán
+      // hoặc đã giao. Ngày ghi nhận = revenueRecognizedAt, đơn cũ dùng createdAt.
+      const onlineOrders = await this.orderModel
+        .find({
+          orderStatus: {
+            $nin: [OrderStatus.CANCELLED, OrderStatus.RETURNED],
+          },
+          $and: [
+            {
+              $or: [
+                { paymentStatus: PaymentStatus.PAID },
+                {
+                  orderStatus: {
+                    $in: [OrderStatus.DELIVERED, OrderStatus.COMPLETED],
+                  },
+                },
+              ],
+            },
+            {
+              $or: [
+                { revenueRecognizedAt: { $gte: d90 } },
+                {
+                  revenueRecognizedAt: { $exists: false },
+                  createdAt: { $gte: d90 },
+                },
+              ],
+            },
+          ],
+        })
+        .select(
+          'items.product items.quantity items.returnedQuantity revenueRecognizedAt createdAt',
+        )
+        .lean()
+        .exec();
+
+      for (const order of onlineOrders as any[]) {
+        const at = new Date(order.revenueRecognizedAt || order.createdAt);
+        for (const it of order.items || []) {
+          addToSalesWindows(
+            windows,
+            pidOf(it.product),
+            onlineLineNetQuantity(it),
+            at,
+            cutoffs,
+          );
+          addDaily(pidOf(it.product), onlineLineNetQuantity(it), at);
+          markSale(pidOf(it.product), onlineLineNetQuantity(it), at);
+        }
+      }
+    }
+    return { windows, dailySeries, lastSaleAt };
+  }
+
+  /**
    * ERP-06 / REP-02: Đề xuất nhập hàng thông minh (Smart Reordering Suggestions)
    * - Tồn tối thiểu & tồn mục tiêu
    * - Tốc độ bán 7/30/90 ngày
@@ -917,9 +1042,6 @@ export class ReportsService {
     }
 
     const now = new Date();
-    const d7 = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    const d30 = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-    const d90 = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
 
     const filter: any = { isDeleted: false };
     if (query.categoryId && Types.ObjectId.isValid(query.categoryId)) {
@@ -983,95 +1105,7 @@ export class ReportsService {
 
     // 3. Tốc độ bán (7/30/90 ngày) từ POS + đơn online đã ghi nhận doanh thu (DI-05).
     // Mọi số lượng quy về đơn vị cơ bản, cùng đơn vị với tồn kho.
-    const windows = createSalesWindows();
-    const cutoffs = { d7, d30, d90 };
-    const pidOf = (p: any): string => (p?._id ?? p)?.toString() ?? '';
-    // INV-FC-01: chuỗi bán theo ngày (90 ngày) cho dự báo tham khảo
-    const dailySeries = new Map<string, number[]>();
-    const addDaily = (pid: string, qty: number, at: Date) => {
-      if (!pid) return;
-      let series = dailySeries.get(pid);
-      if (!series) {
-        series = new Array<number>(90).fill(0);
-        dailySeries.set(pid, series);
-      }
-      addToDailySeries(series, qty, at, now);
-    };
-
-    if (this.posOrderModel) {
-      const recentOrders = await this.posOrderModel
-        .find({
-          status: { $ne: POSOrderStatus.CANCELLED },
-          createdAt: { $gte: d90 },
-        })
-        .lean()
-        .exec();
-
-      for (const order of recentOrders) {
-        const at = new Date(order.createdAt);
-        for (const it of order.items || []) {
-          addToSalesWindows(
-            windows,
-            pidOf(it.product),
-            posLineNetBaseQuantity(it),
-            at,
-            cutoffs,
-          );
-          addDaily(pidOf(it.product), posLineNetBaseQuantity(it), at);
-        }
-      }
-    }
-
-    if (this.orderModel) {
-      // Cùng điều kiện "đã ghi nhận" với DI-01: không hủy/hoàn, và đã thanh toán
-      // hoặc đã giao. Ngày ghi nhận = revenueRecognizedAt, đơn cũ dùng createdAt.
-      const onlineOrders = await this.orderModel
-        .find({
-          orderStatus: {
-            $nin: [OrderStatus.CANCELLED, OrderStatus.RETURNED],
-          },
-          $and: [
-            {
-              $or: [
-                { paymentStatus: PaymentStatus.PAID },
-                {
-                  orderStatus: {
-                    $in: [OrderStatus.DELIVERED, OrderStatus.COMPLETED],
-                  },
-                },
-              ],
-            },
-            {
-              $or: [
-                { revenueRecognizedAt: { $gte: d90 } },
-                {
-                  revenueRecognizedAt: { $exists: false },
-                  createdAt: { $gte: d90 },
-                },
-              ],
-            },
-          ],
-        })
-        .select(
-          'items.product items.quantity items.returnedQuantity revenueRecognizedAt createdAt',
-        )
-        .lean()
-        .exec();
-
-      for (const order of onlineOrders as any[]) {
-        const at = new Date(order.revenueRecognizedAt || order.createdAt);
-        for (const it of order.items || []) {
-          addToSalesWindows(
-            windows,
-            pidOf(it.product),
-            onlineLineNetQuantity(it),
-            at,
-            cutoffs,
-          );
-          addDaily(pidOf(it.product), onlineLineNetQuantity(it), at);
-        }
-      }
-    }
+    const { windows, dailySeries } = await this.collectRecentSales(now);
     const {
       sales7d: sales7dMap,
       sales30d: sales30dMap,
@@ -1225,6 +1259,85 @@ export class ReportsService {
       limit,
       totalPages: Math.ceil(suggestions.length / limit),
       forecastPolicy,
+    };
+  }
+
+  /**
+   * AI-TOOL-02: hàng còn tồn nhưng không có lượt bán ròng trong `minDaysNoSale`
+   * ngày gần nhất. Dùng cùng định nghĩa "đã bán" với đề xuất nhập (DI-05).
+   */
+  async getSlowMovingStock(query: {
+    minDaysNoSale?: unknown;
+    limit?: unknown;
+  }) {
+    const minDaysNoSale = clampInt(
+      query.minDaysNoSale,
+      SLOW_STOCK_MIN_DAYS_RANGE.min,
+      SLOW_STOCK_MIN_DAYS_RANGE.max,
+      SLOW_STOCK_DEFAULT_MIN_DAYS,
+    );
+    const limit = clampInt(
+      query.limit,
+      1,
+      SLOW_STOCK_MAX_LIMIT,
+      SLOW_STOCK_DEFAULT_LIMIT,
+    );
+    const now = new Date();
+    const meta = {
+      asOf: now.toISOString(),
+      minDaysNoSale,
+      limit,
+      lookbackDays: SLOW_STOCK_LOOKBACK_DAYS,
+      definitions: SLOW_STOCK_DEFINITIONS,
+      limitations: SLOW_STOCK_LIMITATIONS,
+    };
+    if (!this.productModel || !this.inventoryDataModel) {
+      return { ...meta, data: [], total: 0, totalStockValue: 0 };
+    }
+
+    const products = await this.productModel
+      .find({ isDeleted: false })
+      .populate('category', 'name')
+      .lean()
+      .exec();
+    const inventories = await this.inventoryDataModel
+      .find({ product: { $in: products.map((p) => p._id) } })
+      .lean()
+      .exec();
+    const invMap = new Map<
+      string,
+      { currentStock?: number; costPrice?: number }
+    >();
+    for (const inv of inventories) invMap.set(inv.product.toString(), inv);
+
+    const { windows, lastSaleAt } = await this.collectRecentSales(now);
+
+    const rows = rankSlowMovingStock(
+      products.map((prod) => {
+        const pid = prod._id.toString();
+        const inv = invMap.get(pid);
+        return {
+          productId: pid,
+          sku: prod.sku,
+          name: prod.name,
+          category: (prod.category as unknown as { name?: string } | null)
+            ?.name,
+          unit: prod.unit,
+          currentStock: Number(inv?.currentStock ?? prod.stock ?? 0),
+          costPrice: Number(inv?.costPrice ?? 0),
+          sales90d: windows.sales90d.get(pid) || 0,
+          lastSaleAt: lastSaleAt.get(pid),
+        };
+      }),
+      minDaysNoSale,
+      now,
+    );
+
+    return {
+      ...meta,
+      data: rows.slice(0, limit),
+      total: rows.length,
+      totalStockValue: rows.reduce((s, r) => s + r.stockValue, 0),
     };
   }
 
