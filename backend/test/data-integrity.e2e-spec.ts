@@ -8,6 +8,8 @@
  *  - PROC-01: lead time NCC từ PO ↔ phiếu nhập.
  *  - DI-12-COMPAT: biểu thức audit số tiền lẻ chạy đúng trên Mongo thật.
  *  - WF-TIME-01a: index duy nhất lượt chấm công OPEN và tuần tự hóa nhập tay trùng giờ.
+ *  - WF-TIME-01b: 1 yêu cầu điều chỉnh chờ duyệt/lượt (partial unique), duyệt giữ giá trị gốc,
+ *    khóa kỳ chặn ghi (409).
  *  - CHN-STK-01: đơn sàn TikTok lưu đúng schema, trừ tồn đúng 1 lần (kể cả đồng thời),
  *    hủy hoàn tồn đúng 1 lần, hết hàng thì cách ly không tạo đơn.
  *
@@ -103,6 +105,17 @@ import { ReportsService } from '../src/modules/reports/reports.service';
 import { SupplierLeadTimeService } from '../src/modules/reports/lead-time/supplier-lead-time.service';
 import { NonIntegerMoneyAuditService } from '../src/modules/finance/services/non-integer-money-audit.service';
 import { AttendanceService } from '../src/modules/workforce/attendance.service';
+import { AttendanceTimeOpsService } from '../src/modules/workforce/attendance-time-ops.service';
+import {
+  AttendanceAdjustment,
+  AttendanceAdjustmentSchema,
+  AttendancePeriodLock,
+  AttendancePeriodLockSchema,
+  ShiftAssignment,
+  ShiftAssignmentSchema,
+  ShiftDefinition,
+  ShiftDefinitionSchema,
+} from '../src/modules/workforce/schemas/shift.schema';
 import {
   AttendanceRecord,
   AttendanceRecordSchema,
@@ -147,6 +160,10 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
       [Employee.name, EmployeeSchema],
       [AttendanceRecord.name, AttendanceRecordSchema],
       [WorkforceAudit.name, WorkforceAuditSchema],
+      [ShiftDefinition.name, ShiftDefinitionSchema],
+      [ShiftAssignment.name, ShiftAssignmentSchema],
+      [AttendanceAdjustment.name, AttendanceAdjustmentSchema],
+      [AttendancePeriodLock.name, AttendancePeriodLockSchema],
       [InventoryTransaction.name, InventoryTransactionSchema],
       [StockAlert.name, StockAlertSchema],
       [ChannelAccount.name, ChannelAccountSchema],
@@ -609,6 +626,138 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
       });
       // CLOCK_IN + CLOCK_OUT + 1 MANUAL_CREATE; lượt thất bại không để lại audit
       expect(audits).toBe(3);
+    });
+  });
+
+  describe('WF-TIME-01b: điều chỉnh chấm công và khóa kỳ trên Mongo thật', () => {
+    it('chỉ 1 yêu cầu điều chỉnh chờ duyệt/lượt; duyệt giữ giá trị gốc; khóa kỳ chặn ghi', async () => {
+      const staffUser = new Types.ObjectId();
+      const adminA = { _id: String(new Types.ObjectId()), role: 'ADMIN' };
+      const adminB = { _id: String(new Types.ObjectId()), role: 'ADMIN' };
+      const staff = { _id: String(staffUser), role: 'STAFF' };
+      const emp = await m[Employee.name].create({
+        user: staffUser,
+        employeeCode: `NV-ADJ-${Date.now()}`,
+        department: 'Bán lẻ',
+        position: 'Thu ngân',
+        storeCodes: [],
+        status: EmploymentStatus.ACTIVE,
+        joinedOn: '2020-01-01',
+        revision: 1,
+      });
+      const attendance = new AttendanceService(
+        connection,
+        m[Employee.name],
+        m[AttendanceRecord.name],
+        m[WorkforceAudit.name],
+        m[AttendancePeriodLock.name],
+      );
+      const ops = new AttendanceTimeOpsService(
+        connection,
+        m[Employee.name],
+        m[AttendanceRecord.name],
+        m[WorkforceAudit.name],
+        m[ShiftDefinition.name],
+        m[ShiftAssignment.name],
+        m[AttendanceAdjustment.name],
+        m[AttendancePeriodLock.name],
+      );
+
+      const manual = await attendance.createManual(
+        {
+          employeeId: String(emp._id),
+          clockInAt: '2026-11-10T08:00:00+07:00',
+          clockOutAt: '2026-11-10T17:00:00+07:00',
+          reason: 'Nhập bù',
+        },
+        adminA,
+      );
+      const record = await m[AttendanceRecord.name].findById(manual._id).lean();
+      await attendance.review(
+        String(record._id),
+        {
+          decision: 'APPROVED',
+          reason: 'Đúng giờ',
+          expectedRevision: record.revision,
+        } as never,
+        adminB,
+      );
+      const approved = await m[AttendanceRecord.name]
+        .findById(record._id)
+        .lean();
+
+      const request = {
+        clockInAt: '2026-11-10T08:30:00+07:00',
+        clockOutAt: '2026-11-10T17:30:00+07:00',
+        reason: 'Quên chấm đúng giờ',
+        expectedRevision: approved.revision,
+      };
+      const results = await Promise.allSettled(
+        Array.from({ length: 4 }, () =>
+          ops.requestAdjustment(String(record._id), request as never, staff),
+        ),
+      );
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(
+        await m[AttendanceAdjustment.name].countDocuments({
+          record: record._id,
+          status: 'REQUESTED',
+        }),
+      ).toBe(1);
+
+      const adj = await m[AttendanceAdjustment.name]
+        .findOne({ record: record._id, status: 'REQUESTED' })
+        .lean();
+      // Nhân viên không tự duyệt được yêu cầu của mình
+      await expect(
+        ops.reviewAdjustment(
+          String(adj._id),
+          {
+            decision: 'APPROVED',
+            reason: 'tự duyệt',
+            expectedRevision: adj.revision,
+          } as never,
+          staff,
+        ),
+      ).rejects.toThrow();
+      await ops.reviewAdjustment(
+        String(adj._id),
+        {
+          decision: 'APPROVED',
+          reason: 'Đã xác minh camera',
+          expectedRevision: adj.revision,
+        } as never,
+        adminA,
+      );
+      const adjusted = await m[AttendanceRecord.name]
+        .findById(record._id)
+        .lean();
+      expect(adjusted.status).toBe('ADJUSTED');
+      expect(new Date(adjusted.clockInAt).toISOString()).toBe(
+        '2026-11-10T01:30:00.000Z',
+      );
+      expect(new Date(adjusted.original.clockInAt).toISOString()).toBe(
+        '2026-11-10T01:00:00.000Z',
+      );
+
+      await ops.lockPeriod('2026-11', 'Chốt công tháng 11', adminA);
+      await expect(
+        attendance.createManual(
+          {
+            employeeId: String(emp._id),
+            clockInAt: '2026-11-12T08:00:00+07:00',
+            clockOutAt: '2026-11-12T17:00:00+07:00',
+            reason: 'Nhập sau khi khóa',
+          },
+          adminA,
+        ),
+      ).rejects.toThrow('đã khóa');
+      expect(
+        await m[AttendanceRecord.name].countDocuments({
+          employee: emp._id,
+          workDate: '2026-11-12',
+        }),
+      ).toBe(0);
     });
   });
 
