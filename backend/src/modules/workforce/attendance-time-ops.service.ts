@@ -23,6 +23,7 @@ import {
   AssignmentQueryDto,
   AssignShiftDto,
   CreateShiftDto,
+  DirectAdjustmentDto,
   RequestAdjustmentDto,
   ReviewAdjustmentDto,
   ShiftQueryDto,
@@ -806,10 +807,12 @@ export class AttendanceTimeOpsService {
         throw new ConflictException(
           'Không xác định được nhân viên của yêu cầu; không thể duyệt',
         );
-      // No self-approval, no exemption: neither the requester nor the employee.
+      // No self-approval (requester or employee). Owner decision: SUPER_ADMIN is
+      // exempt and may approve a correction it filed or that concerns itself.
       if (
-        adj.requestedBy.toString() === actorId.toString() ||
-        employee.user.toString() === actorId.toString()
+        actor.role !== UserRole.SUPER_ADMIN &&
+        (adj.requestedBy.toString() === actorId.toString() ||
+          employee.user.toString() === actorId.toString())
       )
         throw new ForbiddenException(
           'Không được tự duyệt yêu cầu điều chỉnh chấm công',
@@ -865,6 +868,91 @@ export class AttendanceTimeOpsService {
         decided,
       );
       return { adjustment: decided, record };
+    });
+  }
+
+  /**
+   * SUPER_ADMIN corrects a record directly (owner decision): one transaction
+   * creates an APPROVED `direct` adjustment and applies it with the same
+   * checks as request + approval (interval, not future, status, record CAS,
+   * overlap, period lock for old and new workDate). A pending request on the
+   * same record then fails its own approval by record-revision CAS.
+   */
+  async directAdjust(
+    recordId: string,
+    dto: DirectAdjustmentDto,
+    actor: WorkforceActor,
+  ) {
+    const actorId = this.assertRoles(
+      actor,
+      [UserRole.SUPER_ADMIN],
+      'Chỉ chủ hệ thống (SUPER_ADMIN) được điều chỉnh trực tiếp',
+    );
+    const rid = this.id(recordId);
+    const clockInAt = new Date(dto.clockInAt);
+    const clockOutAt = new Date(dto.clockOutAt);
+    validateInterval(clockInAt, clockOutAt);
+    const now = this.now();
+    if (clockOutAt.getTime() > now.getTime())
+      throw new BadRequestException('Giờ ra không được ở tương lai');
+    const reason = dto.reason.trim();
+    if (!reason) throw new BadRequestException('Cần nêu lý do điều chỉnh');
+    return this.transaction(async (session) => {
+      const record = await this.records
+        .findById(rid)
+        .session(session)
+        .lean()
+        .exec();
+      if (!record) throw new NotFoundException('Không tìm thấy lượt chấm công');
+      if (!ADJUSTABLE.includes(record.status))
+        throw new ConflictException(
+          'Chỉ điều chỉnh lượt chấm công đã kết thúc và chưa bị từ chối',
+        );
+      if (record.revision !== dto.expectedRevision)
+        throw new ConflictException(
+          'Lượt chấm công đã thay đổi; tải lại dữ liệu',
+        );
+      const [adj] = await this.adjustments.create(
+        [
+          {
+            record: rid,
+            employee: record.employee,
+            requestedBy: actorId,
+            // Client's revision, so the apply CAS also guards against staleness.
+            recordRevision: dto.expectedRevision,
+            clockInAt,
+            clockOutAt,
+            reason,
+            status: AdjustmentStatus.APPROVED,
+            reviewedBy: actorId,
+            reviewedAt: now,
+            reviewReason: reason,
+            direct: true,
+            revision: 1,
+          },
+        ],
+        { session },
+      );
+      const adjustment = adj.toObject() as Lean<AttendanceAdjustment>;
+      const updated = await this.applyAdjustment(
+        session,
+        adjustment,
+        actorId,
+        reason,
+        now,
+      );
+      await this.audit(
+        session,
+        'ATTENDANCE_ADJUSTMENT',
+        adj._id,
+        1,
+        actorId,
+        'ADJUSTMENT_DIRECT',
+        reason,
+        null,
+        adjustment,
+      );
+      return { adjustment, record: updated };
     });
   }
 

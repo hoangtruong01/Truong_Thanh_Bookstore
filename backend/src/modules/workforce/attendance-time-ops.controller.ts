@@ -20,6 +20,7 @@ import {
   AssignmentQueryDto,
   AssignShiftDto,
   CreateShiftDto,
+  DirectAdjustmentDto,
   MyTimesheetQueryDto,
   PeriodActionDto,
   PeriodParamDto,
@@ -139,6 +140,17 @@ export class AttendanceTimeOpsController {
     @CurrentUser() actor: WorkforceActor,
   ) {
     return this.ops.unlockPeriod(params.period, dto.reason, actor);
+  }
+
+  // Owner decision: SUPER_ADMIN may correct a record directly, with a reason.
+  @Post(':id/adjust')
+  @Roles(UserRole.SUPER_ADMIN)
+  directAdjust(
+    @Param('id') id: string,
+    @Body() dto: DirectAdjustmentDto,
+    @CurrentUser() actor: WorkforceActor,
+  ) {
+    return this.ops.directAdjust(id, dto, actor);
   }
 
   // Staff may request a correction of their own record (checked in the service).

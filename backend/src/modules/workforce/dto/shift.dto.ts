@@ -181,6 +181,9 @@ export class RequestAdjustmentDto extends ReasonDto {
   expectedRevision: number;
 }
 
+/** SUPER_ADMIN direct correction; reason = the employee's legitimate reason. */
+export class DirectAdjustmentDto extends RequestAdjustmentDto {}
+
 export class ReviewAdjustmentDto extends ReasonDto {
   @IsIn([AdjustmentStatus.APPROVED, AdjustmentStatus.REJECTED])
   decision: AdjustmentStatus.APPROVED | AdjustmentStatus.REJECTED;

@@ -328,6 +328,7 @@ describe('WF-TIME-01b: shifts, timesheet, adjustments, period lock', () => {
       ]);
       const p = AttendanceTimeOpsController.prototype;
       expect(roles(p.unlock)).toEqual([UserRole.SUPER_ADMIN]);
+      expect(roles(p.directAdjust)).toEqual([UserRole.SUPER_ADMIN]);
       expect(roles(p.myTimesheet)).toContain(UserRole.STAFF);
       expect(roles(p.requestAdjustment)).toContain(UserRole.STAFF);
       expect(roles(p.reviewAdjustment)).toBeUndefined();
@@ -736,40 +737,46 @@ describe('WF-TIME-01b: shifts, timesheet, adjustments, period lock', () => {
       expect(adjustments.create).not.toHaveBeenCalled();
     });
 
-    it('self-approval is rejected: requester, employee, and also SUPER_ADMIN', async () => {
+    const approve = {
+      decision: AdjustmentStatus.APPROVED as AdjustmentStatus.APPROVED,
+      reason: 'Đồng ý',
+      expectedRevision: 1,
+    };
+
+    it('ADMIN self-approval is rejected: requester or employee', async () => {
       // Requester (an admin who filed it) cannot approve.
       adjustments.findById.mockReturnValue(
         query({ ...pending, requestedBy: new Types.ObjectId(admin._id) }),
       );
       await expect(
-        service.reviewAdjustment(
-          String(adjustmentId),
-          {
-            decision: AdjustmentStatus.APPROVED,
-            reason: 'Đồng ý',
-            expectedRevision: 1,
-          },
-          admin,
-        ),
+        service.reviewAdjustment(String(adjustmentId), approve, admin),
       ).rejects.toBeInstanceOf(ForbiddenException);
-      // Employee's own account (SUPER_ADMIN, no exemption) cannot approve.
+      // Employee's own account (ADMIN) cannot approve a request filed by staff.
       adjustments.findById.mockReturnValue(query(pending));
       employees.findById.mockReturnValue(
-        query({ ...employee, user: new Types.ObjectId(superAdmin._id) }),
+        query({ ...employee, user: new Types.ObjectId(admin2._id) }),
       );
       await expect(
-        service.reviewAdjustment(
-          String(adjustmentId),
-          {
-            decision: AdjustmentStatus.APPROVED,
-            reason: 'Đồng ý',
-            expectedRevision: 1,
-          },
-          superAdmin,
-        ),
+        service.reviewAdjustment(String(adjustmentId), approve, admin2),
       ).rejects.toBeInstanceOf(ForbiddenException);
       expect(adjustments.findOneAndUpdate).not.toHaveBeenCalled();
       expect(records.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('SUPER_ADMIN is exempt: may approve as requester and as the employee (owner decision)', async () => {
+      adjustments.findById.mockReturnValue(
+        query({ ...pending, requestedBy: new Types.ObjectId(superAdmin._id) }),
+      );
+      employees.findById.mockReturnValue(
+        query({ ...employee, user: new Types.ObjectId(superAdmin._id) }),
+      );
+      const res: any = await service.reviewAdjustment(
+        String(adjustmentId),
+        approve,
+        superAdmin,
+      );
+      expect(res.adjustment.status).toBe(AdjustmentStatus.APPROVED);
+      expect(res.record.status).toBe(AttendanceStatus.ADJUSTED);
     });
 
     it('approve by another admin: record ADJUSTED, original kept, two audit rows', async () => {
@@ -909,6 +916,139 @@ describe('WF-TIME-01b: shifts, timesheet, adjustments, period lock', () => {
         admin2,
       );
       expect(res.record).toBeNull();
+      expect(records.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('direct adjustment by SUPER_ADMIN (owner decision)', () => {
+    const dto = (over: object = {}) => ({
+      clockInAt: '2026-12-21T08:00:00+07:00',
+      clockOutAt: '2026-12-21T17:00:00+07:00',
+      reason: 'Máy chấm công lỗi, có xác nhận của quản lý',
+      expectedRevision: 3,
+      ...over,
+    });
+
+    it('ADMIN and STAFF -> 403, nothing written', async () => {
+      for (const actor of [admin, staff, { ...superAdmin, status: false }])
+        await expect(
+          service.directAdjust(String(recordId), dto(), actor),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(adjustments.create).not.toHaveBeenCalled();
+      expect(records.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('creates an APPROVED direct adjustment and applies it in one transaction', async () => {
+      const res: any = await service.directAdjust(
+        String(recordId),
+        dto(),
+        superAdmin,
+      );
+      const sa = new Types.ObjectId(superAdmin._id);
+      expect(adjustments.create).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            status: AdjustmentStatus.APPROVED,
+            direct: true,
+            requestedBy: sa,
+            reviewedBy: sa,
+            recordRevision: 3,
+          }),
+        ],
+        { session },
+      );
+      expect(res.record).toMatchObject({
+        status: AttendanceStatus.ADJUSTED,
+        original: {
+          clockInAt: record.clockInAt,
+          clockOutAt: record.clockOutAt,
+          workDate: '2026-12-21',
+        },
+      });
+      expect(records.findOneAndUpdate).toHaveBeenCalledWith(
+        { _id: recordId, revision: 3 },
+        expect.anything(),
+        expect.objectContaining({ session }),
+      );
+      const actions = audits.create.mock.calls.map((c: any) => c[0][0].action);
+      expect(actions).toEqual(['ADJUSTED', 'ADJUSTMENT_DIRECT']);
+      expect(audits.create.mock.calls[1][0][0].reason).toBe(
+        'Máy chấm công lỗi, có xác nhận của quản lý',
+      );
+      expect(connection.transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('locked period -> 409; stale revision -> 409; empty reason -> 400; future -> 400', async () => {
+      lockedPeriod();
+      await expect(
+        service.directAdjust(String(recordId), dto(), superAdmin),
+      ).rejects.toThrow('đã khóa');
+      periods.findOneAndUpdate.mockReturnValue(
+        query({ period: '2026-12', locked: false, revision: 1 }),
+      );
+      await expect(
+        service.directAdjust(
+          String(recordId),
+          dto({ expectedRevision: 2 }),
+          superAdmin,
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+      await expect(
+        service.directAdjust(
+          String(recordId),
+          dto({ reason: '   ' }),
+          superAdmin,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.directAdjust(
+          String(recordId),
+          dto({ clockOutAt: '2026-12-23T17:00:00+07:00' }),
+          superAdmin,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(records.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('overlap with another record -> 409; OPEN record -> 409', async () => {
+      records.find.mockReturnValue(
+        query([
+          {
+            _id: new Types.ObjectId(),
+            clockInAt: new Date('2026-12-21T09:00:00Z'),
+            clockOutAt: new Date('2026-12-21T11:00:00Z'),
+          },
+        ]),
+      );
+      await expect(
+        service.directAdjust(String(recordId), dto(), superAdmin),
+      ).rejects.toThrow('trùng');
+      records.findById.mockReturnValue(
+        query({ ...record, status: AttendanceStatus.OPEN }),
+      );
+      await expect(
+        service.directAdjust(String(recordId), dto(), superAdmin),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('a pending request on the same record then fails its approval by record CAS', async () => {
+      await service.directAdjust(String(recordId), dto(), superAdmin);
+      // Record is now at revision 4; the pending request was based on 3.
+      records.findById.mockReturnValue(
+        query({ ...record, status: AttendanceStatus.ADJUSTED, revision: 4 }),
+      );
+      records.findOneAndUpdate.mockClear();
+      await expect(
+        service.reviewAdjustment(
+          String(adjustmentId),
+          {
+            decision: AdjustmentStatus.APPROVED,
+            reason: 'Đồng ý',
+            expectedRevision: 1,
+          },
+          admin2,
+        ),
+      ).rejects.toThrow('cần gửi yêu cầu mới');
       expect(records.findOneAndUpdate).not.toHaveBeenCalled();
     });
   });

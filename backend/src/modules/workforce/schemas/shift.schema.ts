@@ -115,6 +115,10 @@ export class AttendanceAdjustment {
   @Prop({ type: String, default: null, trim: true, maxlength: 500 })
   reviewReason: string | null;
 
+  // Direct correction by SUPER_ADMIN (no separate request/approval step).
+  @Prop({ default: false })
+  direct: boolean;
+
   @Prop({ required: true, default: 1 })
   revision: number;
 }
