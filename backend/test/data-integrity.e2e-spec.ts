@@ -10,6 +10,7 @@
  *  - WF-TIME-01a: index duy nhất lượt chấm công OPEN và tuần tự hóa nhập tay trùng giờ.
  *  - WF-TIME-01b: 1 yêu cầu điều chỉnh chờ duyệt/lượt (partial unique), duyệt giữ giá trị gốc,
  *    khóa kỳ chặn ghi (409).
+ *  - DEBT-REM-01: gửi nhắc nợ idempotent theo mã gửi; 2 người gửi cùng lúc cho 1 khách chỉ 1 email.
  *  - CHN-STK-01: đơn sàn TikTok lưu đúng schema, trừ tồn đúng 1 lần (kể cả đồng thời),
  *    hủy hoàn tồn đúng 1 lần, hết hàng thì cách ly không tạo đơn.
  *
@@ -122,6 +123,26 @@ import {
   OvertimeRequest,
   OvertimeRequestSchema,
 } from '../src/modules/workforce/schemas/leave.schema';
+import { DebtRemindersService } from '../src/modules/debt-reminders/debt-reminders.service';
+import {
+  DebtContact,
+  DebtContactSchema,
+  DebtReminderBatch,
+  DebtReminderBatchSchema,
+  DebtReminderTemplate,
+  DebtReminderTemplateSchema,
+  DebtReminderTemplateVersion,
+  DebtReminderTemplateVersionSchema,
+} from '../src/modules/debt-reminders/schemas/debt-reminder.schema';
+import { User, UserSchema } from '../src/modules/users/schemas/user.schema';
+import {
+  CustomerCRMProfile,
+  CustomerCRMProfileSchema,
+} from '../src/modules/customers/schemas/customer-crm-profile.schema';
+import {
+  OutboxEvent,
+  OutboxEventSchema,
+} from '../src/modules/outbox/schemas/outbox-event.schema';
 import {
   AttendanceRecord,
   AttendanceRecordSchema,
@@ -172,6 +193,13 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
       [AttendancePeriodLock.name, AttendancePeriodLockSchema],
       [LeaveRequest.name, LeaveRequestSchema],
       [OvertimeRequest.name, OvertimeRequestSchema],
+      [DebtReminderTemplate.name, DebtReminderTemplateSchema],
+      [DebtReminderTemplateVersion.name, DebtReminderTemplateVersionSchema],
+      [DebtContact.name, DebtContactSchema],
+      [DebtReminderBatch.name, DebtReminderBatchSchema],
+      [User.name, UserSchema],
+      [CustomerCRMProfile.name, CustomerCRMProfileSchema],
+      [OutboxEvent.name, OutboxEventSchema],
       [InventoryTransaction.name, InventoryTransactionSchema],
       [StockAlert.name, StockAlertSchema],
       [ChannelAccount.name, ChannelAccountSchema],
@@ -806,6 +834,148 @@ describe('Data integrity on real MongoDB (DI-05/06, DI-11, PROC-01)', () => {
           workDate: '2026-11-12',
         }),
       ).toBe(0);
+    });
+  });
+
+  describe('DEBT-REM-01: gửi nhắc nợ trên Mongo thật', () => {
+    it('cùng mã gửi → 1 đợt; 2 người gửi cùng lúc cho 1 khách (khác mã) → chỉ 1 email', async () => {
+      const admin = {
+        _id: String(new Types.ObjectId()),
+        role: 'ADMIN',
+        fullName: 'Kế toán A',
+      };
+      const admin2 = {
+        _id: String(new Types.ObjectId()),
+        role: 'ADMIN',
+        fullName: 'Kế toán B',
+      };
+      const outbox = {
+        recordEvent: (
+          eventType: string,
+          payload: Record<string, unknown>,
+          session: unknown,
+        ) =>
+          m[OutboxEvent.name]
+            .create(
+              [
+                {
+                  eventType,
+                  payload,
+                  status: 'PENDING',
+                  retryCount: 0,
+                  maxRetries: 5,
+                },
+              ],
+              { session },
+            )
+            .then(([d]) => d),
+        dispatchImmediately: () => undefined,
+        registerHandler: () => undefined,
+      };
+      const svc = new DebtRemindersService(
+        connection,
+        m[DebtReminderTemplate.name],
+        m[DebtReminderTemplateVersion.name],
+        m[DebtContact.name],
+        m[DebtReminderBatch.name],
+        m[CustomerReceivable.name],
+        m[User.name],
+        m[Order.name],
+        m[POSOrder.name],
+        m[CustomerCRMProfile.name],
+        m[OutboxEvent.name],
+        outbox as never,
+        {
+          isConfigured: () => true,
+          sendMail: () => Promise.resolve(true),
+        } as never,
+        { get: () => undefined } as never,
+      );
+
+      const tpl = await svc.getTemplate();
+      const def = tpl.defaultTemplate;
+      const bytes = new TextEncoder().encode(def.bodyHtml);
+      await svc.saveTemplate(
+        {
+          subject: def.subject,
+          bodyHtmlBase64: Buffer.from(bytes).toString('base64'),
+          payBeforeDays: 7,
+          cooldownDays: 3,
+          internalCc: [],
+        },
+        admin,
+      );
+
+      const customers = [new Types.ObjectId(), new Types.ObjectId()];
+      for (const [i, id] of customers.entries()) {
+        await m[User.name].collection.insertOne({
+          _id: id,
+          email: `drm-${i}-${Date.now()}@example.test`,
+          fullName: `Trường Mẫu ${i}`,
+        });
+        await m[CustomerReceivable.name].collection.insertOne({
+          customer: id,
+          customerName: `Trường Mẫu ${i}`,
+          invoiceCode: `HD-DRM-${i}`,
+          totalAmount: 1000000,
+          paidAmount: 0,
+          remainingAmount: 1000000,
+          dueDate: new Date(Date.now() - 5 * DAY),
+          status: 'UNPAID',
+          isDeleted: false,
+          createdAt: new Date(Date.now() - 30 * DAY),
+        });
+        await svc.upsertContact(
+          String(id),
+          {
+            billingName: `Trường Mẫu ${i}`,
+            email: `ketoan-${i}@example.test`,
+            cc: [],
+            contactName: 'Kế toán',
+            address: 'Địa chỉ mẫu',
+          },
+          admin,
+        );
+      }
+
+      const preview = await svc.previewReminders(customers.map(String), admin);
+      const fp = (id: Types.ObjectId) =>
+        preview.items.find((x) => String(x.customerId) === String(id))!
+          .fingerprint;
+
+      // (1) Cùng mã gửi, bấm 3 lần đồng thời → đúng 1 đợt
+      const sameKey = `idem-${Date.now()}-aaaaaaaa`;
+      const dto0 = {
+        customerIds: [String(customers[0])],
+        fingerprints: { [String(customers[0])]: fp(customers[0]) },
+        idempotencyKey: sameKey,
+        confirmed: true,
+      };
+      const r1 = await Promise.allSettled(
+        [1, 2, 3].map(() => svc.sendReminders(dto0 as never, admin)),
+      );
+      expect(r1.filter((r) => r.status === 'fulfilled').length).toBe(3);
+      expect(
+        await m[DebtReminderBatch.name].countDocuments({
+          idempotencyKey: sameKey,
+        }),
+      ).toBe(1);
+
+      // (2) Hai người gửi cùng lúc cho cùng khách, khác mã → khách chỉ nhận 1 email
+      const dto1 = (key: string) => ({
+        customerIds: [String(customers[1])],
+        fingerprints: { [String(customers[1])]: fp(customers[1]) },
+        idempotencyKey: key,
+        confirmed: true,
+      });
+      await Promise.allSettled([
+        svc.sendReminders(dto1(`idem-${Date.now()}-bbbbbbbb`) as never, admin),
+        svc.sendReminders(dto1(`idem-${Date.now()}-cccccccc`) as never, admin2),
+      ]);
+      const itemsForC1 = await m[DebtReminderBatch.name].countDocuments({
+        'items.customer': customers[1],
+      });
+      expect(itemsForC1).toBe(1);
     });
   });
 

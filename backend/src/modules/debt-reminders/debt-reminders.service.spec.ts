@@ -133,6 +133,7 @@ describe('DebtRemindersService', () => {
     findById: jest.fn(),
     findOneAndUpdate: jest.fn(),
     updateOne: jest.fn(),
+    updateMany: jest.fn(),
     countDocuments: jest.fn(),
     create: jest.fn(),
     aggregate: jest.fn(),
@@ -186,6 +187,7 @@ describe('DebtRemindersService', () => {
     templates.findOne.mockReturnValue(query(template));
     contacts.find.mockReturnValue(query([contactA]));
     contacts.findOne.mockReturnValue(query(contactA));
+    contacts.updateMany.mockReturnValue(query({ modifiedCount: 1 }));
     receivables.find.mockImplementation((f: any) =>
       query(
         [recA1, recA2, recB].filter((r) =>
@@ -354,6 +356,22 @@ describe('DebtRemindersService', () => {
           admin,
         ),
       ).rejects.toThrow('{:TOTAL_DEBT:}');
+      const err: any = await service
+        .saveTemplate(
+          {
+            subject: 's {:TOTAL_DEBT:}',
+            bodyHtmlBase64: b64('<p>x</p>'),
+            payBeforeDays: 7,
+            cooldownDays: 3,
+            internalCc: [],
+            expectedVersion: 4,
+          },
+          admin,
+        )
+        .catch((e: unknown) => e);
+      expect(err.getResponse().details.unknownVariables).toEqual([
+        'TOTAL_DEBT',
+      ]);
       expect(templates.findOneAndUpdate).not.toHaveBeenCalled();
     });
   });
@@ -467,6 +485,8 @@ describe('DebtRemindersService', () => {
         .catch((e: unknown) => e);
       expect(err).toBeInstanceOf(ConflictException);
       expect(err.getResponse().changed).toEqual([custA.toString()]);
+      // The global HttpExceptionFilter forwards only `details`.
+      expect(err.getResponse().details.changed).toEqual([custA.toString()]);
       // Template changed (version) also invalidates the preview.
       await expect(
         service.sendReminders(
@@ -525,6 +545,52 @@ describe('DebtRemindersService', () => {
         ),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(batches.create).not.toHaveBeenCalled();
+    });
+
+    it('serialises per customer: touches contacts and re-checks cooldown inside the transaction', async () => {
+      // Outside the txn nothing is recent; a concurrent send committed meanwhile.
+      batches.aggregate.mockReturnValueOnce(query([])).mockReturnValue(
+        query([
+          {
+            _id: custA,
+            status: ReminderItemStatus.QUEUED,
+            createdAt: NOW,
+          },
+        ]),
+      );
+      const err: any = await service
+        .sendReminders(dto(), admin)
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BadRequestException);
+      expect(JSON.parse(JSON.stringify(err.getResponse().skipped))).toEqual([
+        { customerId: custA.toString(), reason: 'COOLDOWN' },
+      ]);
+      expect(
+        JSON.parse(JSON.stringify(err.getResponse().details.skipped)),
+      ).toEqual([{ customerId: custA.toString(), reason: 'COOLDOWN' }]);
+      expect(contacts.updateMany).toHaveBeenCalledWith(
+        { customer: { $in: [custA] } },
+        { $currentDate: { updatedAt: true } },
+        { session },
+      );
+      expect(batches.create).not.toHaveBeenCalled();
+      expect(outbox.recordEvent).not.toHaveBeenCalled();
+    });
+
+    it('same key committed by a concurrent request is returned from inside the transaction', async () => {
+      const existing = {
+        _id: new Types.ObjectId(),
+        code: 'NN-2',
+        createdBy: new Types.ObjectId(admin._id),
+        items: [],
+      };
+      batches.findOne
+        .mockReturnValueOnce(query(null))
+        .mockReturnValue(query(existing));
+      const res: any = await service.sendReminders(dto(), admin);
+      expect(res.code).toBe('NN-2');
+      expect(batches.create).not.toHaveBeenCalled();
+      expect(outbox.dispatchImmediately).not.toHaveBeenCalled();
     });
   });
 

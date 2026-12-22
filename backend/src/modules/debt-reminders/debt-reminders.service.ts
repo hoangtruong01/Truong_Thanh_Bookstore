@@ -211,10 +211,11 @@ export class DebtRemindersService implements OnModuleInit {
     if (actor.fullName) return actor.fullName;
     const u = await this.users
       .findById(this.actorId(actor))
-      .select('fullName')
+      .select('fullName email')
       .lean()
       .exec();
-    return u?.fullName ?? '';
+    // createdByName is required on the batch: never let an empty profile name fail a send.
+    return u?.fullName?.trim() || u?.email || 'Nhân viên';
   }
 
   // --------------------------------------------------------------- template
@@ -251,9 +252,10 @@ export class DebtRemindersService implements OnModuleInit {
     if (!bodyHtml) throw new BadRequestException('Nội dung không được trống');
     const unknown = unknownVariables(`${subject}\n${bodyHtml}`);
     if (unknown.length)
-      throw new BadRequestException(
-        `Biến không hợp lệ: ${unknown.map((v) => `{:${v}:}`).join(', ')}`,
-      );
+      throw new BadRequestException({
+        message: `Biến không hợp lệ: ${unknown.map((v) => `{:${v}:}`).join(', ')}`,
+        details: { unknownVariables: unknown },
+      });
     const values = {
       subject,
       bodyHtml,
@@ -508,7 +510,10 @@ export class DebtRemindersService implements OnModuleInit {
   }
 
   /** Last reminder per customer (most recent batch item). */
-  private async lastReminders(customerIds: Types.ObjectId[]) {
+  private async lastReminders(
+    customerIds: Types.ObjectId[],
+    session?: ClientSession,
+  ) {
     const rows = await this.batches
       .aggregate<{
         _id: Types.ObjectId;
@@ -533,6 +538,7 @@ export class DebtRemindersService implements OnModuleInit {
           },
         },
       ])
+      .session(session ?? null)
       .exec();
     return new Map(rows.map((r) => [r._id.toString(), r]));
   }
@@ -1011,21 +1017,71 @@ export class DebtRemindersService implements OnModuleInit {
         message:
           'Công nợ hoặc mẫu đã thay đổi sau khi xem trước; vui lòng xem trước lại',
         changed,
+        // HttpExceptionFilter only forwards `details` to the client.
+        details: { changed },
       });
     if (!toSend.length)
       throw new BadRequestException({
         message: 'Không có khách nào gửi được',
         skipped,
+        details: { skipped },
       });
 
     const batchId = new Types.ObjectId();
     const code = `NN-${vnDateKey(now).replace(/-/g, '').slice(2)}-${randomBytes(3).toString('hex').toUpperCase()}`;
     const eventIds: Types.ObjectId[] = [];
+    const skippedInTxn: { customerId: Types.ObjectId; reason: BlockReason }[] =
+      [];
     let batch: Lean<DebtReminderBatch>;
     try {
       batch = await this.transaction(async (session) => {
+        // The callback may be retried on a WriteConflict: start clean each attempt.
+        eventIds.length = 0;
+        skippedInTxn.length = 0;
+        // A concurrent submit with the same key may have committed while this
+        // attempt waited on the conflict: return that batch (idempotent).
+        const sameKey = await this.batches
+          .findOne({ idempotencyKey: dto.idempotencyKey })
+          .session(session)
+          .lean()
+          .exec();
+        if (sameKey) return sameKey;
+        // Serialise per customer: two concurrent sends (different idempotency keys)
+        // both write these contact documents, so one gets a WriteConflict and is
+        // retried after the other committed; the cooldown re-check below then sees
+        // the committed batch and skips the customer (no duplicate email).
+        await this.contacts
+          .updateMany(
+            { customer: { $in: toSend.map((d) => d.customerId) } },
+            { $currentDate: { updatedAt: true } },
+            { session },
+          )
+          .exec();
+        const lastInTxn = await this.lastReminders(
+          toSend.map((d) => d.customerId),
+          session,
+        );
+        const sendable = toSend.filter((debt) => {
+          const reason = this.blockReason(
+            debt.email,
+            this.cooldownUntil(
+              lastInTxn.get(debt.customerId.toString()),
+              template.cooldownDays,
+            ),
+            now,
+          );
+          if (reason)
+            skippedInTxn.push({ customerId: debt.customerId, reason });
+          return !reason;
+        });
+        if (!sendable.length)
+          throw new BadRequestException({
+            message: 'Không có khách nào gửi được',
+            skipped: [...skipped, ...skippedInTxn],
+            details: { skipped: [...skipped, ...skippedInTxn] },
+          });
         const items: DebtReminderItem[] = [];
-        for (const debt of toSend) {
+        for (const debt of sendable) {
           const itemId = new Types.ObjectId();
           const sendToken = randomBytes(12).toString('hex');
           const { subject, html } = this.render(template, debt, sender, now);
@@ -1089,8 +1145,10 @@ export class DebtRemindersService implements OnModuleInit {
       }
       throw e;
     }
+    if (!batch.createdBy.equals(actorId))
+      throw new ConflictException('Mã gửi đã được dùng');
     for (const id of eventIds) this.outbox.dispatchImmediately(id);
-    return this.batchResult(batch, skipped);
+    return this.batchResult(batch, [...skipped, ...skippedInTxn]);
   }
 
   private batchResult(
