@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mockup — Bố cục theo vai trò: Khách hàng · Nhân viên · Admin</title>
+<!--
+  MOCKUP TĨNH — chỉ để duyệt UX trước khi code (AGENTS.md §8). Không phải mã sản phẩm.
+  - Mở offline được: không CDN, không thư viện. CSS viết tay mô phỏng lớp Tailwind đang dùng
+    (slate, blue-600 cho admin, đỏ thương hiệu cho storefront; font Outfit theo frontend/src/style.css).
+  - Căn cứ: rà soát 22/12/2026 bằng Playwright trên dữ liệu seed (3 vai trò × 3 kích thước, 135 ảnh).
+  - Dữ liệu trong mockup là dữ liệu mẫu, không phải số liệu thật.
+  - Phần "Nhân sự / Chấm công" dùng API đã có: /api/workforce/attendance*, /api/workforce/requests/*.
+-->
+<style>
+  :root{
+    --slate-50:#f8fafc;--slate-100:#f1f5f9;--slate-200:#e2e8f0;--slate-300:#cbd5e1;--slate-400:#94a3b8;
+    --slate-500:#64748b;--slate-600:#475569;--slate-700:#334155;--slate-800:#1e293b;--slate-900:#0f172a;
+    --blue-50:#eff6ff;--blue-100:#dbeafe;--blue-600:#2563eb;--blue-700:#1d4ed8;
+    --emerald-50:#ecfdf5;--emerald-600:#059669;--emerald-700:#047857;
+    --amber-50:#fffbeb;--amber-100:#fef3c7;--amber-700:#b45309;
+    --red-50:#fef2f2;--red-100:#fee2e2;--red-600:#dc2626;--red-700:#b91c1c;
+    --violet-50:#f5f3ff;--violet-700:#6d28d9;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Outfit",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--slate-100);color:var(--slate-800);line-height:1.5;font-size:14px}
+  button{font:inherit;cursor:pointer}
+  .num{font-variant-numeric:tabular-nums}
+  h2,h3,h4{margin:0}
+  /* mock chrome */
+  .mock-bar{position:sticky;top:0;z-index:50;background:var(--slate-900);color:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;font-size:12px}
+  .mock-bar b{color:var(--slate-300);font-weight:600;margin-right:6px}
+  .seg{display:inline-flex;background:rgba(255,255,255,.08);border-radius:10px;padding:3px}
+  .seg button{background:none;border:0;color:var(--slate-300);padding:5px 12px;border-radius:8px;font-size:12px;font-weight:600}
+  .seg button[aria-pressed="true"]{background:#fff;color:var(--slate-900)}
+  .wrap{max-width:1360px;margin:0 auto;padding:20px 16px 60px}
+  .why{background:#fff;border:1px solid var(--slate-200);border-radius:16px;padding:16px 20px;margin-bottom:18px;display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  .why h3{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--slate-500);margin-bottom:6px}
+  .why ul{margin:0;padding-left:18px;color:var(--slate-700)}
+  .why li{margin:3px 0}
+  .why .bad li::marker{color:var(--red-600)}
+  .why .good li::marker{color:var(--emerald-600)}
+  .panel{display:none}.panel.on{display:block}
+  .device{margin:0 auto}
+  .device.desktop{background:#fff;border:1px solid var(--slate-300);border-radius:14px;overflow:hidden;box-shadow:0 10px 30px rgba(15,23,42,.08)}
+  .device.mobile{width:390px;border:10px solid var(--slate-900);border-radius:36px;overflow:hidden;background:#fff;box-shadow:0 10px 30px rgba(15,23,42,.15);position:relative}
+  .screen-m{height:780px;overflow:auto;position:relative;background:var(--slate-50)}
+  .row{display:flex;gap:12px;align-items:center}
+  .muted{color:var(--slate-500)}
+  .small{font-size:12px}
+  .xs{font-size:11px}
+  .b{font-weight:700}
+  .card{background:#fff;border:1px solid var(--slate-200);border-radius:14px;padding:14px 16px}
+  .pill{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap}
+  .p-amber{background:var(--amber-100);color:var(--amber-700)}
+  .p-blue{background:var(--blue-100);color:var(--blue-700)}
+  .p-green{background:var(--emerald-50);color:var(--emerald-700)}
+  .p-red{background:var(--red-100);color:var(--red-700)}
+  .p-gray{background:var(--slate-100);color:var(--slate-600)}
+  .btn{border-radius:10px;border:1px solid var(--slate-200);background:#fff;padding:8px 14px;font-weight:600;font-size:13px;color:var(--slate-700)}
+  .btn-blue{background:var(--blue-600);border-color:var(--blue-600);color:#fff}
+  .btn-red{background:var(--red-600);border-color:var(--red-600);color:#fff}
+  .btn-green{background:var(--emerald-600);border-color:var(--emerald-600);color:#fff}
+  .note{background:var(--amber-50);border:1px dashed #f59e0b;border-radius:10px;padding:8px 12px;font-size:12px;color:var(--amber-700);margin-top:10px}
+  /* admin shell */
+  .shell{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:640px}
+  .side{border-right:1px solid var(--slate-200);background:#fff;padding:14px 10px;font-size:13px}
+  .brand{display:flex;align-items:center;gap:8px;padding:4px 8px 12px;font-weight:800}
+  .logo{width:30px;height:30px;border-radius:9px;background:var(--red-600);color:#fff;display:grid;place-items:center;font-size:12px}
+  .search{border:1px solid var(--slate-200);border-radius:10px;padding:7px 10px;color:var(--slate-400);font-size:12px;margin:0 4px 10px}
+  .grp{font-size:10.5px;font-weight:800;color:var(--slate-400);text-transform:uppercase;letter-spacing:.06em;padding:10px 10px 4px;display:flex;justify-content:space-between}
+  .nav{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:9px;color:var(--slate-600)}
+  .nav.on{background:var(--blue-50);color:var(--blue-700);font-weight:700}
+  .nav .cnt{font-size:10.5px;font-weight:800;background:var(--red-600);color:#fff;border-radius:999px;padding:0 6px}
+  .nav.collapsed{color:var(--slate-400)}
+  .main{background:var(--slate-50);padding:18px 22px}
+  .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .crumb{font-size:12px;color:var(--slate-500)}
+  .title{font-size:20px;font-weight:800;color:var(--slate-900)}
+  .grid{display:grid;gap:12px}
+  .g4{grid-template-columns:repeat(4,1fr)}.g3{grid-template-columns:repeat(3,1fr)}.g2{grid-template-columns:1.4fr 1fr}
+  .kpi .v{font-size:20px;font-weight:800;color:var(--slate-900)}
+  .todo{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;border:1px solid var(--slate-200);background:#fff}
+  .todo .n{font-size:22px;font-weight:800}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--slate-500);text-align:left;padding:9px 10px;border-bottom:1px solid var(--slate-200);white-space:nowrap}
+  td{padding:10px;border-bottom:1px solid var(--slate-100);white-space:nowrap}
+  td.r,th.r{text-align:right}
+  tr.sel td{background:var(--blue-50)}
+  .drawer{position:absolute;top:0;right:0;bottom:0;width:380px;background:#fff;border-left:1px solid var(--slate-200);box-shadow:-12px 0 30px rgba(15,23,42,.08);padding:16px 18px}
+  .rel{position:relative}
+  /* mobile */
+  .mhead{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--slate-200);padding:10px 14px;display:flex;align-items:center;justify-content:space-between}
+  .tabbar{position:absolute;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--slate-200);display:grid;grid-template-columns:repeat(4,1fr);padding:6px 0 10px;z-index:6}
+  .tab{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;color:var(--slate-500);font-weight:600}
+  .tab .ic{width:22px;height:22px;border-radius:7px;background:var(--slate-100)}
+  .tab.on{color:var(--blue-700)}.tab.on .ic{background:var(--blue-100)}
+  .tab.red.on{color:var(--red-700)}.tab.red.on .ic{background:var(--red-100)}
+  .sticky-buy{position:absolute;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--slate-200);padding:10px 14px 14px;display:flex;gap:10px;align-items:center;z-index:6}
+  .ph{background:linear-gradient(135deg,#e2e8f0,#cbd5e1);border-radius:12px}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -10px 30px rgba(15,23,42,.2);padding:14px 16px 18px;z-index:8}
+  .scrim{position:absolute;inset:0;background:rgba(15,23,42,.35);z-index:7}
+  .chip{display:inline-block;border:1px solid var(--slate-200);border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;margin:0 6px 6px 0;background:#fff}
+  .chip.on{background:var(--red-50);border-color:#fca5a5;color:var(--red-700)}
+  .side-by-side{display:flex;gap:28px;justify-content:center;flex-wrap:wrap;align-items:flex-start}
+  .caption{text-align:center;font-size:12px;color:var(--slate-500);margin-top:8px}
+  .clock{font-size:34px;font-weight:800;letter-spacing:.02em}
+  .tl{border-left:2px solid var(--slate-200);margin-left:6px;padding-left:12px}
+  .tl div{position:relative;margin-bottom:8px}
+  .tl div::before{content:"";position:absolute;left:-18px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--slate-300)}
+  .tl div.done::before{background:var(--emerald-600)}
+  .tl div.now::before{background:var(--amber-700)}
+  .legend{font-size:12px;color:var(--slate-500);margin:6px 0 14px}
+  .new{font-size:10px;font-weight:800;background:var(--violet-50);color:var(--violet-700);border-radius:6px;padding:1px 6px;margin-left:6px}
+</style>
+</head>
+<body>
+<div class="mock-bar">
+  <span><b>Vai trò</b>
+    <span class="seg" id="roleSeg">
+      <button aria-pressed="false" data-role="customer">Khách hàng</button>
+      <button aria-pressed="true" data-role="staff">Nhân viên</button>
+      <button aria-pressed="false" data-role="admin">Admin</button>
+    </span>
+  </span>
+  <span><b>Thiết bị</b>
+    <span class="seg" id="devSeg">
+      <button aria-pressed="true" data-dev="desktop">Desktop</button>
+      <button aria-pressed="false" data-dev="mobile">Mobile</button>
+    </span>
+  </span>
+  <span style="margin-left:auto;color:var(--slate-400)">Mockup tĩnh — dữ liệu mẫu — chờ duyệt trước khi code</span>
+</div>
+
+<div class="wrap">
+
+<!-- ======================= NHÂN VIÊN ======================= -->
+<section class="panel" data-role="staff">
+  <div class="why">
+    <div class="bad"><h3>Hiện tại (ảnh chụp 22/12)</h3><ul>
+      <li>Nhân viên vào thẳng "Tổng quan hoạt động kinh doanh" của chủ cửa hàng; vừa đăng nhập đã bật thông báo đỏ "Bạn không có quyền…" (trang gọi API ngoài quyền → 403).</li>
+      <li>Menu vẫn hiện "Người dùng & Phân quyền" và nút "Cấu hình Cửa hàng & Chatbot" dù nhân viên không dùng được.</li>
+      <li>Chấm công, đơn nghỉ phép, tăng ca đã có API nhưng <b>chưa có màn hình</b> nào.</li>
+    </ul></div>
+    <div class="good"><h3>Đề xuất</h3><ul>
+      <li>Trang đầu của nhân viên là <b>"Việc của tôi"</b>: chấm công vào/ra, việc cần làm theo quyền (đơn chờ xác nhận, mở POS…), đơn nghỉ/tăng ca của mình.</li>
+      <li>Menu chỉ hiện mục có quyền; ẩn nhóm "Hệ thống"; không gọi API ngoài quyền nên không còn thông báo lỗi.</li>
+      <li>Mobile: thanh tab dưới (Việc của tôi · Đơn hàng · Chấm công · Tôi) — nhân viên kho/quầy dùng điện thoại được.</li>
+    </ul></div>
+  </div>
+
+  <div class="device desktop" data-dev="desktop">
+    <div class="shell">
+      <aside class="side">
+        <div class="brand"><div class="logo">TT</div>Trường Thành</div>
+        <div class="search">Tìm chức năng… (Ctrl+K)</div>
+        <div class="nav on">Việc của tôi <span class="new">MỚI</span></div>
+        <div class="grp">Bán hàng</div>
+        <div class="nav">Đơn hàng <span class="cnt">3</span></div>
+        <div class="nav">Bán tại quầy (POS)</div>
+        <div class="grp">Báo cáo</div>
+        <div class="nav">Báo cáo & Thống kê</div>
+        <div class="grp">Cá nhân</div>
+        <div class="nav">Chấm công của tôi <span class="new">MỚI</span></div>
+        <div class="nav">Nghỉ phép & Tăng ca <span class="new">MỚI</span></div>
+        <div style="height:120px"></div>
+        <div class="nav muted">Về trang bán hàng</div>
+        <div class="nav" style="color:var(--red-600)">Đăng xuất</div>
+      </aside>
+      <main class="main">
+        <div class="topbar">
+          <div><div class="crumb">Thứ Ba, 22/12/2026</div><div class="title">Chào Nhân Viên Trường Thành 👋</div></div>
+          <div class="row small muted">Ca hôm nay: <b style="color:var(--slate-800)">Ca sáng 08:00–12:00</b></div>
+        </div>
+        <div class="grid" style="grid-template-columns:320px 1fr;align-items:start">
+          <div class="card">
+            <div class="xs b muted" style="text-transform:uppercase;letter-spacing:.05em">Chấm công</div>
+            <div class="clock num" style="margin:6px 0 2px">07:56</div>
+            <div class="small muted">Chưa vào ca · giờ lấy từ máy chủ</div>
+            <button class="btn btn-green" style="width:100%;margin-top:12px;padding:11px">Vào ca</button>
+            <div class="small muted" style="margin-top:10px">Tuần này: <b class="num" style="color:var(--slate-800)">18 giờ 40 phút</b> · đi muộn 1 lần</div>
+            <div class="small" style="margin-top:6px"><a style="color:var(--blue-700)">Xin điều chỉnh lượt chấm công →</a></div>
+          </div>
+          <div class="grid">
+            <div class="xs b muted" style="text-transform:uppercase;letter-spacing:.05em">Cần xử lý (theo quyền của bạn)</div>
+            <div class="grid g3">
+              <div class="todo"><div><div class="small muted">Đơn chờ xác nhận</div><div class="n num" style="color:var(--amber-700)">3</div></div><button class="btn">Xử lý</button></div>
+              <div class="todo"><div><div class="small muted">Yêu cầu trả hàng</div><div class="n num">0</div></div><button class="btn" disabled style="opacity:.5">Xem</button></div>
+              <div class="todo"><div><div class="small muted">Đơn quá hạn giao</div><div class="n num" style="color:var(--red-600)">1</div></div><button class="btn">Xem</button></div>
+            </div>
+            <div class="grid" style="grid-template-columns:1fr 1fr">
+              <div class="card">
+                <div class="row" style="justify-content:space-between"><div class="b">Đơn nghỉ & tăng ca của tôi</div><button class="btn">+ Tạo đơn</button></div>
+                <table style="margin-top:8px"><tr><td>Nghỉ phép năm · 28/12 (cả ngày)</td><td class="r"><span class="pill p-amber">Chờ duyệt</span></td></tr>
+                <tr><td>Tăng ca · 20/12 · 90 phút</td><td class="r"><span class="pill p-green">Đã duyệt</span></td></tr></table>
+              </div>
+              <div class="card">
+                <div class="b">Lối tắt</div>
+                <div class="row" style="flex-wrap:wrap;margin-top:10px;gap:8px">
+                  <button class="btn btn-blue">Mở POS (toàn màn hình)</button>
+                  <button class="btn">Tra cứu đơn</button>
+                  <button class="btn">Báo cáo hôm nay</button>
+                </div>
+                <div class="small muted" style="margin-top:10px">Lối tắt chỉ hiện khi nhân viên có quyền tương ứng.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="note">Không hiển thị KPI doanh thu tổng / cấu hình cửa hàng cho nhân viên. Nếu nhân viên có quyền VIEW_REPORTS thì có mục "Báo cáo" riêng như hiện nay.</div>
+      </main>
+    </div>
+  </div>
+
+  <div class="side-by-side" data-dev="mobile" style="display:none">
+    <div>
+      <div class="device mobile"><div class="screen-m">
+        <div class="mhead"><div class="row"><div class="logo">TT</div><div><div class="b small">Việc của tôi</div><div class="xs muted">Ca sáng 08:00–12:00</div></div></div><div class="pill p-gray">NV</div></div>
+        <div style="padding:14px;display:grid;gap:12px;padding-bottom:90px">
+          <div class="card" style="text-align:center">
+            <div class="clock num">07:56</div><div class="small muted">Chưa vào ca</div>
+            <button class="btn btn-green" style="width:100%;margin-top:10px;padding:13px;font-size:15px">Vào ca</button>
+          </div>
+          <div class="todo"><div><div class="small muted">Đơn chờ xác nhận</div><div class="n num" style="color:var(--amber-700)">3</div></div><button class="btn">Xử lý</button></div>
+          <div class="todo"><div><div class="small muted">Đơn quá hạn giao</div><div class="n num" style="color:var(--red-600)">1</div></div><button class="btn">Xem</button></div>
+          <div class="card"><div class="b small">Đơn của tôi</div>
+            <div class="row small" style="justify-content:space-between;margin-top:8px">Nghỉ phép 28/12<span class="pill p-amber">Chờ duyệt</span></div>
+            <div class="row small" style="justify-content:space-between;margin-top:6px">Tăng ca 20/12<span class="pill p-green">Đã duyệt</span></div>
+          </div>
+        </div>
+        <div class="tabbar"><div class="tab on"><span class="ic"></span>Việc của tôi</div><div class="tab"><span class="ic"></span>Đơn hàng</div><div class="tab"><span class="ic"></span>Chấm công</div><div class="tab"><span class="ic"></span>Tôi</div></div>
+      </div></div>
+      <div class="caption">Nhân viên trên điện thoại — tab dưới, nút lớn ≥ 44px</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= ADMIN ======================= -->
+<section class="panel" data-role="admin">
+  <div class="why">
+    <div class="bad"><h3>Hiện tại (ảnh chụp 22/12)</h3><ul>
+      <li>Menu 30+ mục chia 6 nhóm theo phòng ban, chưa theo tần suất dùng; thao tác hằng ngày (đơn, POS) lẫn với cấu hình ít dùng.</li>
+      <li>Trang chủ: khung cảnh báo tồn kho chiếm nửa màn hình đầu, trùng với thông báo nổi; việc cần xử lý khác (trả hàng, công nợ quá hạn, chấm công chờ duyệt) không có.</li>
+      <li>Đơn hàng: khung chi tiết luôn mở bên phải ép bảng — cột "Thanh toán", "Trạng thái" xuống 5–7 dòng.</li>
+      <li>POS nằm trong khung admin có menu; nút "Hoàn tất & in hóa đơn" bị đẩy xuống dưới màn hình 900px.</li>
+    </ul></div>
+    <div class="good"><h3>Đề xuất</h3><ul>
+      <li>Menu nhóm theo công việc: <b>Hằng ngày</b> trên cùng (có số việc chờ), các nhóm ít dùng thu gọn; thêm nhóm <b>Nhân sự</b> (chấm công, ca, đơn nghỉ — API đã có).</li>
+      <li>Trang chủ mở đầu bằng dải <b>"Cần xử lý"</b> bấm được; KPI và biểu đồ ở dưới; cảnh báo tồn kho gộp vào dải này.</li>
+      <li>Đơn hàng: bảng toàn chiều rộng, mỗi ô một dòng; bấm đơn mở <b>ngăn chi tiết trượt</b> (đóng bằng Esc).</li>
+      <li>POS: chế độ <b>toàn màn hình</b>, cột thanh toán cố định, nút hoàn tất luôn thấy.</li>
+    </ul></div>
+  </div>
+
+  <div class="legend">Desktop gồm 2 màn: Trang chủ admin · Danh sách đơn hàng có ngăn chi tiết.</div>
+  <div class="device desktop" data-dev="desktop">
+    <div class="shell">
+      <aside class="side">
+        <div class="brand"><div class="logo">TT</div>Trường Thành <span class="pill p-gray" style="margin-left:auto">ERP</span></div>
+        <div class="search">Tìm chức năng… (Ctrl+K)</div>
+        <div class="grp">Hằng ngày</div>
+        <div class="nav on">Tổng quan</div>
+        <div class="nav">Đơn hàng <span class="cnt">3</span></div>
+        <div class="nav">Bán tại quầy (POS)</div>
+        <div class="nav">Khách hàng & Công nợ</div>
+        <div class="grp">Hàng hóa & Kho <span>▾</span></div>
+        <div class="nav">Sản phẩm · Combo · Giá</div>
+        <div class="nav">Tồn kho & Điều chuyển</div>
+        <div class="nav">Mua hàng · NCC · Kiểm kê</div>
+        <div class="grp">Tài chính <span>▾</span></div>
+        <div class="nav">Sổ quỹ · Chứng từ</div>
+        <div class="nav">Báo cáo</div>
+        <div class="grp">Nhân sự <span class="new">MỚI</span></div>
+        <div class="nav">Chấm công & Ca <span class="cnt">2</span></div>
+        <div class="nav">Nghỉ phép & Tăng ca</div>
+        <div class="grp">Marketing <span>▸</span></div>
+        <div class="grp">Hệ thống <span>▸</span></div>
+      </aside>
+      <main class="main">
+        <div class="topbar"><div><div class="crumb">Tổng quan · hôm nay 22/12/2026</div><div class="title">Tổng quan cửa hàng</div></div>
+          <div class="row"><button class="btn">Cấu hình cửa hàng</button><button class="btn btn-blue">+ Tạo đơn</button></div></div>
+        <div class="xs b muted" style="text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">Cần xử lý</div>
+        <div class="grid" style="grid-template-columns:repeat(5,1fr)">
+          <div class="todo"><div><div class="small muted">Đơn chờ xác nhận</div><div class="n num" style="color:var(--amber-700)">3</div></div></div>
+          <div class="todo"><div><div class="small muted">Yêu cầu trả hàng</div><div class="n num">0</div></div></div>
+          <div class="todo"><div><div class="small muted">Sắp hết hàng</div><div class="n num" style="color:var(--red-600)">1</div></div></div>
+          <div class="todo"><div><div class="small muted">Công nợ quá hạn</div><div class="n num" style="color:var(--red-600)">2</div></div></div>
+          <div class="todo"><div><div class="small muted">Chấm công chờ duyệt</div><div class="n num">2</div></div></div>
+        </div>
+        <div class="grid g4" style="margin-top:14px">
+          <div class="card kpi"><div class="small muted">Doanh thu hôm nay</div><div class="v num">280.000 đ</div></div>
+          <div class="card kpi"><div class="small muted">Số đơn</div><div class="v num">3</div></div>
+          <div class="card kpi"><div class="small muted">Giá trị đơn TB</div><div class="v num">140.000 đ</div></div>
+          <div class="card kpi"><div class="small muted">Khách mới (30 ngày)</div><div class="v num">1</div></div>
+        </div>
+        <div class="grid g2" style="margin-top:12px">
+          <div class="card" style="height:170px"><div class="b">Doanh thu 7 ngày</div><div class="ph" style="height:115px;margin-top:10px"></div></div>
+          <div class="card" style="height:170px"><div class="b">Bán chạy tháng này</div>
+            <table><tr><td>Móc khóa kim loại…</td><td class="r num">207</td></tr><tr><td>Phân loại & phương pháp…</td><td class="r num">205</td></tr><tr><td>SGK Toán lớp 4…</td><td class="r num">204</td></tr></table></div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div style="height:18px" data-dev="desktop"></div>
+  <div class="device desktop" data-dev="desktop">
+    <div class="shell">
+      <aside class="side">
+        <div class="brand"><div class="logo">TT</div>Trường Thành</div>
+        <div class="grp">Hằng ngày</div>
+        <div class="nav">Tổng quan</div><div class="nav on">Đơn hàng <span class="cnt">3</span></div><div class="nav">Bán tại quầy (POS)</div><div class="nav">Khách hàng & Công nợ</div>
+      </aside>
+      <main class="main rel" style="min-height:430px">
+        <div class="topbar"><div class="title">Đơn hàng</div><button class="btn">Xuất Excel</button></div>
+        <div class="row" style="margin-bottom:10px;flex-wrap:wrap">
+          <div class="search" style="margin:0;width:320px;background:#fff">Mã đơn, tên khách, số điện thoại…</div>
+          <span class="chip on">Tất cả</span><span class="chip">Chờ xác nhận · 1</span><span class="chip">Đang giao</span><span class="chip">Trả hàng</span><span class="chip">Thêm ▾</span>
+        </div>
+        <div class="card" style="padding:0;margin-right:392px;overflow-x:auto">
+          <table>
+            <tr><th>Mã đơn</th><th>Khách hàng</th><th>Ngày đặt</th><th>Thanh toán</th><th class="r">Tổng tiền</th><th>Trạng thái</th></tr>
+            <tr class="sel"><td class="b">ORD-TEST-PENDING</td><td>Nguyen Van Khach<div class="xs muted">0912345678</div></td><td class="num">22/12 23:54</td><td>COD <span class="pill p-amber">Chưa TT</span></td><td class="r num b">185.000 đ</td><td><span class="pill p-amber">Chờ xác nhận</span></td></tr>
+            <tr><td class="b">ORD-TEST-PAID</td><td>Nguyen Van Khach<div class="xs muted">0912345678</div></td><td class="num">22/12 23:54</td><td>VNPay <span class="pill p-green">Đã TT</span></td><td class="r num b">80.000 đ</td><td><span class="pill p-blue">Đã xác nhận</span></td></tr>
+            <tr><td class="b">ORD-TEST-COMPLETED</td><td>Nguyen Van Khach<div class="xs muted">0912345678</div></td><td class="num">22/12 23:54</td><td>MoMo <span class="pill p-green">Đã TT</span></td><td class="r num b">200.000 đ</td><td><span class="pill p-green">Hoàn thành</span></td></tr>
+          </table>
+        </div>
+        <div class="drawer">
+          <div class="row" style="justify-content:space-between"><div class="b">ORD-TEST-PENDING</div><span class="muted small">Esc ✕</span></div>
+          <div class="row" style="margin:8px 0"><span class="pill p-amber">Chờ xác nhận</span><span class="pill p-amber">COD · Chưa thanh toán</span></div>
+          <div class="card" style="padding:10px 12px"><div class="b small">Nguyen Van Khach</div><div class="xs muted">0912345678 · 123 Nguyễn Huệ, Q1, TP.HCM</div></div>
+          <table style="margin-top:8px"><tr><td>Bộ SGK Lớp 1 – Cánh Diều ×1</td><td class="r num">165.000 đ</td></tr><tr><td class="muted">Phí vận chuyển</td><td class="r num">20.000 đ</td></tr><tr><td class="b">Tổng</td><td class="r num b" style="color:var(--red-600)">185.000 đ</td></tr></table>
+          <div class="row" style="margin-top:14px"><button class="btn btn-blue" style="flex:1">Xác nhận đơn</button><button class="btn">Hủy đơn</button></div>
+          <div class="small" style="margin-top:10px"><a style="color:var(--blue-700)">Tải hóa đơn PDF</a> · <a style="color:var(--blue-700)">Mở trang đầy đủ</a></div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <div class="note" data-dev="desktop">POS: cùng nguyên tắc — nút "Toàn màn hình" ẩn menu và thanh trên; cột giỏ hàng/thanh toán cố định chiều cao màn hình, nút "Hoàn tất & in hóa đơn" luôn ở đáy cột.</div>
+
+  <div class="side-by-side" data-dev="mobile" style="display:none">
+    <div>
+      <div class="device mobile"><div class="screen-m">
+        <div class="mhead"><div class="b">Đơn hàng</div><div class="row small"><span class="pill p-gray">Lọc</span></div></div>
+        <div style="padding:12px 14px;display:grid;gap:10px;padding-bottom:90px">
+          <div class="search" style="margin:0;background:#fff">Mã đơn, tên khách, SĐT…</div>
+          <div><span class="chip on">Tất cả</span><span class="chip">Chờ xác nhận · 1</span><span class="chip">Đang giao</span></div>
+          <div class="card"><div class="row" style="justify-content:space-between"><div class="b small">ORD-TEST-PENDING</div><span class="pill p-amber">Chờ xác nhận</span></div>
+            <div class="small muted">Nguyen Van Khach · 22/12 23:54</div>
+            <div class="row" style="justify-content:space-between;margin-top:6px"><span class="small">COD · <span style="color:var(--amber-700)">Chưa TT</span></span><span class="b num">185.000 đ</span></div></div>
+          <div class="card"><div class="row" style="justify-content:space-between"><div class="b small">ORD-TEST-PAID</div><span class="pill p-blue">Đã xác nhận</span></div>
+            <div class="small muted">Nguyen Van Khach · 22/12 23:54</div>
+            <div class="row" style="justify-content:space-between;margin-top:6px"><span class="small">VNPay · <span style="color:var(--emerald-700)">Đã TT</span></span><span class="b num">80.000 đ</span></div></div>
+        </div>
+        <div class="tabbar"><div class="tab"><span class="ic"></span>Tổng quan</div><div class="tab on"><span class="ic"></span>Đơn hàng</div><div class="tab"><span class="ic"></span>POS</div><div class="tab"><span class="ic"></span>Thêm</div></div>
+      </div></div>
+      <div class="caption">Admin trên điện thoại — bảng đổi thành thẻ, mỗi thẻ đủ thông tin để quyết định</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= KHÁCH HÀNG ======================= -->
+<section class="panel" data-role="customer">
+  <div class="why">
+    <div class="bad"><h3>Hiện tại (ảnh chụp 22/12)</h3><ul>
+      <li>Mobile 390px: mọi trang storefront <b>rộng hơn màn hình 11px</b> (cuộn ngang); chữ "Đăng nhập" xuống 2 dòng, nút sáng/tối bị đẩy ra ngoài.</li>
+      <li>Danh sách sản phẩm trên mobile: 3 khối bộ lọc (danh mục, loại, khoảng giá) chiếm hết màn hình đầu, phải cuộn mới thấy sản phẩm.</li>
+      <li>Chi tiết sản phẩm trên mobile: giá và nút mua nằm dưới màn hình đầu; nút chat nổi che nội dung.</li>
+      <li>Trang chủ ~240 nút/liên kết nhỏ hơn 32px — khó bấm trên điện thoại.</li>
+    </ul></div>
+    <div class="good"><h3>Đề xuất</h3><ul>
+      <li>Header mobile gọn: menu · logo · tìm · giỏ · tài khoản (icon); hết cuộn ngang.</li>
+      <li>Danh sách: sản phẩm hiện ngay; nút <b>"Bộ lọc"</b> mở ngăn kéo từ dưới, kèm nhãn bộ lọc đang chọn.</li>
+      <li>Chi tiết: <b>thanh mua cố định ở đáy</b> (giá · Thêm vào giỏ · Mua ngay); nút chat dời lên trên thanh này.</li>
+      <li>Tài khoản: 1 trang có tab Đơn hàng · Địa chỉ · Yêu thích · Thông tin; đơn có dòng trạng thái.</li>
+      <li>Desktop giữ bố cục hiện tại (đang ổn), chỉ sửa header và vùng bấm.</li>
+    </ul></div>
+  </div>
+
+  <div class="side-by-side" data-dev="mobile">
+    <div>
+      <div class="device mobile"><div class="screen-m">
+        <div class="mhead"><div class="row"><span class="b">☰</span><div class="logo">TT</div><span class="b" style="color:var(--red-600)">Trường Thành</span></div><div class="row b" style="gap:14px">🔍 🛒 👤</div></div>
+        <div style="padding:12px 14px">
+          <div class="row" style="justify-content:space-between"><div class="b">Sách giáo khoa <span class="muted small">(42)</span></div><button class="btn" style="padding:6px 12px">Bộ lọc · 1</button></div>
+          <div style="margin-top:8px"><span class="chip on">Dưới 50k ✕</span><span class="chip">Sắp xếp: Bán chạy ▾</span></div>
+          <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:6px">
+            <div class="card" style="padding:8px"><div class="ph" style="height:120px"></div><div class="small b" style="margin-top:6px">SGK Toán lớp 4 (Tập 1)</div><div class="b num" style="color:var(--red-600)">20.000 đ</div></div>
+            <div class="card" style="padding:8px"><div class="ph" style="height:120px"></div><div class="small b" style="margin-top:6px">Vở bài tập Toán lớp 1</div><div class="b num" style="color:var(--red-600)">18.000 đ</div></div>
+            <div class="card" style="padding:8px"><div class="ph" style="height:120px"></div><div class="small b" style="margin-top:6px">SGK Tiếng Việt lớp 2</div><div class="b num" style="color:var(--red-600)">22.000 đ</div></div>
+            <div class="card" style="padding:8px"><div class="ph" style="height:120px"></div><div class="small b" style="margin-top:6px">Bộ SGK lớp 1 – Cánh Diều</div><div class="b num" style="color:var(--red-600)">165.000 đ</div></div>
+          </div>
+        </div>
+        <div class="scrim"></div>
+        <div class="sheet">
+          <div style="width:40px;height:4px;background:var(--slate-300);border-radius:4px;margin:0 auto 10px"></div>
+          <div class="row" style="justify-content:space-between"><div class="b">Bộ lọc</div><span class="small muted">Xóa tất cả</span></div>
+          <div class="small b muted" style="margin:10px 0 6px">Danh mục</div>
+          <span class="chip on">Sách giáo khoa</span><span class="chip">Sách tham khảo</span><span class="chip">Văn phòng phẩm</span><span class="chip">Đồ chơi</span>
+          <div class="small b muted" style="margin:6px 0 6px">Khoảng giá</div>
+          <span class="chip on">Dưới 50k</span><span class="chip">50k–100k</span><span class="chip">100k–200k</span><span class="chip">Trên 200k</span>
+          <button class="btn btn-red" style="width:100%;margin-top:10px;padding:12px">Xem 42 sản phẩm</button>
+        </div>
+      </div></div>
+      <div class="caption">Danh sách — bộ lọc dạng ngăn kéo từ dưới</div>
+    </div>
+    <div>
+      <div class="device mobile"><div class="screen-m">
+        <div class="mhead"><div class="row"><span class="b">←</span><span class="small muted">Combo</span></div><div class="row b" style="gap:14px">♡ 🛒</div></div>
+        <div style="padding:12px 14px;padding-bottom:110px">
+          <div class="ph" style="height:290px"></div>
+          <div class="xs muted" style="margin-top:10px">LEGO · SKU DC-LEGO-10698 · Đã bán 28</div>
+          <div class="b" style="font-size:20px;line-height:1.25;margin-top:2px">Thùng Gạch Lắp Ráp Lego Classic 10698</div>
+          <div class="row" style="margin-top:6px"><span class="b num" style="font-size:22px;color:var(--red-600)">780.000 đ</span><span class="pill p-green">Còn hàng</span></div>
+          <div class="card" style="margin-top:10px"><div class="small">🚚 Miễn phí giao hàng cho đơn từ 299K</div></div>
+          <div class="small muted" style="margin-top:10px">Mô tả sản phẩm…</div>
+        </div>
+        <div style="position:absolute;right:14px;bottom:86px;width:48px;height:48px;border-radius:50%;background:var(--red-600);z-index:7"></div>
+        <div class="sticky-buy"><div><div class="xs muted">Giá</div><div class="b num" style="color:var(--red-600)">780.000 đ</div></div><button class="btn" style="flex:1">Thêm vào giỏ</button><button class="btn btn-red" style="flex:1">Mua ngay</button></div>
+      </div></div>
+      <div class="caption">Chi tiết — thanh mua cố định, nút chat dời lên</div>
+    </div>
+    <div>
+      <div class="device mobile"><div class="screen-m">
+        <div class="mhead"><div class="b">Tài khoản của tôi</div><span class="pill p-gray">N</span></div>
+        <div style="padding:10px 14px 90px">
+          <div><span class="chip on">Đơn hàng</span><span class="chip">Địa chỉ</span><span class="chip">Yêu thích</span><span class="chip">Thông tin</span></div>
+          <div class="card" style="margin-top:6px">
+            <div class="row" style="justify-content:space-between"><div class="b small">ORD-TEST-PENDING</div><span class="pill p-amber">Chờ xác nhận</span></div>
+            <div class="row" style="margin-top:8px"><div class="ph" style="width:54px;height:54px"></div><div class="small">Bộ SGK Lớp 1 – Cánh Diều<div class="xs muted">×1 · COD, chưa thanh toán</div></div></div>
+            <div class="tl small" style="margin-top:10px">
+              <div class="done">Đã đặt · 22/12 23:54</div><div class="now">Chờ cửa hàng xác nhận</div><div class="muted">Đang giao</div><div class="muted">Đã giao</div>
+            </div>
+            <div class="row" style="justify-content:space-between;margin-top:6px"><span class="b num" style="color:var(--red-600)">185.000 đ</span><div class="row"><button class="btn">Hủy đơn</button><button class="btn">Chi tiết</button></div></div>
+          </div>
+        </div>
+        <div class="tabbar"><div class="tab red"><span class="ic"></span>Trang chủ</div><div class="tab red"><span class="ic"></span>Danh mục</div><div class="tab red"><span class="ic"></span>Giỏ hàng</div><div class="tab red on"><span class="ic"></span>Tài khoản</div></div>
+      </div></div>
+      <div class="caption">Tài khoản — tab gộp, đơn có dòng trạng thái</div>
+    </div>
+  </div>
+  <div class="note" data-dev="desktop">Storefront desktop: giữ bố cục hiện tại (đang ổn ở 1440px). Chỉ sửa header, vùng bấm, và gộp trang tài khoản thành tab. Chọn "Mobile" ở thanh trên để xem thay đổi chính.</div>
+</section>
+
+</div>
+<script>
+  var role = 'staff', dev = 'desktop';
+  function render(){
+    document.querySelectorAll('.panel').forEach(function(p){ p.classList.toggle('on', p.dataset.role === role); });
+    document.querySelectorAll('.panel.on [data-dev]').forEach(function(el){
+      var show = el.dataset.dev === dev || (role === 'customer' && el.classList.contains('side-by-side'));
+      if (role === 'customer' && el.classList.contains('note')) show = dev === 'desktop';
+      el.style.display = show ? '' : 'none';
+    });
+    document.querySelectorAll('#roleSeg button').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.role === role); });
+    document.querySelectorAll('#devSeg button').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.dev === dev); });
+  }
+  document.getElementById('roleSeg').addEventListener('click', function(e){ if (e.target.dataset.role){ role = e.target.dataset.role; render(); } });
+  document.getElementById('devSeg').addEventListener('click', function(e){ if (e.target.dataset.dev){ dev = e.target.dataset.dev; render(); } });
+  render();
+</script>
+</body>
+</html>

@@ -25,6 +25,7 @@
           <p class="text-xs text-slate-400 font-medium">Báo cáo doanh số, đơn hàng và quản trị thông tin cửa hàng trực tiếp.</p>
         </div>
         <button
+          v-if="isAdmin"
           type="button"
           class="inline-flex items-center gap-2 bg-slate-900 hover:bg-red-600 text-white font-bold px-4 py-2.5 rounded-xl text-xs transition-colors cursor-pointer shadow-xs"
           @click="openStoreConfigModal"
@@ -444,6 +445,9 @@ const canManageInventory = computed(() => {
   if (authStore.user.role === 'SUPER_ADMIN' || authStore.user.role === 'ADMIN') return true
   return authStore.user.permissions?.includes('MANAGE_INVENTORY') ?? false
 })
+
+// Cấu hình cửa hàng chỉ dành cho ADMIN/SUPER_ADMIN.
+const isAdmin = computed(() => authStore.user?.role === 'SUPER_ADMIN' || authStore.user?.role === 'ADMIN')
 
 const showStoreConfigModal = ref(false)
 const storeConfigForm = ref<StoreInfo>(getStoreInfo())

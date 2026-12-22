@@ -752,7 +752,11 @@ function formatTimeAgo(dateStr: string) {
 }
 
 onMounted(() => {
-  fetchWarehouseMode()
+  // GET /warehouses/mode cần MANAGE_INVENTORY; nhân viên không có quyền này cũng không thấy mục kho.
+  const u = authStore.user
+  if (u && (u.role === 'ADMIN' || u.role === 'SUPER_ADMIN' || (u.permissions || []).includes('MANAGE_INVENTORY'))) {
+    fetchWarehouseMode()
+  }
   isDarkMode.value = localStorage.getItem('theme') === 'dark'
   document.documentElement.classList.toggle('dark', isDarkMode.value)
 
@@ -781,6 +785,8 @@ interface NavItem {
   to: string
   icon: string
   permission?: string
+  /** Chỉ ADMIN/SUPER_ADMIN (khớp meta requiresSuperAdminOrAdmin của route). */
+  adminOnly?: boolean
 }
 
 interface NavGroup {
@@ -874,7 +880,7 @@ const navGroups = computed<NavGroup[]>(() => {
       label: isEn ? 'System' : 'Hệ thống',
       icon: 'users',
       items: [
-        { name: 'AdminUsers', label: isEn ? 'Users & Permissions' : 'Người dùng & Phân quyền', to: '/admin/users', icon: 'users' },
+        { name: 'AdminUsers', label: isEn ? 'Users & Permissions' : 'Người dùng & Phân quyền', to: '/admin/users', icon: 'users', adminOnly: true },
         { name: 'AdminDebtReminderTemplate', label: isEn ? 'Debt reminder template' : 'Mẫu thông báo nhắc nợ', to: '/admin/settings/debt-reminder-template', icon: 'settings', permission: 'MANAGE_FINANCE' },
       ],
     },
@@ -889,6 +895,7 @@ const navGroups = computed<NavGroup[]>(() => {
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => {
+        if (item.adminOnly) return false
         if (!item.permission) return true
         return userPermissions.includes(item.permission)
       }),

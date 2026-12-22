@@ -27,7 +27,8 @@ export function useWarehouseMode() {
     if (isLoading.value) return;
     isLoading.value = true;
     try {
-      const modeData = await warehouseService.getMode();
+      // Lỗi được bỏ qua (dùng cấu hình env), nên không bật thông báo lỗi toàn cục.
+      const modeData = await warehouseService.getMode({ skipGlobalToast: true });
       if (modeData && typeof modeData.singleWarehouseMode === 'boolean') {
         isSingleWarehouseState.value = modeData.singleWarehouseMode;
       }

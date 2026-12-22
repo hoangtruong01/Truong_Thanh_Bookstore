@@ -86,11 +86,11 @@ export const warehouseService = {
   getTransfers: (params?: Record<string, unknown>): Promise<{ data: StockTransfer[]; total: number }> =>
     api.get('/warehouses/transfers/list', { params }).then((r) => r.data?.data ?? r.data),
 
-  getMode: (): Promise<{
+  getMode: (config?: Record<string, unknown>): Promise<{
     singleWarehouseMode: boolean;
     defaultWarehouse?: { _id: string; code: string; name: string; type: string };
     message?: string;
-  }> => api.get('/warehouses/mode').then((r) => r.data?.data ?? r.data),
+  }> => api.get('/warehouses/mode', config).then((r) => r.data?.data ?? r.data),
 
   createTransfer: (data: CreateStockTransferPayload): Promise<StockTransfer> =>
     api.post('/warehouses/transfers', data).then((r) => r.data?.data ?? r.data),
