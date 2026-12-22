@@ -157,3 +157,29 @@ export function nextVnDate(workDate: string): string {
   const t = Date.parse(`${workDate}T00:00:00Z`) + DAY_MS;
   return new Date(t).toISOString().slice(0, 10);
 }
+
+/** Inclusive list of Vietnam dates from `from` to `to`. */
+export function vnDatesBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let d = from; d <= to; d = nextVnDate(d)) out.push(d);
+  return out;
+}
+
+export const DEFAULT_LEAVE_TYPES = ['ANNUAL', 'SICK', 'UNPAID', 'OTHER'];
+
+/**
+ * Allowed leave type codes. CHƯA PHÊ DUYỆT: the list is a placeholder until the
+ * owner decides the leave policy. Configure via WF_LEAVE_TYPES (comma list of
+ * A-Z/0-9/_ codes); invalid or empty → default list.
+ */
+export function leaveTypesFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): string[] {
+  const codes = (env.WF_LEAVE_TYPES ?? '')
+    .split(',')
+    .map((c) => c.trim().toUpperCase())
+    .filter(Boolean);
+  const valid =
+    codes.length > 0 && codes.every((c) => /^[A-Z0-9_]{1,20}$/.test(c));
+  return valid ? [...new Set(codes)] : [...DEFAULT_LEAVE_TYPES];
+}

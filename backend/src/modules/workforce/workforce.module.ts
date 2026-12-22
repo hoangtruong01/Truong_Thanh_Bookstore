@@ -25,6 +25,12 @@ import {
   ShiftDefinition,
   ShiftDefinitionSchema,
 } from './schemas/shift.schema';
+import {
+  LeaveRequest,
+  LeaveRequestSchema,
+  OvertimeRequest,
+  OvertimeRequestSchema,
+} from './schemas/leave.schema';
 import { WorkforceController } from './workforce.controller';
 import { WorkforceService } from './workforce.service';
 import { AttendanceController } from './attendance.controller';
@@ -34,6 +40,8 @@ import {
   ShiftController,
 } from './attendance-time-ops.controller';
 import { AttendanceTimeOpsService } from './attendance-time-ops.service';
+import { WorkforceRequestsController } from './workforce-requests.controller';
+import { WorkforceRequestsService } from './workforce-requests.service';
 
 @Module({
   imports: [
@@ -44,6 +52,8 @@ import { AttendanceTimeOpsService } from './attendance-time-ops.service';
       { name: ShiftAssignment.name, schema: ShiftAssignmentSchema },
       { name: AttendanceAdjustment.name, schema: AttendanceAdjustmentSchema },
       { name: AttendancePeriodLock.name, schema: AttendancePeriodLockSchema },
+      { name: LeaveRequest.name, schema: LeaveRequestSchema },
+      { name: OvertimeRequest.name, schema: OvertimeRequestSchema },
       { name: SalesAttribution.name, schema: SalesAttributionSchema },
       { name: WorkforceAudit.name, schema: WorkforceAuditSchema },
       { name: User.name, schema: UserSchema },
@@ -56,8 +66,14 @@ import { AttendanceTimeOpsService } from './attendance-time-ops.service';
     AttendanceController,
     AttendanceTimeOpsController,
     ShiftController,
+    WorkforceRequestsController,
   ],
-  providers: [WorkforceService, AttendanceService, AttendanceTimeOpsService],
+  providers: [
+    WorkforceService,
+    AttendanceService,
+    AttendanceTimeOpsService,
+    WorkforceRequestsService,
+  ],
   exports: [WorkforceService],
 })
 export class WorkforceModule {}

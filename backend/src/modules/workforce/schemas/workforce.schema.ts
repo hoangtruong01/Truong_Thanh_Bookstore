@@ -118,6 +118,9 @@ export const WORKFORCE_AUDIT_ENTITIES = [
   'SHIFT_ASSIGNMENT',
   'ATTENDANCE_ADJUSTMENT',
   'ATTENDANCE_PERIOD',
+  // WF-TIME-01c
+  'LEAVE_REQUEST',
+  'OVERTIME_REQUEST',
 ] as const;
 export type WorkforceAuditEntity = (typeof WORKFORCE_AUDIT_ENTITIES)[number];
 

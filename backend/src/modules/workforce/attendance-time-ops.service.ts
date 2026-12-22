@@ -45,6 +45,13 @@ import {
   WorkforceAuditEntity,
 } from './schemas/workforce.schema';
 import {
+  HalfDay,
+  LeaveRequest,
+  OvertimeRequest,
+  RequestStatus,
+} from './schemas/leave.schema';
+import { leaveDaysWithin, periodBounds } from './leave-days';
+import {
   compareToShift,
   graceMinutesFromEnv,
   nextVnDate,
@@ -99,6 +106,10 @@ export class AttendanceTimeOpsService {
     private readonly adjustments: Model<AttendanceAdjustment>,
     @InjectModel(AttendancePeriodLock.name)
     private readonly periods: Model<AttendancePeriodLock>,
+    @InjectModel(LeaveRequest.name)
+    private readonly leaves: Model<LeaveRequest>,
+    @InjectModel(OvertimeRequest.name)
+    private readonly overtimes: Model<OvertimeRequest>,
   ) {}
 
   protected now(): Date {
@@ -463,26 +474,63 @@ export class AttendanceTimeOpsService {
     this.range(from, to);
     const now = this.now();
     const grace = this.graceMinutes();
-    const [assignmentRows, recordRows] = await Promise.all([
-      this.assignments
-        .find({
-          employee: employeeId,
-          workDate: { $gte: previousVnDate(from), $lte: to },
-        })
-        .populate('shift')
-        .lean()
-        .exec(),
-      // Next day too: an overnight shift's late clock-in may fall after midnight.
-      this.records
-        .find({
-          employee: employeeId,
-          status: { $in: COUNTED },
-          workDate: { $gte: from, $lte: nextVnDate(to) },
-        })
-        .sort({ clockInAt: 1 })
-        .lean()
-        .exec(),
-    ]);
+    const today = vnWorkDate(now);
+    const [assignmentRows, recordRows, leaveRows, overtimeRows] =
+      await Promise.all([
+        this.assignments
+          .find({
+            employee: employeeId,
+            workDate: { $gte: previousVnDate(from), $lte: to },
+          })
+          .populate('shift')
+          .lean()
+          .exec(),
+        // Next day too: an overnight shift's late clock-in may fall after midnight.
+        this.records
+          .find({
+            employee: employeeId,
+            status: { $in: COUNTED },
+            workDate: { $gte: from, $lte: nextVnDate(to) },
+          })
+          .sort({ clockInAt: 1 })
+          .lean()
+          .exec(),
+        // WF-TIME-01c: only APPROVED requests affect the timesheet.
+        this.leaves
+          .find({
+            employee: employeeId,
+            status: RequestStatus.APPROVED,
+            fromDate: { $lte: to },
+            toDate: { $gte: from },
+          })
+          .lean()
+          .exec(),
+        this.overtimes
+          .find({
+            employee: employeeId,
+            status: RequestStatus.APPROVED,
+            workDate: { $gte: from, $lte: to },
+          })
+          .lean()
+          .exec(),
+      ]);
+    const leaveOn = new Map<
+      string,
+      { _id: Types.ObjectId; type: string; halfDay: HalfDay | null }[]
+    >();
+    for (const l of leaveRows)
+      for (
+        let d = l.fromDate > from ? l.fromDate : from;
+        d <= l.toDate && d <= to;
+        d = nextVnDate(d)
+      ) {
+        const list = leaveOn.get(d) ?? [];
+        list.push({ _id: l._id, type: l.type, halfDay: l.halfDay ?? null });
+        leaveOn.set(d, list);
+      }
+    const overtimeOn = new Map<string, number>();
+    for (const o of overtimeRows)
+      overtimeOn.set(o.workDate, (overtimeOn.get(o.workDate) ?? 0) + o.minutes);
     const shiftOn = new Map<string, Lean<ShiftDefinition>>();
     for (const a of assignmentRows) {
       const s = a.shift as unknown as Lean<ShiftDefinition> | null;
@@ -523,12 +571,29 @@ export class AttendanceTimeOpsService {
       missingClockOutCount: 0,
       scheduledDays: 0,
       workedDays: 0,
+      leaveDays: 0,
+      leaveDaysByType: {} as Record<string, number>,
+      overtimeMinutes: 0,
+      absentDays: 0,
     };
+    for (const l of leaveRows) {
+      const n = leaveDaysWithin(l, from, to);
+      totals.leaveDays += n;
+      totals.leaveDaysByType[l.type] =
+        (totals.leaveDaysByType[l.type] ?? 0) + n;
+    }
     for (let day = from; day <= to; day = nextVnDate(day)) {
       const shift = shiftOn.get(day) ?? null;
       const window = windowOn(day);
       const records = byDay.get(day) ?? [];
-      if (!shift && !records.length) continue;
+      const leave = leaveOn.get(day) ?? [];
+      const overtimeMinutes = overtimeOn.get(day) ?? 0;
+      if (!shift && !records.length && !leave.length && !overtimeMinutes)
+        continue;
+      // Scheduled, past, nothing recorded and no approved leave (any half).
+      const absent = !!shift && !records.length && !leave.length && day < today;
+      if (absent) totals.absentDays += 1;
+      totals.overtimeMinutes += overtimeMinutes;
       if (shift) totals.scheduledDays += 1;
       if (records.length) totals.workedDays += 1;
 
@@ -595,6 +660,9 @@ export class AttendanceTimeOpsService {
         earlyLeaveMinutes,
         missingClockOut: missing > 0,
         inProgress,
+        leave,
+        overtimeMinutes,
+        absent,
       });
     }
     return {
@@ -607,11 +675,15 @@ export class AttendanceTimeOpsService {
       definition:
         'Phút làm = tổng (giờ ra − giờ vào) của các lượt không bị từ chối, chưa trừ giờ nghỉ. ' +
         'Đi muộn = lượt vào đầu tiên so với giờ bắt đầu ca; về sớm = lượt ra cuối cùng so với giờ kết thúc ca. ' +
-        'Ca qua đêm tính theo ngày bắt đầu ca (giờ Việt Nam).',
+        'Ca qua đêm tính theo ngày bắt đầu ca (giờ Việt Nam). ' +
+        'Nghỉ phép và tăng ca chỉ tính đơn ĐÃ DUYỆT; ngày nghỉ tính theo ngày lịch, nửa ngày = 0,5. ' +
+        'Vắng = ngày đã qua có ca, không có lượt chấm công và không có đơn nghỉ đã duyệt.',
       limitations: [
         'Chỉ báo số phút; KHÔNG áp dụng khấu trừ, phạt hay tính lương.',
         `Số phút cho phép (grace) = ${grace} lấy từ cấu hình WF_TIME_GRACE_MINUTES, CHƯA được chủ cửa hàng phê duyệt.`,
         'Giờ nghỉ của ca chỉ hiển thị, chưa trừ vào phút làm.',
+        'Phút tăng ca là số phút đã duyệt trên đơn, không đối chiếu với giờ chấm công; KHÔNG có hệ số/đơn giá.',
+        'Không có quỹ phép/định mức: số ngày nghỉ chỉ là số đã duyệt, không phải số còn lại.',
       ],
     };
   }
@@ -964,6 +1036,29 @@ export class AttendanceTimeOpsService {
             `Còn ${pending} yêu cầu điều chỉnh chờ duyệt trong kỳ ${period}`,
           );
       }
+      // WF-TIME-01c: pending leave/overtime would otherwise be stuck in a locked period.
+      const { first, last } = periodBounds(period);
+      const [pendingLeave, pendingOvertime] = await Promise.all([
+        this.leaves
+          .countDocuments({
+            status: RequestStatus.REQUESTED,
+            fromDate: { $lte: last },
+            toDate: { $gte: first },
+          })
+          .session(session)
+          .exec(),
+        this.overtimes
+          .countDocuments({
+            status: RequestStatus.REQUESTED,
+            ...inPeriod,
+          })
+          .session(session)
+          .exec(),
+      ]);
+      if (pendingLeave + pendingOvertime > 0)
+        throw new ConflictException(
+          `Còn ${pendingLeave} đơn nghỉ và ${pendingOvertime} đơn tăng ca chờ duyệt trong kỳ ${period}`,
+        );
       return this.setLock(session, current, true, actorId, reason);
     });
   }

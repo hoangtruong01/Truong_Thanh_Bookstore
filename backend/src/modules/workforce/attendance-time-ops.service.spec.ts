@@ -33,6 +33,12 @@ import {
   ShiftAssignment,
   ShiftDefinition,
 } from './schemas/shift.schema';
+import {
+  HalfDay,
+  LeaveRequest,
+  OvertimeRequest,
+  RequestStatus,
+} from './schemas/leave.schema';
 
 const query = (value: unknown) => ({
   select: jest.fn().mockReturnThis(),
@@ -143,6 +149,8 @@ describe('WF-TIME-01b: shifts, timesheet, adjustments, period lock', () => {
   let assignments: ReturnType<typeof model>;
   let adjustments: ReturnType<typeof model>;
   let periods: ReturnType<typeof model>;
+  let leaves: ReturnType<typeof model>;
+  let overtimes: ReturnType<typeof model>;
 
   const created = (doc: object) => [
     { ...doc, _id: new Types.ObjectId(), toObject: () => ({ ...doc }) },
@@ -157,6 +165,12 @@ describe('WF-TIME-01b: shifts, timesheet, adjustments, period lock', () => {
     assignments = model();
     adjustments = model();
     periods = model();
+    leaves = model();
+    overtimes = model();
+    leaves.find.mockReturnValue(query([]));
+    leaves.countDocuments.mockReturnValue(query(0));
+    overtimes.find.mockReturnValue(query([]));
+    overtimes.countDocuments.mockReturnValue(query(0));
     connection.transaction.mockImplementation((work: (s: unknown) => unknown) =>
       work(session),
     );
@@ -207,6 +221,8 @@ describe('WF-TIME-01b: shifts, timesheet, adjustments, period lock', () => {
           provide: getModelToken(AttendancePeriodLock.name),
           useValue: periods,
         },
+        { provide: getModelToken(LeaveRequest.name), useValue: leaves },
+        { provide: getModelToken(OvertimeRequest.name), useValue: overtimes },
       ],
     }).compile();
     service = module.get(AttendanceTimeOpsService);
@@ -541,6 +557,116 @@ describe('WF-TIME-01b: shifts, timesheet, adjustments, period lock', () => {
     });
   });
 
+  describe('timesheet with leave and overtime (WF-TIME-01c)', () => {
+    const scheduled = (dates: string[]) =>
+      assignments.find.mockReturnValue(
+        query(
+          dates.map((workDate) => ({
+            employee: employeeId,
+            workDate,
+            shift: dayShift,
+          })),
+        ),
+      );
+
+    it('approved leave day without a record is not absent; a plain missed day is', async () => {
+      scheduled(['2026-12-18', '2026-12-19']);
+      leaves.find.mockReturnValue(
+        query([
+          {
+            _id: new Types.ObjectId(),
+            type: 'SICK',
+            fromDate: '2026-12-19',
+            toDate: '2026-12-19',
+            halfDay: null,
+            status: RequestStatus.APPROVED,
+          },
+        ]),
+      );
+      const res: any = await service.timesheet(
+        String(employeeId),
+        '2026-12-18',
+        '2026-12-19',
+        admin,
+      );
+      const [d18, d19] = res.days;
+      expect(d18).toMatchObject({ date: '2026-12-18', absent: true });
+      expect(d19).toMatchObject({ date: '2026-12-19', absent: false });
+      expect(d19.leave).toEqual([
+        expect.objectContaining({ type: 'SICK', halfDay: null }),
+      ]);
+      expect(res.totals).toMatchObject({
+        absentDays: 1,
+        leaveDays: 1,
+        leaveDaysByType: { SICK: 1 },
+      });
+      // Only APPROVED requests are read.
+      expect(leaves.find).toHaveBeenCalledWith(
+        expect.objectContaining({ status: RequestStatus.APPROVED }),
+      );
+      expect(res.limitations.join(' ')).toContain('Không có quỹ phép');
+    });
+
+    it('today and future scheduled days are never absent', async () => {
+      scheduled(['2026-12-22', '2026-12-23']);
+      const res: any = await service.timesheet(
+        String(employeeId),
+        '2026-12-22',
+        '2026-12-23',
+        admin,
+      );
+      expect(res.days.map((d: any) => d.absent)).toEqual([false, false]);
+      expect(res.totals.absentDays).toBe(0);
+    });
+
+    it('half-day leave counts 0.5; leave is clipped to the range; approved OT minutes per day', async () => {
+      leaves.find.mockReturnValue(
+        query([
+          {
+            _id: new Types.ObjectId(),
+            type: 'ANNUAL',
+            fromDate: '2026-12-10',
+            toDate: '2026-12-10',
+            halfDay: HalfDay.AM,
+          },
+          {
+            _id: new Types.ObjectId(),
+            type: 'ANNUAL',
+            fromDate: '2026-11-28',
+            toDate: '2026-12-02',
+            halfDay: null,
+          },
+        ]),
+      );
+      overtimes.find.mockReturnValue(
+        query([
+          { workDate: '2026-12-05', minutes: 90 },
+          { workDate: '2026-12-05', minutes: 30 },
+        ]),
+      );
+      const res: any = await service.timesheet(
+        String(employeeId),
+        '2026-12-01',
+        '2026-12-10',
+        admin,
+      );
+      expect(res.totals).toMatchObject({
+        leaveDays: 2.5,
+        leaveDaysByType: { ANNUAL: 2.5 },
+        overtimeMinutes: 120,
+      });
+      const byDate = Object.fromEntries(res.days.map((d: any) => [d.date, d]));
+      expect(Object.keys(byDate).sort()).toEqual([
+        '2026-12-01',
+        '2026-12-02',
+        '2026-12-05',
+        '2026-12-10',
+      ]);
+      expect(byDate['2026-12-05'].overtimeMinutes).toBe(120);
+      expect(byDate['2026-12-10'].leave[0].halfDay).toBe(HalfDay.AM);
+    });
+  });
+
   describe('adjustments', () => {
     const request = {
       clockInAt: '2026-12-21T08:00:00+07:00',
@@ -803,6 +929,30 @@ describe('WF-TIME-01b: shifts, timesheet, adjustments, period lock', () => {
       await expect(
         service.lockPeriod('2026-12', 'Chốt kỳ', admin),
       ).rejects.toThrow('yêu cầu điều chỉnh chờ duyệt');
+    });
+
+    it('lock with pending leave or overtime requests in the period -> 409', async () => {
+      leaves.countDocuments.mockReturnValue(query(1));
+      await expect(
+        service.lockPeriod('2026-11', 'Chốt kỳ', admin),
+      ).rejects.toThrow('1 đơn nghỉ và 0 đơn tăng ca');
+      expect(leaves.countDocuments).toHaveBeenCalledWith({
+        status: RequestStatus.REQUESTED,
+        fromDate: { $lte: '2026-11-31' },
+        toDate: { $gte: '2026-11-01' },
+      });
+      leaves.countDocuments.mockReturnValue(query(0));
+      overtimes.countDocuments.mockReturnValue(query(2));
+      await expect(
+        service.lockPeriod('2026-11', 'Chốt kỳ', admin),
+      ).rejects.toThrow('0 đơn nghỉ và 2 đơn tăng ca');
+      expect(periods.findOneAndUpdate).not.toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          $set: expect.objectContaining({ locked: true }),
+        }),
+        expect.anything(),
+      );
     });
 
     it('lock: future period rejected, already-locked 409, success audited with CAS', async () => {
