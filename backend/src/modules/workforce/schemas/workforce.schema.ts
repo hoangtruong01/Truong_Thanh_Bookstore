@@ -113,6 +113,11 @@ export const WORKFORCE_AUDIT_ENTITIES = [
   'EMPLOYEE',
   'ATTRIBUTION',
   'ATTENDANCE',
+  // WF-TIME-01b
+  'SHIFT',
+  'SHIFT_ASSIGNMENT',
+  'ATTENDANCE_ADJUSTMENT',
+  'ATTENDANCE_PERIOD',
 ] as const;
 export type WorkforceAuditEntity = (typeof WORKFORCE_AUDIT_ENTITIES)[number];
 

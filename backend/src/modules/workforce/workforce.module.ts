@@ -15,16 +15,35 @@ import {
   AttendanceRecord,
   AttendanceRecordSchema,
 } from './schemas/attendance.schema';
+import {
+  AttendanceAdjustment,
+  AttendanceAdjustmentSchema,
+  AttendancePeriodLock,
+  AttendancePeriodLockSchema,
+  ShiftAssignment,
+  ShiftAssignmentSchema,
+  ShiftDefinition,
+  ShiftDefinitionSchema,
+} from './schemas/shift.schema';
 import { WorkforceController } from './workforce.controller';
 import { WorkforceService } from './workforce.service';
 import { AttendanceController } from './attendance.controller';
 import { AttendanceService } from './attendance.service';
+import {
+  AttendanceTimeOpsController,
+  ShiftController,
+} from './attendance-time-ops.controller';
+import { AttendanceTimeOpsService } from './attendance-time-ops.service';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: Employee.name, schema: EmployeeSchema },
       { name: AttendanceRecord.name, schema: AttendanceRecordSchema },
+      { name: ShiftDefinition.name, schema: ShiftDefinitionSchema },
+      { name: ShiftAssignment.name, schema: ShiftAssignmentSchema },
+      { name: AttendanceAdjustment.name, schema: AttendanceAdjustmentSchema },
+      { name: AttendancePeriodLock.name, schema: AttendancePeriodLockSchema },
       { name: SalesAttribution.name, schema: SalesAttributionSchema },
       { name: WorkforceAudit.name, schema: WorkforceAuditSchema },
       { name: User.name, schema: UserSchema },
@@ -32,8 +51,13 @@ import { AttendanceService } from './attendance.service';
       { name: POSOrder.name, schema: POSOrderSchema },
     ]),
   ],
-  controllers: [WorkforceController, AttendanceController],
-  providers: [WorkforceService, AttendanceService],
+  controllers: [
+    WorkforceController,
+    AttendanceController,
+    AttendanceTimeOpsController,
+    ShiftController,
+  ],
+  providers: [WorkforceService, AttendanceService, AttendanceTimeOpsService],
   exports: [WorkforceService],
 })
 export class WorkforceModule {}

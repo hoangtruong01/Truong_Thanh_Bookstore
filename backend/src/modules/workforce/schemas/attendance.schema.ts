@@ -12,6 +12,15 @@ export enum AttendanceStatus {
   SUBMITTED = 'SUBMITTED',
   APPROVED = 'APPROVED',
   REJECTED = 'REJECTED',
+  // WF-TIME-01b: times corrected through an approved adjustment request.
+  ADJUSTED = 'ADJUSTED',
+}
+
+/** Clock times before the first approved adjustment (never overwritten). */
+export interface AttendanceOriginalTimes {
+  clockInAt: Date;
+  clockOutAt: Date | null;
+  workDate: string;
 }
 
 /**
@@ -47,6 +56,10 @@ export class AttendanceRecord {
 
   @Prop({ type: Date, default: null })
   reviewedAt: Date | null;
+
+  // WF-TIME-01b: first values before any approved adjustment; null if never adjusted.
+  @Prop({ type: SchemaTypes.Mixed, default: null })
+  original: AttendanceOriginalTimes | null;
 
   @Prop({ required: true, default: 1 })
   revision: number;

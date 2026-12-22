@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, Model, Types } from 'mongoose';
@@ -33,6 +34,11 @@ import {
   EmploymentStatus,
   WorkforceAudit,
 } from './schemas/workforce.schema';
+import {
+  AttendancePeriodLock,
+  AttendancePeriodLockSchema,
+} from './schemas/shift.schema';
+import { assertPeriodsOpen } from './attendance-period';
 import type { WorkforceActor } from './workforce.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -53,7 +59,23 @@ export class AttendanceService {
     private readonly records: Model<AttendanceRecord>,
     @InjectModel(WorkforceAudit.name)
     private readonly audits: Model<WorkforceAudit>,
+    // WF-TIME-01b: locked months reject every attendance write (409).
+    // Optional only for direct construction (older callers/tests); see `periods`.
+    @Optional()
+    @InjectModel(AttendancePeriodLock.name)
+    private readonly periodModel?: Model<AttendancePeriodLock>,
   ) {}
+
+  /** Never skipped: without an injected model the same connection's model is used. */
+  private get periods(): Model<AttendancePeriodLock> {
+    if (this.periodModel) return this.periodModel;
+    const name = AttendancePeriodLock.name;
+    return (this.connection.models?.[name] ??
+      this.connection.model(
+        name,
+        AttendancePeriodLockSchema,
+      )) as Model<AttendancePeriodLock>;
+  }
 
   /** Server clock; overridable in tests. Client-supplied times are never used for self clock-in/out. */
   protected now(): Date {
@@ -212,6 +234,7 @@ export class AttendanceService {
         throw new BadRequestException(
           'Ngày chấm công nằm ngoài thời gian làm việc',
         );
+      await assertPeriodsOpen(this.periods, session, [workDate]);
       const [record] = await this.records.create(
         [
           {
@@ -262,6 +285,7 @@ export class AttendanceService {
           'Lượt chấm công đã quá 24 giờ; liên hệ quản trị viên để nhập thủ công',
         );
       validateInterval(new Date(before.clockInAt), now);
+      await assertPeriodsOpen(this.periods, session, [before.workDate]);
       const set: Record<string, unknown> = {
         clockOutAt: now,
         status: AttendanceStatus.SUBMITTED,
@@ -347,6 +371,7 @@ export class AttendanceService {
         throw new BadRequestException(
           'Ngày chấm công nằm ngoài thời gian làm việc của nhân viên',
         );
+      await assertPeriodsOpen(this.periods, session, [workDate]);
       // Serialise manual entries per employee: two concurrent transactions that both
       // write this employee document get a WriteConflict, so the retried one sees the
       // other's record in the overlap check below (inserts alone would not conflict).
@@ -448,6 +473,7 @@ export class AttendanceService {
         actor.role !== UserRole.SUPER_ADMIN
       )
         throw new ForbiddenException('Không được tự duyệt chấm công của mình');
+      await assertPeriodsOpen(this.periods, session, [before.workDate]);
       const updated = await this.records
         .findOneAndUpdate(
           {

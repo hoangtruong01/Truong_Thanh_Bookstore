@@ -25,6 +25,7 @@ import {
   AttendanceSource,
   AttendanceStatus,
 } from './schemas/attendance.schema';
+import { AttendancePeriodLock } from './schemas/shift.schema';
 import {
   CreateManualAttendanceDto,
   MyAttendanceQueryDto,
@@ -99,6 +100,10 @@ describe('Attendance (WF-TIME-01a) invariants', () => {
     countDocuments: jest.fn(),
   };
   const session = { marker: 'transaction-session' };
+  // WF-TIME-01b: open period by default.
+  const periods = {
+    findOneAndUpdate: jest.fn(),
+  };
   const connection = { transaction: jest.fn() };
   const manual = (): CreateManualAttendanceDto => ({
     employeeId: employeeId.toString(),
@@ -140,6 +145,7 @@ describe('Attendance (WF-TIME-01a) invariants', () => {
       ],
     );
     audits.create.mockResolvedValue([]);
+    periods.findOneAndUpdate.mockReturnValue(query({ locked: false }));
     audits.find.mockReturnValue(query([]));
     audits.countDocuments.mockReturnValue(query(0));
     const module = await Test.createTestingModule({
@@ -149,6 +155,10 @@ describe('Attendance (WF-TIME-01a) invariants', () => {
         { provide: getModelToken(Employee.name), useValue: employees },
         { provide: getModelToken(AttendanceRecord.name), useValue: records },
         { provide: getModelToken(WorkforceAudit.name), useValue: audits },
+        {
+          provide: getModelToken(AttendancePeriodLock.name),
+          useValue: periods,
+        },
       ],
     }).compile();
     service = module.get(AttendanceService);
