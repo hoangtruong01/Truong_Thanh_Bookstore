@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { OrderStatus, UserRole } from '../../common/enums';
 import { OrderLifecycleService } from './services/order-lifecycle.service';

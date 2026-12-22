@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return */
 /**
  * Integration test trên MongoDB replica set thật (CI: job backend-ci dựng mongo:7 rs0).
  * Bằng chứng cho các bản sửa đã TESTED bằng unit/mock:

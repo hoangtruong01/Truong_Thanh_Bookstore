@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return */
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
@@ -6,11 +7,7 @@ import { StockAudit, StockAuditStatus } from './schemas/stock-audit.schema';
 import { Product } from '../products/schemas/product.schema';
 import { Inventory } from '../inventory/schemas/inventory.schema';
 import { InventoryService } from '../inventory/inventory.service';
-import {
-  ConflictException,
-  BadRequestException,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 
 describe('StockAuditsService (ERP-04)', () => {
   let service: StockAuditsService;

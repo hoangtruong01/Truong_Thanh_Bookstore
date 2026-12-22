@@ -351,7 +351,12 @@ export class SalesChannelsService {
       }
 
       const items = dto.payload.items || [];
-      const orderItems: any[] = [];
+      const orderItems: Array<{
+        product: Types.ObjectId;
+        name: string;
+        price: number;
+        quantity: number;
+      }> = [];
 
       for (const item of items) {
         const externalSkuId = item.externalSkuId || item.skuId;

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return */
 import { Test, TestingModule } from '@nestjs/testing';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { BadRequestException } from '@nestjs/common';
@@ -14,10 +15,7 @@ import {
   MappingSyncStatus,
 } from './schemas/channel-sku-mapping.schema';
 import { ChannelWebhookInbox } from './schemas/channel-webhook-inbox.schema';
-import {
-  ChannelException,
-  ChannelExceptionType,
-} from './schemas/channel-exception.schema';
+import { ChannelException } from './schemas/channel-exception.schema';
 import {
   ChannelSettlement,
   SettlementStatus,
@@ -25,7 +23,7 @@ import {
 import { Order, OrderSchema } from '../orders/schemas/order.schema';
 import { OrderInventoryService } from '../orders/services/order-inventory.service';
 import { ProductsService } from '../products/products.service';
-import { OrderSource, OrderStatus, PaymentMethod } from '../../common/enums';
+import { OrderStatus, PaymentMethod } from '../../common/enums';
 
 describe('SalesChannelsService (Release R3 — Channel Pilot)', () => {
   let service: SalesChannelsService;

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-member-access */
 import { InventoryTransactionType as T } from '../../common/enums';
 import {
   WAREHOUSE_ONLY_LEDGER_NOR,
