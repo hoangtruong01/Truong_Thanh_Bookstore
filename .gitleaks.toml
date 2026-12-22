@@ -19,4 +19,8 @@ regexes = [
   '''super-secret-production-jwt-at-least-32-chars-ok''',
   '''test-vnpay-secret-key-12345''',
   '''test-momo-secret-key-12345''',
+  # Dummy idempotency keys in debt-reminder unit tests (not secrets)
+  '''key-0123456789abcdef''',
+  '''key-other-123456789''',
+  '''drs_abcdefabcdef1234''',
 ]
