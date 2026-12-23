@@ -13,6 +13,12 @@ module.exports = {
   transform: {
     '^.+\\.(t|j)s$': 'ts-jest',
   },
+  // Production dùng htmlparser2 ≥12 (ESM-only, bản vá domutils GHSA-42h4-gpjh-8xhf…; Node ≥22.12 require() được ESM).
+  // Jest chạy với --experimental-vm-modules không nạp được gói ESM đó qua require() của sanitize-html,
+  // nên chỉ trong test trỏ sang bản CommonJS 10.1.0 (devDependency, không đóng gói lên production).
+  moduleNameMapper: {
+    '^htmlparser2$': require('path').join(__dirname, 'node_modules/htmlparser2-cjs-for-jest'),
+  },
   collectCoverageFrom: ['**/*.(t|j)s'],
   coverageDirectory: '../coverage',
   testEnvironment: 'node',
