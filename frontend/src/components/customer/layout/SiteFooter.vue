@@ -304,11 +304,11 @@
             Hỗ Trợ Khách Hàng
           </h3>
         </div>
-        <ul class="space-y-3.5 text-xs flex flex-col items-center md:items-start">
+        <ul class="space-y-3.5 max-lg:space-y-0 text-xs flex flex-col items-center md:items-start">
           <li>
             <router-link
               to="/info?tab=privacy"
-              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold"
+              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold max-lg:min-h-10"
             >
               <span class="w-1.5 h-1.5 rounded-full bg-[#dc2626] scale-0 group-hover:scale-100 transition-all duration-300 flex-shrink-0"></span>
               <span class="group-hover:translate-x-1.5 transition-transform duration-300">Chính sách bảo mật</span>
@@ -317,7 +317,7 @@
           <li>
             <router-link
               to="/info?tab=shipping"
-              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold"
+              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold max-lg:min-h-10"
             >
               <span class="w-1.5 h-1.5 rounded-full bg-[#dc2626] scale-0 group-hover:scale-100 transition-all duration-300 flex-shrink-0"></span>
               <span class="group-hover:translate-x-1.5 transition-transform duration-300">Chính sách giao hàng</span>
@@ -326,7 +326,7 @@
           <li>
             <router-link
               to="/info?tab=terms"
-              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold"
+              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold max-lg:min-h-10"
             >
               <span class="w-1.5 h-1.5 rounded-full bg-[#dc2626] scale-0 group-hover:scale-100 transition-all duration-300 flex-shrink-0"></span>
               <span class="group-hover:translate-x-1.5 transition-transform duration-300">Điều khoản dịch vụ</span>
@@ -335,7 +335,7 @@
           <li>
             <router-link
               to="/info?tab=contact"
-              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold"
+              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold max-lg:min-h-10"
             >
               <span class="w-1.5 h-1.5 rounded-full bg-[#dc2626] scale-0 group-hover:scale-100 transition-all duration-300 flex-shrink-0"></span>
               <span class="group-hover:translate-x-1.5 transition-transform duration-300">Liên hệ - Góp ý</span>
@@ -344,7 +344,7 @@
           <li>
             <router-link
               to="/info?tab=guide"
-              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold"
+              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold max-lg:min-h-10"
             >
               <span class="w-1.5 h-1.5 rounded-full bg-[#dc2626] scale-0 group-hover:scale-100 transition-all duration-300 flex-shrink-0"></span>
               <span class="group-hover:translate-x-1.5 transition-transform duration-300">Hướng dẫn đặt hàng</span>
@@ -384,11 +384,11 @@
             Combo Phổ Biến
           </h3>
         </div>
-        <ul class="space-y-3.5 text-xs flex flex-col items-center md:items-start">
+        <ul class="space-y-3.5 max-lg:space-y-0 text-xs flex flex-col items-center md:items-start">
           <li>
             <router-link
               to="/products?q=combo+bút"
-              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold"
+              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold max-lg:min-h-10"
             >
               <span class="w-1.5 h-1.5 rounded-full bg-[#dc2626] scale-0 group-hover:scale-100 transition-all duration-300 flex-shrink-0"></span>
               <span class="group-hover:translate-x-1.5 transition-transform duration-300">Combo Bút - Viết</span>
@@ -397,7 +397,7 @@
           <li>
             <router-link
               to="/products?q=combo+học+sinh"
-              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold"
+              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold max-lg:min-h-10"
             >
               <span class="w-1.5 h-1.5 rounded-full bg-[#dc2626] scale-0 group-hover:scale-100 transition-all duration-300 flex-shrink-0"></span>
               <span class="group-hover:translate-x-1.5 transition-transform duration-300">Combo Học Sinh</span>
@@ -406,7 +406,7 @@
           <li>
             <router-link
               to="/products?q=combo+văn+phòng"
-              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold"
+              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold max-lg:min-h-10"
             >
               <span class="w-1.5 h-1.5 rounded-full bg-[#dc2626] scale-0 group-hover:scale-100 transition-all duration-300 flex-shrink-0"></span>
               <span class="group-hover:translate-x-1.5 transition-transform duration-300">Combo Văn Phòng</span>
@@ -415,7 +415,7 @@
           <li>
             <router-link
               to="/products?q=combo+sổ"
-              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold"
+              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold max-lg:min-h-10"
             >
               <span class="w-1.5 h-1.5 rounded-full bg-[#dc2626] scale-0 group-hover:scale-100 transition-all duration-300 flex-shrink-0"></span>
               <span class="group-hover:translate-x-1.5 transition-transform duration-300">Combo Sổ - Tập - Giấy</span>
@@ -424,7 +424,7 @@
           <li>
             <router-link
               to="/products?q=combo+quà+tặng"
-              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold"
+              class="group flex items-center gap-2 text-slate-400 hover:text-white transition-all duration-300 font-bold max-lg:min-h-10"
             >
               <span class="w-1.5 h-1.5 rounded-full bg-[#dc2626] scale-0 group-hover:scale-100 transition-all duration-300 flex-shrink-0"></span>
               <span class="group-hover:translate-x-1.5 transition-transform duration-300">Combo Quà Tặng</span>
@@ -462,7 +462,7 @@
             <span class="text-slate-500 font-bold uppercase tracking-wider text-[10px]">Email</span>
             <a
               href="mailto:giaoductruongthanh@gmail.com"
-              class="text-slate-300 hover:text-white transition-colors font-bold text-xs"
+              class="text-slate-300 hover:text-white transition-colors font-bold text-xs max-lg:inline-flex max-lg:items-center max-lg:min-h-10"
             >
               giaoductruongthanh@gmail.com
             </a>
@@ -471,7 +471,7 @@
             <span class="text-slate-500 font-bold uppercase tracking-wider text-[10px]">Hotline</span>
             <a
               href="tel:0982938316"
-              class="text-white hover:text-[#dc2626] transition-colors font-black text-sm tracking-wide"
+              class="text-white hover:text-[#dc2626] transition-colors font-black text-sm tracking-wide max-lg:inline-flex max-lg:items-center max-lg:min-h-10"
             >
               0982938316
             </a>

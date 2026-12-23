@@ -1,6 +1,18 @@
 <template>
   <!-- Meta and Actions -->
   <div class="space-y-6">
+    <!-- Phones: price + the same add-to-cart / buy-now actions pinned to the bottom.
+         First child on purpose: hidden from md, it must not change the space-y margins of the panel. -->
+    <StickyBuyBar
+      :price="hasRealDiscount ? product.discountPrice : product.price"
+      :original-price="hasRealDiscount ? product.price : null"
+      :out-of-stock="product.stock === 0"
+      :adding="isAddingToCart"
+      :buying="isBuyingNow"
+      :buy-label="buyNowLabel"
+      @add="addToCart()"
+      @buy="buyNow()"
+    />
     <div class="space-y-2">
       <div class="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-400 uppercase tracking-wider">
         <span>Thương hiệu: {{ product.brand || 'Khác' }}</span>
@@ -134,7 +146,7 @@
           <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
           <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
         </svg>
-        <span>{{ isBuyingNow ? 'Đang xử lý...' : (categoryDetail && categoryDetail.comboPrice ? 'Mua trọn bộ Combo' : 'Mua ngay') }}</span>
+        <span>{{ isBuyingNow ? 'Đang xử lý...' : buyNowLabel }}</span>
       </button>
     </div>
 
@@ -237,6 +249,7 @@ import { productService } from '@/services/product.service'
 import { formatCurrency, getDiscountPercent } from '@/utils/helpers'
 import type { Product, Category } from '@/types'
 import ComboBundle from './ComboBundle.vue'
+import StickyBuyBar from './StickyBuyBar.vue'
 import type { PolicyKey } from './PolicyModal.vue'
 
 const props = defineProps<{
@@ -280,6 +293,10 @@ const toast = useToast()
 
 const hasRealDiscount = computed(
   () => props.product.discountPrice > 0 && props.product.discountPrice < props.product.price,
+)
+
+const buyNowLabel = computed(() =>
+  props.categoryDetail && props.categoryDetail.comboPrice ? 'Mua trọn bộ Combo' : 'Mua ngay',
 )
 
 // ─── Quantity ───────────────────────────────────────────────────────────────

@@ -168,13 +168,15 @@
         </button>
 
         <!-- Dots indicators -->
-        <div v-if="dealPages.length > 1" class="flex justify-center gap-2 mt-6">
+        <!-- Below lg each dot gets a 34px tall hit area (bg-clip-content keeps the dot itself the same size) -->
+        <div v-if="dealPages.length > 1" class="flex justify-center gap-2 mt-6 max-lg:gap-0 max-lg:mt-3 max-lg:-mb-3">
           <button
             v-for="(_, idx) in dealPages"
             :key="idx"
-            class="h-2.5 rounded-full transition-all duration-300 cursor-pointer"
+            class="h-2.5 rounded-full transition-all duration-300 cursor-pointer max-lg:box-content max-lg:py-3 max-lg:px-3 max-lg:bg-clip-content"
             :class="currentPageIndex === idx ? 'bg-[#dc2626] w-8' : 'bg-slate-300 w-2.5 hover:bg-slate-400'"
             :aria-label="'Trang ' + (idx + 1)"
+            :aria-current="currentPageIndex === idx ? 'true' : undefined"
             @click="setPage(idx)"
           ></button>
         </div>

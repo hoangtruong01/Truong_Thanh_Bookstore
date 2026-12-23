@@ -2,7 +2,7 @@
   <div
     v-if="open"
     data-testid="mobile-drawer"
-    class="md:hidden bg-white border-t border-slate-100 px-4 py-4 space-y-4 shadow-sm max-h-[calc(100vh-8rem)] overflow-y-auto"
+    class="lg:hidden bg-white border-t border-slate-100 px-4 py-4 space-y-4 shadow-sm max-h-[calc(100vh-8rem)] overflow-y-auto"
   >
     <!-- Category List for mobile -->
     <div class="space-y-2">

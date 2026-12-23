@@ -1,5 +1,5 @@
 <template>
-  <div class="fixed bottom-6 right-6 z-50 font-sans">
+  <div class="fixed right-6 z-50 font-sans" :class="OFFSET_CLASS[offset]" data-testid="chat-widget">
     <!-- Chat Button -->
     <button
       v-if="!isOpen"
@@ -123,9 +123,21 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { getStoreInfo, type StoreInfo } from '@/services/store-info.service'
 import { formatCurrency } from '@/utils/helpers'
+
+/**
+ * `tab-bar` / `buy-bar`: on phones (below md) a bar is pinned to the bottom of the screen,
+ * so the button sits above it instead of covering it.
+ */
+const props = withDefaults(defineProps<{ offset?: 'none' | 'tab-bar' | 'buy-bar' }>(), { offset: 'none' })
+const offset = computed(() => props.offset)
+const OFFSET_CLASS: Record<'none' | 'tab-bar' | 'buy-bar', string> = {
+  none: 'bottom-6',
+  'tab-bar': 'bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-6',
+  'buy-bar': 'bottom-[calc(6rem+env(safe-area-inset-bottom))] md:bottom-6',
+}
 
 const isOpen = ref(false)
 const inputText = ref('')

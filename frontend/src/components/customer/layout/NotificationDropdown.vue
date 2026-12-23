@@ -1,7 +1,7 @@
 <template>
   <div id="customer-notification-dropdown-container" ref="containerRef" class="relative hidden md:block">
     <button
-      class="relative text-slate-700 hover:text-[#dc2626] transition-colors cursor-pointer p-1"
+      class="relative text-slate-700 hover:text-[#dc2626] transition-colors cursor-pointer p-1 max-lg:w-11 max-lg:h-11 max-lg:flex max-lg:items-center max-lg:justify-center"
       title="Thông báo"
       aria-label="Thông báo"
       :aria-expanded="isOpen"

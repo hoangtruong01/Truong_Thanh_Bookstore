@@ -67,7 +67,7 @@ describe('SearchAutocomplete.vue', () => {
 
     const mobile = mountSearch('mobile')
     expect(mobile.find('input').attributes('placeholder')).toBe('Tìm kiếm sản phẩm...')
-    expect(mobile.classes()).toEqual(expect.arrayContaining(['block', 'md:hidden']))
+    expect(mobile.classes()).toEqual(expect.arrayContaining(['block', 'lg:hidden']))
   })
 
   it('shows popular searches and history when focused with an empty query', async () => {

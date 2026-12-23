@@ -174,16 +174,21 @@
           </a>
         </template>
         <template v-else>
+          <!-- The "MUA NGAY" link is stretched over the whole card (after:inset-0) so the card is the tap target. -->
           <div
             v-for="(promo, idx) in defaultBottomPromos"
             :key="idx"
             class="rounded-xl overflow-hidden relative cursor-pointer group aspect-[2.5/1] w-full h-full"
           >
             <div :class="promo.gradient" class="w-full h-full aspect-[2.5/1] flex items-center justify-between p-4 rounded-xl border border-slate-200/40">
-              <div class="space-y-1 text-left relative z-10">
+              <div class="space-y-1 text-left">
                 <span class="text-[10px] font-black uppercase tracking-wider" :class="promo.labelColor">{{ promo.label }}</span>
                 <h4 class="text-sm font-black text-slate-900 leading-tight">{{ promo.title }}</h4>
-                <router-link :to="promo.link" class="inline-block text-[10px] font-extrabold uppercase tracking-wider mt-1 hover:underline" :class="promo.ctaColor">
+                <router-link
+                  :to="promo.link"
+                  class="inline-block text-[10px] font-extrabold uppercase tracking-wider mt-1 hover:underline after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-[#dc2626]"
+                  :class="promo.ctaColor"
+                >
                   MUA NGAY →
                 </router-link>
               </div>

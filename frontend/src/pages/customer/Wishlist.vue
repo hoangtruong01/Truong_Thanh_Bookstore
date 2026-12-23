@@ -1,5 +1,7 @@
 <template>
   <div class="max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-8 py-8 min-h-[60vh]">
+    <AccountTabs class="mb-6" />
+
     <div class="flex items-center justify-between mb-8">
       <div>
         <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white">
@@ -62,6 +64,7 @@ import { useCartStore } from '@/stores/cart';
 import ProductCard from '@/components/ProductCard.vue';
 import SkeletonLoader from '@/components/SkeletonLoader.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import AccountTabs from '@/components/customer/account/AccountTabs.vue';
 import type { Product } from '@/types';
 import { useToast } from 'vue-toastification';
 

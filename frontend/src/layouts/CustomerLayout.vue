@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen flex flex-col bg-slate-50">
+  <div class="min-h-screen flex flex-col bg-slate-50" :class="BOTTOM_PADDING[bottomBar]">
     <SiteHeader
       :categories="allCategories"
       :is-dark-mode="isDarkMode"
@@ -19,8 +19,11 @@
     <!-- Profile Modal -->
     <ProfileModal :is-open="showProfile" @close="showProfile = false" />
 
-    <!-- FAQ Chatbot Widget -->
-    <ChatWidget />
+    <!-- Phones: bottom tab bar (pages with their own bottom bar hide it) -->
+    <BottomTabBar v-if="bottomBar === 'tab-bar'" />
+
+    <!-- FAQ Chatbot Widget (kept above whichever bottom bar is shown on phones) -->
+    <ChatWidget :offset="bottomBar" />
 
     <!-- Website Opening Entry Ad Popup -->
     <EntryAdPopup />
@@ -28,13 +31,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed, defineAsyncComponent } from "vue";
+import { ref, onMounted, onUnmounted, computed, defineAsyncComponent, provide } from "vue";
 import { useI18n } from "vue-i18n";
+import { useRoute } from "vue-router";
 import { categoryService } from "@/services/category.service";
 import type { Category } from "@/types";
 import ProfileModal from "@/components/ProfileModal.vue";
 import SiteHeader from "@/components/customer/layout/SiteHeader.vue";
 import SiteFooter from "@/components/customer/layout/SiteFooter.vue";
+import BottomTabBar from "@/components/customer/layout/BottomTabBar.vue";
+import { OPEN_PROFILE_KEY } from "@/components/customer/account/accountNav";
 
 // PERF: widget chat và popup quảng cáo không cần cho lần hiển thị đầu → tách chunk, tải sau.
 const ChatWidget = defineAsyncComponent(() => import("@/components/ChatWidget.vue"));
@@ -42,6 +48,28 @@ const EntryAdPopup = defineAsyncComponent(() => import("@/components/EntryAdPopu
 
 const showProfile = ref(false);
 const allCategories = ref<Category[]>([]);
+
+// Account tabs ("Thông tin") open the same profile modal as the header menu.
+provide(OPEN_PROFILE_KEY, () => {
+  showProfile.value = true;
+});
+
+// Phones (below md): which bar is pinned to the bottom. Product detail has its own buy bar,
+// checkout keeps the whole screen for the form.
+type BottomBar = "none" | "tab-bar" | "buy-bar";
+const route = useRoute();
+const bottomBar = computed<BottomBar>(() => {
+  const name = String(route.name ?? "");
+  if (name === "ProductDetail") return "buy-bar";
+  if (name === "Checkout") return "none";
+  return "tab-bar";
+});
+/** Reserve room below the footer so a pinned bar never covers content. */
+const BOTTOM_PADDING: Record<BottomBar, string> = {
+  none: "",
+  "tab-bar": "max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]",
+  "buy-bar": "max-md:pb-[calc(4.75rem+env(safe-area-inset-bottom))]",
+};
 
 // Locale
 const { locale } = useI18n();

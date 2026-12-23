@@ -1,17 +1,17 @@
 <template>
-  <aside class="w-full lg:w-72 flex-shrink-0 space-y-5">
+  <aside class="w-full lg:w-72 flex-shrink-0" :class="variant === 'sheet' ? '' : 'space-y-5'">
     <!-- Categories -->
     <!-- Categories Filter (TT-012 Multi-level Category Tree) -->
-    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+    <div :class="sectionClass">
       <h3 class="text-xs font-black text-slate-900 uppercase tracking-wider mb-3 flex items-center justify-between">
         <span>Danh mục sản phẩm</span>
         <span v-if="selectedCategory" class="text-[10px] font-bold text-[#dc2626] hover:underline cursor-pointer" @click="emit('select-category', '')">
           Xóa chọn
         </span>
       </h3>
-      <div class="space-y-1 max-h-80 overflow-y-auto pr-1">
+      <div class="space-y-1 max-h-80 overflow-y-auto pr-1 max-lg:max-h-none">
         <button
-          class="w-full text-left text-xs font-bold py-1.5 px-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-between"
+          class="w-full text-left text-xs font-bold py-1.5 px-2.5 max-lg:py-3 max-lg:text-sm rounded-xl transition-all cursor-pointer flex items-center justify-between"
           :class="[!selectedCategory ? 'bg-red-50 text-[#dc2626]' : 'text-slate-600 hover:bg-slate-50']"
           @click="emit('select-category', '')"
         >
@@ -20,7 +20,7 @@
         <div v-for="parent in parentCategories" :key="parent._id" class="space-y-0.5">
           <div class="flex items-center justify-between group rounded-xl hover:bg-slate-50 transition-all">
             <button
-              class="flex-1 text-left text-xs font-semibold py-1.5 px-2.5 rounded-xl cursor-pointer truncate"
+              class="flex-1 text-left text-xs font-semibold py-1.5 px-2.5 max-lg:py-3 max-lg:text-sm rounded-xl cursor-pointer truncate"
               :class="[selectedCategory === parent._id ? 'bg-red-50 text-[#dc2626] font-bold' : 'text-slate-700']"
               @click="emit('select-category', parent._id)"
             >
@@ -29,7 +29,7 @@
             <button
               v-if="getChildren(parent._id).length"
               type="button"
-              class="p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer text-xs"
+              class="p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer text-xs max-lg:w-11 max-lg:h-11 max-lg:flex max-lg:items-center max-lg:justify-center"
               :title="isBranchActive(parent._id) ? 'Thu gọn' : 'Mở rộng'"
               @click.stop="toggleCategoryExpand(parent._id)"
             >
@@ -42,7 +42,7 @@
             <div v-for="sub in getChildren(parent._id)" :key="sub._id" class="space-y-0.5">
               <div class="flex items-center justify-between group rounded-lg hover:bg-slate-50 transition-all">
                 <button
-                  class="flex-1 text-left text-[11px] font-medium py-1 px-2 rounded-lg cursor-pointer truncate"
+                  class="flex-1 text-left text-[11px] font-medium py-1 px-2 max-lg:py-2.5 max-lg:text-sm rounded-lg cursor-pointer truncate"
                   :class="[selectedCategory === sub._id ? 'bg-red-100/70 text-[#dc2626] font-bold' : 'text-slate-600 hover:text-slate-900']"
                   @click="emit('select-category', sub._id)"
                 >
@@ -51,7 +51,7 @@
                 <button
                   v-if="getChildren(sub._id).length"
                   type="button"
-                  class="p-1 text-slate-400 hover:text-slate-700 cursor-pointer text-[10px]"
+                  class="p-1 text-slate-400 hover:text-slate-700 cursor-pointer text-[10px] max-lg:w-11 max-lg:h-11 max-lg:flex max-lg:items-center max-lg:justify-center"
                   @click.stop="toggleCategoryExpand(sub._id)"
                 >
                   <span>{{ isBranchActive(sub._id) ? '▼' : '▶' }}</span>
@@ -63,7 +63,7 @@
                 <button
                   v-for="grand in getChildren(sub._id)"
                   :key="grand._id"
-                  class="w-full text-left text-[10.5px] py-1 px-1.5 rounded cursor-pointer truncate block"
+                  class="w-full text-left text-[10.5px] py-1 px-1.5 max-lg:py-2.5 max-lg:text-[13px] rounded cursor-pointer truncate block"
                   :class="[selectedCategory === grand._id ? 'text-[#dc2626] font-bold bg-red-50' : 'text-slate-500 hover:text-slate-800']"
                   @click="emit('select-category', grand._id)"
                 >
@@ -77,7 +77,7 @@
     </div>
 
     <!-- Product Type Filter (TT-028) -->
-    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+    <div :class="sectionClass">
       <h3 class="text-xs font-black text-slate-900 uppercase tracking-wider mb-3 flex items-center justify-between">
         <span>Loại sản phẩm</span>
         <span v-if="selectedProductType" class="text-[10px] font-bold text-[#dc2626] hover:underline cursor-pointer" @click="emit('select-product-type', '')">
@@ -87,7 +87,7 @@
       <div class="grid grid-cols-1 gap-1.5">
         <button
           type="button"
-          class="w-full text-left text-xs font-medium py-1.5 px-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-between"
+          class="w-full text-left text-xs font-medium py-1.5 px-2.5 max-lg:py-3 max-lg:text-sm rounded-xl transition-all cursor-pointer flex items-center justify-between"
           :class="!selectedProductType ? 'bg-red-50 text-[#dc2626] font-bold' : 'text-slate-600 hover:bg-slate-50'"
           @click="emit('select-product-type', '')"
         >
@@ -95,7 +95,7 @@
         </button>
         <button
           type="button"
-          class="w-full text-left text-xs font-medium py-1.5 px-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-between"
+          class="w-full text-left text-xs font-medium py-1.5 px-2.5 max-lg:py-3 max-lg:text-sm rounded-xl transition-all cursor-pointer flex items-center justify-between"
           :class="selectedProductType === 'BOOK' ? 'bg-red-50 text-[#dc2626] font-bold' : 'text-slate-600 hover:bg-slate-50'"
           @click="emit('select-product-type', 'BOOK')"
         >
@@ -103,7 +103,7 @@
         </button>
         <button
           type="button"
-          class="w-full text-left text-xs font-medium py-1.5 px-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-between"
+          class="w-full text-left text-xs font-medium py-1.5 px-2.5 max-lg:py-3 max-lg:text-sm rounded-xl transition-all cursor-pointer flex items-center justify-between"
           :class="selectedProductType === 'STATIONERY' ? 'bg-red-50 text-[#dc2626] font-bold' : 'text-slate-600 hover:bg-slate-50'"
           @click="emit('select-product-type', 'STATIONERY')"
         >
@@ -113,7 +113,7 @@
     </div>
 
     <!-- Dynamic Sub-Options Filter -->
-    <div v-if="activeSubOptions" class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs transition-all duration-300">
+    <div v-if="activeSubOptions" class="transition-all duration-300" :class="sectionClass">
       <h3 class="text-xs font-black text-slate-900 uppercase tracking-wider mb-3 flex items-center justify-between">
         <span class="flex items-center gap-1.5">
           <span class="w-1.5 h-3 bg-[#dc2626] rounded-full"></span>
@@ -129,7 +129,7 @@
         <button
           v-for="opt in activeSubOptions.options"
           :key="opt"
-          class="h-8 text-[11px] font-bold rounded-xl border transition-all cursor-pointer flex items-center justify-center"
+          class="h-8 max-lg:h-11 max-lg:text-sm text-[11px] font-bold rounded-xl border transition-all cursor-pointer flex items-center justify-center"
           :class="[
             selectedSubOption === opt
               ? 'bg-[#dc2626] border-[#dc2626] text-white shadow-xs font-extrabold'
@@ -146,7 +146,7 @@
         <button
           v-for="opt in activeSubOptions.options"
           :key="opt"
-          class="px-2.5 py-1 text-[11px] font-semibold rounded-full border transition-all cursor-pointer flex items-center justify-center"
+          class="px-2.5 py-1 max-lg:px-3.5 max-lg:py-2.5 max-lg:text-xs text-[11px] font-semibold rounded-full border transition-all cursor-pointer flex items-center justify-center"
           :class="[
             selectedSubOption === opt
               ? 'bg-[#dc2626] border-[#dc2626] text-white shadow-xs font-bold'
@@ -160,7 +160,7 @@
     </div>
 
     <!-- Price Range Filter -->
-    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+    <div :class="sectionClass">
       <h3 class="text-xs font-black text-slate-900 uppercase tracking-wider mb-3">Khoảng giá</h3>
 
       <!-- Quick Price Presets -->
@@ -169,7 +169,7 @@
           v-for="preset in PRICE_PRESETS"
           :key="preset.label"
           type="button"
-          class="px-2 py-1.5 rounded-lg text-[10px] font-bold border transition-all cursor-pointer text-center truncate"
+          class="px-2 py-1.5 max-lg:py-3 max-lg:text-xs rounded-lg text-[10px] font-bold border transition-all cursor-pointer text-center truncate"
           :class="[
             isPricePresetActive(preset.min, preset.max)
               ? 'bg-red-50 border-red-200 text-[#dc2626] font-extrabold'
@@ -189,7 +189,7 @@
               v-model.number="minPrice"
               type="number"
               placeholder="0"
-              class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-red-600 focus:bg-white"
+              class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 max-lg:py-2.5 max-lg:text-base text-xs focus:outline-none focus:ring-2 focus:ring-red-600 focus:bg-white"
             />
           </div>
           <div>
@@ -198,12 +198,12 @@
               v-model.number="maxPrice"
               type="number"
               placeholder="Max"
-              class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-red-600 focus:bg-white"
+              class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 max-lg:py-2.5 max-lg:text-base text-xs focus:outline-none focus:ring-2 focus:ring-red-600 focus:bg-white"
             />
           </div>
         </div>
         <button
-          class="w-full bg-slate-900 hover:bg-[#dc2626] text-white font-bold py-2 px-3 rounded-xl text-xs transition-all cursor-pointer shadow-xs hover:shadow-md"
+          class="w-full bg-slate-900 hover:bg-[#dc2626] text-white font-bold py-2 max-lg:py-3 max-lg:text-sm px-3 rounded-xl text-xs transition-all cursor-pointer shadow-xs hover:shadow-md"
           @click="emit('apply')"
         >
           Áp dụng giá
@@ -212,15 +212,15 @@
     </div>
 
     <!-- Brand Filter (Checklist) -->
-    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+    <div :class="sectionClass">
       <h3 class="text-xs font-black text-slate-900 uppercase tracking-wider mb-3">Thương hiệu</h3>
-      <div class="space-y-2 max-h-40 overflow-y-auto pr-1">
-        <label v-for="br in BRAND_OPTIONS" :key="br" class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+      <div class="space-y-2 max-lg:space-y-0 max-h-40 overflow-y-auto pr-1 max-lg:max-h-none">
+        <label v-for="br in BRAND_OPTIONS" :key="br" class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer max-lg:min-h-11 max-lg:gap-3 max-lg:text-sm">
           <input
             v-model="brands"
             type="checkbox"
             :value="br"
-            class="rounded border-slate-300 text-[#dc2626] focus:ring-[#dc2626] w-3.5 h-3.5 cursor-pointer"
+            class="rounded border-slate-300 text-[#dc2626] focus:ring-[#dc2626] w-3.5 h-3.5 max-lg:w-5 max-lg:h-5 cursor-pointer"
           />
           <span class="truncate">{{ br }}</span>
         </label>
@@ -228,15 +228,15 @@
     </div>
 
     <!-- Author Filter (Checklist / Text) -->
-    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+    <div :class="sectionClass">
       <h3 class="text-xs font-black text-slate-900 uppercase tracking-wider mb-3">Tác giả phổ biến</h3>
-      <div class="space-y-2 max-h-40 overflow-y-auto pr-1">
-        <label v-for="au in AUTHOR_OPTIONS" :key="au" class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+      <div class="space-y-2 max-lg:space-y-0 max-h-40 overflow-y-auto pr-1 max-lg:max-h-none">
+        <label v-for="au in AUTHOR_OPTIONS" :key="au" class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer max-lg:min-h-11 max-lg:gap-3 max-lg:text-sm">
           <input
             v-model="authors"
             type="checkbox"
             :value="au"
-            class="rounded border-slate-300 text-[#dc2626] focus:ring-[#dc2626] w-3.5 h-3.5 cursor-pointer"
+            class="rounded border-slate-300 text-[#dc2626] focus:ring-[#dc2626] w-3.5 h-3.5 max-lg:w-5 max-lg:h-5 cursor-pointer"
           />
           <span class="truncate">{{ au }}</span>
         </label>
@@ -244,15 +244,15 @@
     </div>
 
     <!-- Publisher Filter -->
-    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+    <div :class="sectionClass">
       <h3 class="text-xs font-black text-slate-900 uppercase tracking-wider mb-3">Nhà xuất bản</h3>
-      <div class="space-y-2 max-h-40 overflow-y-auto pr-1">
-        <label v-for="pub in PUBLISHER_OPTIONS" :key="pub" class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+      <div class="space-y-2 max-lg:space-y-0 max-h-40 overflow-y-auto pr-1 max-lg:max-h-none">
+        <label v-for="pub in PUBLISHER_OPTIONS" :key="pub" class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer max-lg:min-h-11 max-lg:gap-3 max-lg:text-sm">
           <input
             v-model="publishers"
             type="checkbox"
             :value="pub"
-            class="rounded border-slate-300 text-[#dc2626] focus:ring-[#dc2626] w-3.5 h-3.5 cursor-pointer"
+            class="rounded border-slate-300 text-[#dc2626] focus:ring-[#dc2626] w-3.5 h-3.5 max-lg:w-5 max-lg:h-5 cursor-pointer"
           />
           <span class="truncate">{{ pub }}</span>
         </label>
@@ -260,13 +260,13 @@
     </div>
 
     <!-- Rating Filter -->
-    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+    <div :class="sectionClass">
       <h3 class="text-xs font-black text-slate-900 uppercase tracking-wider mb-3">Đánh giá</h3>
       <div class="space-y-1.5">
         <button
           v-for="stars in [5, 4, 3]"
           :key="stars"
-          class="w-full text-left text-xs font-bold py-1.5 px-2.5 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+          class="w-full text-left text-xs font-bold py-1.5 px-2.5 max-lg:py-3 max-lg:text-sm rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
           :class="[rating === stars ? 'bg-red-50 text-[#dc2626] border border-red-200/60' : 'text-slate-600 border border-transparent hover:bg-slate-50']"
           @click="toggleRatingFilter(stars)"
         >
@@ -277,21 +277,21 @@
     </div>
 
     <!-- Stock & Deals Filter -->
-    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-3">
-      <label class="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+    <div :class="[sectionClass, variant === 'sheet' ? '' : 'space-y-3']">
+      <label class="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer max-lg:min-h-11 max-lg:gap-3 max-lg:text-sm">
         <input
           v-model="onlyInStock"
           type="checkbox"
-          class="rounded border-slate-300 text-[#dc2626] focus:ring-[#dc2626] w-3.5 h-3.5 cursor-pointer"
+          class="rounded border-slate-300 text-[#dc2626] focus:ring-[#dc2626] w-3.5 h-3.5 max-lg:w-5 max-lg:h-5 cursor-pointer"
           @change="emit('apply')"
         />
         <span>Chỉ sản phẩm còn hàng</span>
       </label>
-      <label class="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+      <label class="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer max-lg:min-h-11 max-lg:gap-3 max-lg:text-sm">
         <input
           v-model="discounted"
           type="checkbox"
-          class="rounded border-slate-300 text-[#dc2626] focus:ring-[#dc2626] w-3.5 h-3.5 cursor-pointer"
+          class="rounded border-slate-300 text-[#dc2626] focus:ring-[#dc2626] w-3.5 h-3.5 max-lg:w-5 max-lg:h-5 cursor-pointer"
           @change="emit('apply')"
         />
         <span>Đang khuyến mãi 🔥</span>
@@ -311,12 +311,23 @@ import { findCategoryById, getChildCategories, isCategoryAncestor } from '@/util
  * trigger an immediate fetch (price preset, rating, stock, deals, "Áp dụng giá").
  * Brand / author / publisher lists re-fetch through the page's own watcher.
  */
-const props = defineProps<{
-  categories: Category[]
-  selectedCategory: string
-  selectedProductType: string
-  selectedSubOption: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    categories: Category[]
+    selectedCategory: string
+    selectedProductType: string
+    selectedSubOption: string
+    /** `card`: desktop sidebar (bordered cards). `sheet`: inside the mobile bottom sheet (divided sections). */
+    variant?: 'card' | 'sheet'
+  }>(),
+  { variant: 'card' },
+)
+
+const sectionClass = computed(() =>
+  props.variant === 'sheet'
+    ? 'py-4 first:pt-0 border-b border-slate-100 last:border-b-0'
+    : 'bg-white border border-slate-200 rounded-2xl p-5 shadow-xs',
+)
 
 const emit = defineEmits<{
   'select-category': [categoryId: string]

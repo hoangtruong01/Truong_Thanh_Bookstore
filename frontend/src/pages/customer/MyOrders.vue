@@ -1,5 +1,7 @@
 <template>
   <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <AccountTabs v-if="authStore.isAuthenticated" class="mb-6" />
+
     <div class="flex items-center justify-between mb-8">
       <h1 class="text-2xl font-extrabold text-slate-900">Đơn hàng của tôi</h1>
       <router-link to="/products" class="text-xs font-bold text-[#dc2626] hover:underline flex items-center gap-1">
@@ -56,6 +58,9 @@
             <p class="text-xs font-bold text-slate-700">{{ formatDate(order.createdAt) }}</p>
           </div>
         </div>
+
+        <!-- Status stepper (cancelled / returned orders keep only the status pill above) -->
+        <OrderProgress :status="order.orderStatus" class="px-4 sm:px-6 pt-4" />
 
         <!-- Order Items -->
         <div class="p-4 sm:p-6 divide-y divide-slate-100">
@@ -131,6 +136,8 @@ import { useToast } from 'vue-toastification'
 import { useAuthStore } from '@/stores/auth'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import AccountTabs from '@/components/customer/account/AccountTabs.vue'
+import OrderProgress from '@/components/customer/account/OrderProgress.vue'
 import { orderService } from '@/services/order.service'
 import {
   formatCurrency,

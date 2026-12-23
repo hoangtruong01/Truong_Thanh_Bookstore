@@ -13,7 +13,7 @@
         </div>
         <router-link
           to="/products"
-          class="text-xs font-bold text-slate-500 hover:text-red-600 flex items-center gap-1 group"
+          class="text-xs font-bold text-slate-500 hover:text-red-600 flex items-center gap-1 group max-lg:min-h-11 max-lg:px-1"
         >
           <span>Xem tất cả</span>
           <svg

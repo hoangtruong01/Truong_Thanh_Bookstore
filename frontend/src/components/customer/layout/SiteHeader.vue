@@ -12,10 +12,10 @@
     :class="isSticky ? 'shadow-lg shadow-slate-100/50' : 'shadow-xs'"
   >
     <div class="max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex items-center justify-between h-20 gap-4">
-        <!-- Mobile Menu Toggle (UX-05) -->
+      <div class="flex items-center justify-between h-16 lg:h-20 gap-1 lg:gap-4">
+        <!-- Mobile/tablet Menu Toggle (UX-05) -->
         <button
-          class="md:hidden text-slate-700 hover:text-[#dc2626] transition-colors cursor-pointer flex-shrink-0"
+          class="lg:hidden w-11 h-11 -ml-2.5 rounded-full flex items-center justify-center text-slate-700 hover:text-[#dc2626] transition-colors cursor-pointer flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#dc2626]"
           aria-label="Menu"
           :aria-expanded="mobileMenuOpen"
           @click="mobileMenuOpen = !mobileMenuOpen"
@@ -38,11 +38,11 @@
           </svg>
         </button>
         <!-- Logo -->
-        <router-link to="/" class="flex items-center gap-2.5 flex-shrink-0">
+        <router-link to="/" class="flex items-center gap-2 lg:gap-2.5 flex-shrink-0 max-lg:mr-auto min-w-0">
           <!-- Icon TT -->
           <img
             src="@/assets/logo.jpg"
-            class="w-10 h-10 rounded-full object-cover border border-slate-200"
+            class="w-9 h-9 lg:w-10 lg:h-10 rounded-full object-cover border border-slate-200"
             alt="Trường Thành Logo"
           />
           <div class="flex flex-col leading-none">
@@ -51,22 +51,22 @@
           </div>
         </router-link>
 
-        <!-- Search Bar & Category Menu -->
-        <div class="flex-1 max-w-xl hidden md:flex items-center gap-3 relative">
+        <!-- Search Bar & Category Menu (desktop; below lg: drawer + search row under the header) -->
+        <div class="flex-1 max-w-xl hidden lg:flex items-center gap-3 relative">
           <MegaMenu :categories="categories" :parent-categories="parentCategories" />
           <SearchAutocomplete variant="desktop" />
         </div>
 
         <!-- Utility Icons -->
-        <div class="flex items-center gap-3 sm:gap-6">
+        <div class="flex items-center gap-0.5 md:gap-2 lg:gap-6">
           <!-- Notifications -->
           <NotificationDropdown @open-profile="emit('open-profile')" />
 
           <!-- Cart -->
           <router-link
             to="/cart"
-            class="relative text-slate-700 hover:text-[#dc2626] flex items-center gap-1 transition-colors"
-            aria-label="Giỏ hàng"
+            class="relative text-slate-700 hover:text-[#dc2626] flex items-center gap-1 transition-colors max-lg:w-11 max-lg:h-11 max-lg:justify-center"
+            :aria-label="cartStore.itemsCount > 0 ? `Giỏ hàng, ${cartStore.itemsCount} sản phẩm` : 'Giỏ hàng'"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -84,7 +84,7 @@
             </svg>
             <span
               v-if="cartStore.itemsCount > 0"
-              class="absolute -top-2 -right-2 bg-red-500 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center"
+              class="absolute -top-2 -right-2 max-lg:top-0.5 max-lg:right-0 bg-red-500 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center"
             >
               {{ cartStore.itemsCount }}
             </span>
@@ -93,7 +93,24 @@
           <!-- Account -->
           <div class="relative">
             <template v-if="authStore.isAuthenticated">
-              <div class="flex items-center gap-2 cursor-pointer group">
+              <!-- Phones/tablets: the avatar goes straight to the account pages (no hover menu on touch) -->
+              <router-link
+                to="/my-orders"
+                aria-label="Tài khoản của tôi"
+                class="lg:hidden w-11 h-11 flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#dc2626]"
+                data-testid="mobile-account-link"
+              >
+                <span class="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center border border-red-100 bg-red-50">
+                  <img
+                    v-if="authStore.user?.avatar"
+                    :src="authStore.user.avatar"
+                    alt=""
+                    class="w-full h-full object-cover"
+                  />
+                  <span v-else class="text-[#dc2626] font-bold">{{ userInitial }}</span>
+                </span>
+              </router-link>
+              <div class="hidden lg:flex items-center gap-2 cursor-pointer group">
                 <div
                   class="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center border border-red-100 bg-red-50 flex-shrink-0"
                 >
@@ -167,7 +184,7 @@
           </div>
 
           <!-- Language Switcher -->
-          <div class="relative group/lang hidden md:block">
+          <div class="relative group/lang hidden lg:block">
             <button
               class="text-xs font-black text-slate-700 hover:text-[#dc2626] transition-colors flex items-center gap-1 cursor-pointer"
             >
@@ -195,9 +212,11 @@
           </div>
 
           <!-- Dark Mode Toggle -->
+          <!-- Below lg the theme and language switches live in the menu drawer -->
           <button
-            class="text-slate-700 hover:text-[#dc2626] transition-colors p-1 cursor-pointer"
+            class="hidden lg:block text-slate-700 hover:text-[#dc2626] transition-colors p-1 cursor-pointer"
             :title="$t('theme.' + (isDarkMode ? 'light' : 'dark'))"
+            :aria-label="$t('theme.' + (isDarkMode ? 'light' : 'dark'))"
             @click="emit('toggle-dark-mode')"
           >
             <span v-if="isDarkMode">☀️</span>

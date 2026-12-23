@@ -1,5 +1,7 @@
 <template>
   <div class="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+    <AccountTabs />
+
     <!-- Header Section -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-6">
       <div>
@@ -316,6 +318,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useToast } from 'vue-toastification'
 import { addressService } from '@/services/address.service'
 import type { Address } from '@/types'
+import AccountTabs from '@/components/customer/account/AccountTabs.vue'
 import { useSeoMeta } from '@/composables/useSeoMeta'
 
 useSeoMeta({

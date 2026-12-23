@@ -1,10 +1,10 @@
 <template>
-  <div class="max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+  <div class="max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-8 py-4 lg:py-8 space-y-4 lg:space-y-6">
     <!-- Breadcrumb -->
     <Breadcrumb :items="breadcrumbItems" />
 
     <div class="flex flex-col lg:flex-row gap-8">
-      <!-- Filters Sidebar -->
+      <!-- Filters Sidebar (desktop; below lg the same filters open in a bottom sheet) -->
       <FilterSidebar
         v-model:min-price="minPrice"
         v-model:max-price="maxPrice"
@@ -14,6 +14,7 @@
         v-model:rating="selectedRating"
         v-model:only-in-stock="onlyInStock"
         v-model:discounted="isDiscounted"
+        class="hidden lg:block"
         :categories="categories"
         :selected-category="selectedCategory"
         :selected-product-type="selectedProductType"
@@ -25,42 +26,104 @@
       />
 
       <!-- Products Area -->
-      <div class="flex-grow space-y-6">
+      <div class="flex-grow space-y-4 lg:space-y-6">
         <!-- SEO-TASK-008: H1 + mô tả danh mục (dữ liệu thật từ Category.description) -->
         <header class="space-y-1">
-          <h1 class="text-xl md:text-2xl font-black text-slate-900 leading-tight">{{ pageHeading }}</h1>
-          <p v-if="currentCategory?.description" class="text-sm text-slate-600 leading-relaxed max-w-3xl">
+          <div class="flex items-baseline justify-between gap-3">
+            <h1 class="text-xl md:text-2xl font-black text-slate-900 leading-tight">{{ pageHeading }}</h1>
+            <span v-if="!loading" class="lg:hidden flex-shrink-0 text-xs font-bold text-slate-500" data-testid="mobile-product-count">
+              {{ totalProducts }} sản phẩm
+            </span>
+          </div>
+          <p v-if="currentCategory?.description" class="text-sm text-slate-600 leading-relaxed max-w-3xl max-lg:line-clamp-2">
             {{ currentCategory.description }}
           </p>
         </header>
 
-        <!-- Active Filter Tags Toolbar -->
-        <ActiveFilterChips
-          v-if="hasActiveFilters"
-          :category-name="selectedCategoryName"
-          :search-query="searchQuery"
-          :min-price="minPrice"
-          :max-price="maxPrice"
-          :brands="selectedBrands"
-          :authors="selectedAuthors"
-          :publishers="selectedPublishers"
-          :rating="selectedRating"
-          :only-in-stock="onlyInStock"
-          :discounted="isDiscounted"
-          @clear-category="selectCategory('')"
-          @clear-search="clearSearch"
-          @clear-price="clearPriceFilter"
-          @remove-brand="removeBrand"
-          @remove-author="removeAuthor"
-          @remove-publisher="removePublisher"
-          @clear-rating="clearRatingFilter"
-          @clear-stock="clearStockFilter"
-          @clear-discount="clearDiscountFilter"
-          @clear-all="clearAllFilters"
-        />
+        <!-- Mobile/tablet toolbar: filter sheet button + sort, then removable chips -->
+        <div class="lg:hidden space-y-2.5" data-testid="mobile-filter-toolbar">
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="h-11 flex-shrink-0 inline-flex items-center gap-2 px-4 rounded-xl border text-sm font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#dc2626]"
+              :class="activeFilterCount > 0 ? 'bg-red-50 border-red-200 text-[#dc2626]' : 'bg-white border-slate-200 text-slate-800'"
+              aria-haspopup="dialog"
+              :aria-expanded="filterSheetOpen"
+              data-testid="open-filter-sheet"
+              @click="filterSheetOpen = true"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75" />
+              </svg>
+              <span>Bộ lọc<template v-if="activeFilterCount > 0"> · {{ activeFilterCount }}</template></span>
+            </button>
+            <select
+              v-model="sortBy"
+              aria-label="Sắp xếp sản phẩm"
+              class="h-11 min-w-0 flex-1 bg-white border border-slate-200 rounded-xl px-3 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#dc2626] cursor-pointer"
+              @change="applyFilters"
+            >
+              <option v-for="opt in SORT_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+            </select>
+          </div>
+          <ActiveFilterChips
+            v-if="hasActiveFilters || !!selectedProductType"
+            compact
+            :category-name="selectedCategoryName"
+            :product-type-label="selectedProductTypeLabel"
+            :sub-option="selectedSubOption"
+            :search-query="searchQuery"
+            :min-price="minPrice"
+            :max-price="maxPrice"
+            :brands="selectedBrands"
+            :authors="selectedAuthors"
+            :publishers="selectedPublishers"
+            :rating="selectedRating"
+            :only-in-stock="onlyInStock"
+            :discounted="isDiscounted"
+            @clear-category="selectCategory('')"
+            @clear-product-type="selectProductType('')"
+            @clear-sub-option="toggleSubOption('')"
+            @clear-search="clearSearch"
+            @clear-price="clearPriceFilter"
+            @remove-brand="removeBrand"
+            @remove-author="removeAuthor"
+            @remove-publisher="removePublisher"
+            @clear-rating="clearRatingFilter"
+            @clear-stock="clearStockFilter"
+            @clear-discount="clearDiscountFilter"
+            @clear-all="clearAllFilters"
+          />
+        </div>
+
+        <!-- Active Filter Tags Toolbar (desktop) -->
+        <div v-if="hasActiveFilters" class="hidden lg:block">
+          <ActiveFilterChips
+            :category-name="selectedCategoryName"
+            :search-query="searchQuery"
+            :min-price="minPrice"
+            :max-price="maxPrice"
+            :brands="selectedBrands"
+            :authors="selectedAuthors"
+            :publishers="selectedPublishers"
+            :rating="selectedRating"
+            :only-in-stock="onlyInStock"
+            :discounted="isDiscounted"
+            @clear-category="selectCategory('')"
+            @clear-search="clearSearch"
+            @clear-price="clearPriceFilter"
+            @remove-brand="removeBrand"
+            @remove-author="removeAuthor"
+            @remove-publisher="removePublisher"
+            @clear-rating="clearRatingFilter"
+            @clear-stock="clearStockFilter"
+            @clear-discount="clearDiscountFilter"
+            @clear-all="clearAllFilters"
+          />
+        </div>
 
         <!-- Sort and Stats Bar -->
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-xs">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 hidden lg:flex flex-col sm:flex-row justify-between items-center gap-4 shadow-xs">
           <div class="text-xs text-slate-500 font-medium">
             Tìm thấy <span class="text-slate-900 font-extrabold text-sm">{{ totalProducts }}</span> sản phẩm
             <span v-if="searchQuery" class="text-slate-700 font-bold"> cho từ khóa "{{ searchQuery }}"</span>
@@ -74,14 +137,7 @@
               class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#dc2626] cursor-pointer"
               @change="applyFilters"
             >
-              <option value="newest">✨ Mới nhất</option>
-              <option value="price_asc">💵 Giá: Thấp đến Cao</option>
-              <option value="price_desc">💎 Giá: Cao đến Thấp</option>
-              <option value="best_selling">🔥 Bán chạy nhất</option>
-              <option value="rating">⭐ Đánh giá cao nhất</option>
-              <option value="name_asc">🔤 Tên: A đến Z</option>
-              <option value="name_desc">🔡 Tên: Z đến A</option>
-              <option value="discount_desc">🏷️ Giảm giá nhiều nhất</option>
+              <option v-for="opt in SORT_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
             </select>
           </div>
         </div>
@@ -166,6 +222,49 @@
         </div>
       </div>
     </div>
+
+    <!-- Mobile/tablet filter sheet: same FilterSidebar, same state and URL behaviour -->
+    <BottomSheet :open="filterSheetOpen" title="Bộ lọc" @close="filterSheetOpen = false">
+      <template #header-actions>
+        <button
+          v-if="activeFilterCount > 0 || !!searchQuery"
+          type="button"
+          class="min-h-11 px-2 text-sm font-bold text-[#dc2626] hover:underline cursor-pointer"
+          @click="clearAllFilters"
+        >
+          Xóa tất cả
+        </button>
+      </template>
+      <FilterSidebar
+        v-model:min-price="minPrice"
+        v-model:max-price="maxPrice"
+        v-model:brands="selectedBrands"
+        v-model:authors="selectedAuthors"
+        v-model:publishers="selectedPublishers"
+        v-model:rating="selectedRating"
+        v-model:only-in-stock="onlyInStock"
+        v-model:discounted="isDiscounted"
+        :categories="categories"
+        :selected-category="selectedCategory"
+        :selected-product-type="selectedProductType"
+        :selected-sub-option="selectedSubOption"
+        variant="sheet"
+        @select-category="selectCategory"
+        @select-product-type="selectProductType"
+        @toggle-sub-option="toggleSubOption"
+        @apply="applyFilters"
+      />
+      <template #footer>
+        <button
+          type="button"
+          class="w-full min-h-12 bg-[#dc2626] hover:bg-[#b91c1c] text-white font-extrabold text-sm rounded-xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#dc2626]"
+          data-testid="filter-sheet-submit"
+          @click="showFilteredResults"
+        >
+          {{ loading ? 'Đang cập nhật…' : `Xem ${totalProducts} sản phẩm` }}
+        </button>
+      </template>
+    </BottomSheet>
   </div>
 </template>
 
@@ -181,6 +280,8 @@ import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import FilterSidebar from '@/components/customer/catalog/FilterSidebar.vue'
 import ActiveFilterChips from '@/components/customer/catalog/ActiveFilterChips.vue'
+import BottomSheet from '@/components/customer/common/BottomSheet.vue'
+import { countActiveFilters } from '@/components/customer/catalog/activeFilterCount'
 import type { Product, Category } from '@/types'
 import { useSeoMeta, INDEX_ROBOTS, NOINDEX_ROBOTS } from '@/composables/useSeoMeta'
 import { toMetaDescription } from '@/utils/seo'
@@ -208,6 +309,17 @@ const currentCategory = computed(() => {
   if (!key) return null
   return categories.value.find((c) => String(c._id) === key || c.slug === key) || null
 })
+
+const SORT_OPTIONS = [
+  { value: 'newest', label: '✨ Mới nhất' },
+  { value: 'price_asc', label: '💵 Giá: Thấp đến Cao' },
+  { value: 'price_desc', label: '💎 Giá: Cao đến Thấp' },
+  { value: 'best_selling', label: '🔥 Bán chạy nhất' },
+  { value: 'rating', label: '⭐ Đánh giá cao nhất' },
+  { value: 'name_asc', label: '🔤 Tên: A đến Z' },
+  { value: 'name_desc', label: '🔡 Tên: Z đến A' },
+  { value: 'discount_desc', label: '🏷️ Giảm giá nhiều nhất' },
+] as const
 
 const PRODUCT_TYPE_LABELS: Record<string, string> = {
   BOOK: 'Sách',
@@ -301,6 +413,34 @@ const hasActiveFilters = computed(() => {
   )
 })
 
+const selectedProductTypeLabel = computed(() => PRODUCT_TYPE_LABELS[selectedProductType.value] ?? selectedProductType.value)
+
+/** Number on the mobile "Bộ lọc · n" button (search keyword excluded, it has its own chip). */
+const activeFilterCount = computed(() =>
+  countActiveFilters({
+    category: selectedCategory.value,
+    productType: selectedProductType.value,
+    subOption: selectedSubOption.value,
+    minPrice: minPrice.value,
+    maxPrice: maxPrice.value,
+    brands: selectedBrands.value,
+    authors: selectedAuthors.value,
+    publishers: selectedPublishers.value,
+    rating: selectedRating.value,
+    onlyInStock: onlyInStock.value,
+    discounted: isDiscounted.value,
+  }),
+)
+
+const filterSheetOpen = ref(false)
+/** Price range used by the last request: the sheet's "Xem N sản phẩm" applies a typed but unapplied range. */
+let fetchedPrice: { min: number | null; max: number | null } = { min: null, max: null }
+
+function showFilteredResults() {
+  if (minPrice.value !== fetchedPrice.min || maxPrice.value !== fetchedPrice.max) applyFilters()
+  filterSheetOpen.value = false
+}
+
 const visiblePages = computed(() => {
   const pages: number[] = []
   const max = totalPages.value
@@ -363,6 +503,7 @@ watch(
 
 async function fetchProducts() {
   loading.value = true
+  fetchedPrice = { min: minPrice.value, max: maxPrice.value }
   try {
     const combinedQ = [searchQuery.value, selectedSubOption.value].filter(Boolean).join(' ')
 

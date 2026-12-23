@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises, shallowMount } from '@vue/test-utils'
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
 import CustomerLayout from '@/layouts/CustomerLayout.vue'
 import SiteHeader from '../SiteHeader.vue'
 import SiteFooter from '../SiteFooter.vue'
@@ -8,6 +8,11 @@ import ProfileModal from '@/components/ProfileModal.vue'
 import { categoryService } from '@/services/category.service'
 
 const locale = ref('vi')
+const route = reactive<{ name: string }>({ name: 'Home' })
+
+vi.mock('vue-router', () => ({
+  useRoute: () => route,
+}))
 
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({ locale }),
@@ -19,7 +24,8 @@ vi.mock('@/services/category.service', () => ({
 
 // Child components are shallow-stubbed; mock their heavy imports so the module graph stays small.
 vi.mock('@/components/ProfileModal.vue', () => ({ default: { name: 'ProfileModal', props: ['isOpen'], template: '<div />' } }))
-vi.mock('@/components/ChatWidget.vue', () => ({ default: { name: 'ChatWidget', template: '<div />' } }))
+vi.mock('@/components/ChatWidget.vue', () => ({ default: { name: 'ChatWidget', props: ['offset'], template: '<div />' } }))
+vi.mock('../BottomTabBar.vue', () => ({ default: { name: 'BottomTabBar', template: '<nav />' } }))
 vi.mock('@/components/EntryAdPopup.vue', () => ({ default: { name: 'EntryAdPopup', template: '<div />' } }))
 vi.mock('../SiteHeader.vue', () => ({
   default: { name: 'SiteHeader', props: ['categories', 'isDarkMode', 'currentLocale'], template: '<div />' },
@@ -35,6 +41,7 @@ function mountLayout() {
 describe('CustomerLayout.vue (composition)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    route.name = 'Home'
     localStorage.clear()
     locale.value = 'vi'
     document.documentElement.classList.remove('dark')
@@ -93,5 +100,22 @@ describe('CustomerLayout.vue (composition)', () => {
     await flushPromises()
     expect(wrapper.findComponent(SiteHeader).props('isDarkMode')).toBe(true)
     wrapper.unmount()
+  })
+
+  it.each([
+    ['Home', true, 'tab-bar'],
+    ['ProductList', true, 'tab-bar'],
+    ['MyOrders', true, 'tab-bar'],
+    ['ProductDetail', false, 'buy-bar'],
+    ['Checkout', false, 'none'],
+  ])('on %s the phone tab bar shows=%s and the chat button offset is %s', async (name, showsTabBar, offset) => {
+    route.name = name
+    const wrapper = mountLayout()
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'BottomTabBar' }).exists()).toBe(showsTabBar)
+    // ChatWidget is an async component: its shallow stub carries the prop as an attribute
+    expect(wrapper.find('chat-widget-stub').attributes('offset')).toBe(offset)
+    // content is padded on phones whenever a bar is pinned to the bottom
+    expect(wrapper.classes().some((c) => c.startsWith('max-md:pb-'))).toBe(offset !== 'none')
   })
 })

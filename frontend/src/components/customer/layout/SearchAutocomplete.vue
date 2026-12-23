@@ -270,7 +270,7 @@ const DESKTOP_CLASSES = {
 }
 
 const MOBILE_CLASSES: typeof DESKTOP_CLASSES = {
-  root: 'block md:hidden px-4 pb-3 border-t border-slate-100/50 pt-2 bg-white relative',
+  root: 'block lg:hidden px-4 sm:px-6 pb-3 border-t border-slate-100/50 pt-2 bg-white relative',
   input:
     'w-full bg-slate-100 border border-slate-200 rounded-full py-2 pl-4 pr-12 text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#dc2626] focus:border-transparent transition-all placeholder:text-slate-400',
   submit:
