@@ -21,18 +21,18 @@ vi.mock('@/components/ProfileModal.vue', () => ({
 
 // UI audit 22/12: staff saw "Người dùng & Phân quyền" and a 403 toast from GET /warehouses/mode.
 describe('AdminLayout — staff access', () => {
-  async function mountAs(role: string, permissions: string[]) {
+  async function mountAs(role: string, permissions: string[], start = '/admin/dashboard') {
     setActivePinia(createPinia())
     localStorage.clear()
     useAuthStore().user = { id: 'u1', fullName: 'Nhân viên', role, permissions } as any
     const router = createRouter({
       history: createWebHistory(),
-      routes: ['/admin/dashboard', '/admin/my-work', '/admin/orders', '/admin/users', '/admin/warehouses', '/'].map((path) => ({
+      routes: ['/admin/dashboard', '/admin/my-work', '/admin/orders', '/admin/pos', '/admin/users', '/admin/warehouses', '/'].map((path) => ({
         path,
         component: { template: '<div />' },
       })),
     })
-    router.push('/admin/dashboard')
+    router.push(start)
     await router.isReady()
     const wrapper = mount(AdminLayout, { global: { plugins: [router], stubs: { 'router-view': true } } })
     await flushPromises()
@@ -86,5 +86,16 @@ describe('AdminLayout — staff access', () => {
     expect(tabs).toContain('Tổng quan')
     expect(tabs).toContain('POS')
     expect(tabs).not.toContain('Chấm công')
+  })
+
+  it('?focus=1 hides the shell; exit button restores it and drops the query', async () => {
+    const wrapper = await mountAs('ADMIN', [], '/admin/pos?focus=1')
+    const router = (wrapper.vm as any).$router
+    expect(wrapper.find('aside').attributes('style')).toContain('display: none')
+    await wrapper.find('[data-testid="exit-focus-mode"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('aside').attributes('style') ?? '').not.toContain('display: none')
+    expect(router.currentRoute.value.query.focus).toBeUndefined()
+    expect(router.currentRoute.value.path).toBe('/admin/pos')
   })
 })

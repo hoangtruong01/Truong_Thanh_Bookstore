@@ -566,7 +566,7 @@
         type="button"
         data-testid="exit-focus-mode"
         class="fixed top-3 right-3 z-50 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-100 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
-        @click="setFocusMode(false)"
+        @click="exitFocusMode"
       >
         Thoát toàn màn hình
       </button>
@@ -597,6 +597,15 @@ const router = useRouter()
 const route = useRoute()
 const { isSingleWarehouse, fetchWarehouseMode } = useWarehouseMode()
 const { focusMode, setFocusMode } = useFocusMode()
+
+/** Thoát toàn màn hình; bỏ ?focus=1 khỏi URL để tải lại trang không bật lại. */
+function exitFocusMode() {
+  setFocusMode(false)
+  if (route.query.focus !== undefined) {
+    const { focus: _focus, ...rest } = route.query
+    router.replace({ query: rest })
+  }
+}
 
 const showProfile = ref(false)
 const showHelp = ref(false)
