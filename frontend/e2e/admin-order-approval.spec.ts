@@ -85,8 +85,12 @@ test.describe('Admin order approval', () => {
 
     await page.goto('/admin/orders');
     await expect(page.getByText('TT260904ADM1').first()).toBeVisible();
-    await page.locator('select').selectOption('CONFIRMED');
-    await page.getByRole('button', { name: 'Lưu' }).click();
+    // Chi tiết đơn mở trong ngăn trượt (đóng mặc định).
+    await page.getByRole('button', { name: 'Chi tiết' }).first().click();
+    const drawer = page.getByRole('dialog');
+    await expect(drawer).toBeVisible();
+    await drawer.locator('select').selectOption('CONFIRMED');
+    await drawer.getByRole('button', { name: 'Lưu' }).click();
 
     await expect.poll(() => orderStatus).toBe('CONFIRMED');
     expect(orderTimeline).toHaveLength(2);
