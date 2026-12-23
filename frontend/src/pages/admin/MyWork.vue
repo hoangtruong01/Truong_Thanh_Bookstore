@@ -6,6 +6,11 @@
       <h1 class="text-xl font-extrabold text-slate-900 dark:text-white">Xin chào, {{ displayName }}</h1>
     </header>
 
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <ClockCard title="Chấm công hôm nay" />
+      <MyRequestsCard title="Đơn nghỉ & tăng ca của tôi" :limit="3" />
+    </div>
+
     <PendingWorkStrip />
 
     <section v-if="shortcuts.length" aria-labelledby="my-work-shortcuts">
@@ -32,6 +37,8 @@
 import { computed } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import PendingWorkStrip from '@/components/admin/PendingWorkStrip.vue'
+import ClockCard from '@/components/admin/workforce/ClockCard.vue'
+import MyRequestsCard from '@/components/admin/workforce/MyRequestsCard.vue'
 
 const auth = useAuthStore()
 

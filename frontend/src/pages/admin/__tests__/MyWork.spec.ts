@@ -4,6 +4,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 import MyWork from '@/pages/admin/MyWork.vue'
 
+vi.mock('@/components/admin/workforce/ClockCard.vue', () => ({ default: { name: 'ClockCard', template: '<div data-testid="clock-card" />' } }))
+vi.mock('@/components/admin/workforce/MyRequestsCard.vue', () => ({ default: { name: 'MyRequestsCard', template: '<div data-testid="my-requests-card" />' } }))
 vi.mock('@/utils/api', () => ({ default: { get: vi.fn(() => Promise.resolve({ data: { data: [], meta: { total: 0 } } })) } }))
 
 function mountAs(role: string, permissions: string[]) {
@@ -19,6 +21,8 @@ describe('MyWork', () => {
     expect(w.find('[data-testid="shortcut-orders"]').exists()).toBe(true)
     expect(w.find('[data-testid="shortcut-pos"]').exists()).toBe(false)
     expect(w.find('[data-testid="shortcut-reports"]').exists()).toBe(false)
+    expect(w.find('[data-testid="clock-card"]').exists()).toBe(true)
+    expect(w.find('[data-testid="my-requests-card"]').exists()).toBe(true)
   })
 
   it('POS shortcut opens POS in focus mode', () => {
