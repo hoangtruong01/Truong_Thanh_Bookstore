@@ -38,6 +38,7 @@
 | **BE-05** | Email Service Fail-Safe & Ẩn OTP logs | Backend / Email | P0 | ✅ Đã hoàn thành | Dễ |
 | **FS-01** | Bật/tắt phương thức thanh toán động & Bỏ hardcode VietQR | Fullstack / Pay | P0 | ✅ Đã hoàn thành | Vừa |
 | **FE-01** | Checkout Web đồng bộ giá/phí/tồn kho Server & Contract preview | Frontend / Checkout | P0 | ✅ Đã hoàn thành | Vừa |
+| **UI-ROLE-01** | Bố cục theo vai trò (mockup `docs/mockups/role-based-layouts.html`, duyệt 23/12/2026): menu theo việc, "Việc của tôi" + chấm công/đơn nghỉ cho nhân viên, dải "Cần xử lý", tab bar mobile, ngăn chi tiết Đơn hàng, POS toàn màn hình, storefront mobile (header gọn, bộ lọc dạng sheet, thanh mua dính đáy, tab tài khoản), giao diện nhân sự (chấm công, nghỉ/tăng ca, hồ sơ). **Còn lại:** chưa có endpoint danh sách loại nghỉ (đang đọc từ `WF_LEAVE_TYPES`) và endpoint nhân viên xem yêu cầu điều chỉnh của mình; rà responsive các trang admin còn lại (UI-AUDIT-02, chờ mockup); chip FilterBar và nút +/− POS < 44px trên điện thoại; kiểm tra `GET /warehouses` trả 0 kho ở chế độ 1 kho | Frontend / UX | P1 | 🟡 UNIT TESTED + Playwright local (23/12) | Vừa |
 | **FE-08** | Tích hợp ImageUploader vào Admin CMS | Frontend | P2 | ✅ Đã hoàn thành | Dễ |
 | **FE-09** | Focus Trap & Phím tắt FormModal | Frontend | P3 | ✅ Đã hoàn thành | Dễ |
 | **TECHDEBT-01** | Clean Code: Frontend 0 warnings, Backend 0 errors | Fullstack | P2 | ✅ Đã hoàn thành | Vừa |
