@@ -42,6 +42,7 @@ import { StockAuditsModule } from './modules/stock-audits/stock-audits.module';
 import { PricingModule } from './modules/pricing/pricing.module';
 import { FinanceModule } from './modules/finance/finance.module';
 import { DebtRemindersModule } from './modules/debt-reminders/debt-reminders.module';
+import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
 import { DataExchangeModule } from './modules/data-exchange/data-exchange.module';
 import { WarehousesModule } from './modules/warehouses/warehouses.module';
 import { SeoModule } from './modules/seo/seo.module';
@@ -125,6 +126,7 @@ import { WorkforceModule } from './modules/workforce/workforce.module';
     PricingModule,
     FinanceModule,
     DebtRemindersModule,
+    AuditLogsModule,
     DataExchangeModule,
     WarehousesModule,
     SeoModule,

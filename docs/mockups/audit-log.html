@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mockup v2 — Lịch sử cập nhật & Nhật ký thao tác</title>
+<!--
+  MOCKUP TĨNH v2 — duyệt UX trước khi code (AGENTS.md §8). Không phải mã sản phẩm.
+  Token lấy từ admin hiện có (frontend/src/pages/admin/Users.vue, Inventory.vue, AdminLayout.vue):
+    nền slate-50, thẻ trắng rounded-2xl viền slate-200, chữ Outfit cỡ 11–14px đậm,
+    nút chính đỏ #dc2626, trạng thái chọn blue-600, chip vai trò rounded-full.
+  Điểm nhấn duy nhất: dòng thời gian trong ngăn "Lịch sử" (avatar người thao tác trên trục,
+  diff trước → sau, chip +/− cho quyền).
+  Dữ liệu là MẪU. Dark mode sẽ theo lớp dark: có sẵn khi code thật.
+-->
+<style>
+  :root{
+    --bg:#f8fafc; --card:#fff; --line:#e2e8f0; --line2:#f1f5f9;
+    --ink:#0f172a; --ink2:#334155; --mute:#64748b; --mute2:#94a3b8;
+    --red:#dc2626; --red7:#b91c1c; --red50:#fef2f2;
+    --blue:#2563eb; --blue50:#eff6ff;
+    --green:#047857; --green50:#ecfdf5; --rose:#e11d48; --rose50:#fff1f2;
+    --amber:#b45309; --amber50:#fffbeb; --violet:#6d28d9; --violet50:#f5f3ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Outfit,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45}
+  button{font:inherit;cursor:pointer}
+  :focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:8px}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+  /* shell */
+  .shell{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+  @media(max-width:860px){.shell{grid-template-columns:1fr}.side{display:none}}
+  .side{background:#fff;border-right:1px solid var(--line);padding:16px 12px}
+  .brand{display:flex;gap:10px;align-items:center;padding:4px 6px 16px;font-weight:800}
+  .logo{width:32px;height:32px;border-radius:10px;background:var(--red);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px}
+  .grp{font-size:11px;font-weight:700;color:var(--mute2);padding:12px 8px 6px}
+  .nav{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;color:var(--ink2);font-size:12px;font-weight:600;text-decoration:none}
+  .nav:hover{background:var(--line2)}
+  .nav.on{background:var(--blue50);color:var(--blue)}
+  .nav svg{width:16px;height:16px;flex:none}
+  .main{padding:20px 24px 48px;min-width:0}
+  .proto{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+  .proto button{border:1px dashed var(--mute2);background:transparent;border-radius:999px;padding:5px 12px;font-size:12px;color:var(--mute)}
+  .proto button.on{border-style:solid;border-color:var(--ink);color:var(--ink);font-weight:700}
+
+  /* page header card (pattern Users.vue) */
+  .phead{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px 20px;margin-bottom:16px}
+  .phead h2{font-size:14px;font-weight:800;margin:0;letter-spacing:.02em}
+  .phead p{margin:3px 0 0;font-size:11.5px;color:var(--mute2);font-weight:600}
+  .btn{border:1px solid var(--line);background:#fff;color:var(--ink2);border-radius:12px;padding:8px 13px;font-size:12px;font-weight:700;display:inline-flex;gap:6px;align-items:center}
+  .btn:hover{background:var(--line2)}
+  .btn-red{background:var(--red);border-color:var(--red);color:#fff}
+  .btn-red:hover{background:var(--red7)}
+  .btn-ico{width:30px;height:30px;padding:0;justify-content:center;border-radius:10px;color:var(--mute)}
+  .btn-ico:hover{color:var(--blue);background:var(--blue50);border-color:#bfdbfe}
+  .btn svg{width:15px;height:15px}
+
+  /* table */
+  .tcard{background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden}
+  table{width:100%;border-collapse:collapse}
+  th{font-size:11px;font-weight:700;color:var(--mute2);text-align:left;padding:11px 16px;background:#fbfcfd;border-bottom:1px solid var(--line)}
+  td{padding:12px 16px;border-bottom:1px solid var(--line2);vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  tbody tr:hover td{background:#fcfdfe}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  .who{display:flex;gap:10px;align-items:center;min-width:0}
+  .av{width:34px;height:34px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;font-size:12px;color:#fff}
+  .av.sm{width:26px;height:26px;font-size:10.5px}
+  .a1{background:#0f766e}.a2{background:#7c3aed}.a3{background:#ea580c}.a4{background:#2563eb}
+  .nm{font-weight:700} .sub{font-size:11px;color:var(--mute2);font-weight:600}
+  .chip{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap}
+  .k-admin{background:var(--red50);color:var(--red)} .k-staff{background:var(--blue50);color:var(--blue)}
+  .k-ok{background:var(--green50);color:var(--green)} .k-off{background:var(--line2);color:var(--mute)}
+  .acts{display:flex;gap:6px;justify-content:flex-end}
+
+  /* drawer */
+  .scrim{position:fixed;inset:0;background:rgba(15,23,42,.38);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .2s}
+  .scrim.on{opacity:1;pointer-events:auto}
+  .drawer{position:fixed;top:12px;right:12px;bottom:12px;width:min(480px,calc(100% - 24px));background:#fff;border:1px solid var(--line);border-radius:24px;box-shadow:0 24px 60px -12px rgba(15,23,42,.28);display:flex;flex-direction:column;transform:translateX(110%);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+  .drawer.on{transform:none}
+  .dh{padding:18px 20px 12px;border-bottom:1px solid var(--line2)}
+  .dtop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+  .dtitle{font-size:11px;font-weight:700;color:var(--mute2)}
+  .dent{display:flex;gap:12px;align-items:center;margin-top:6px}
+  .dent .nm{font-size:15px}
+  .x{width:32px;height:32px;border-radius:50%;border:0;background:var(--line2);color:var(--mute);font-size:18px;line-height:1}
+  .x:hover{background:var(--line);color:var(--ink)}
+  .seg{display:flex;gap:4px;margin-top:14px;background:var(--line2);padding:3px;border-radius:12px}
+  .seg button{flex:1;border:0;background:transparent;border-radius:9px;padding:6px 8px;font-size:11.5px;font-weight:700;color:var(--mute)}
+  .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(15,23,42,.08)}
+  .db{flex:1;overflow:auto;padding:6px 20px 20px}
+
+  /* timeline — the signature */
+  .day{position:sticky;top:0;background:#fff;z-index:1;padding:14px 0 8px;font-size:11.5px;font-weight:800;color:var(--ink2);display:flex;justify-content:space-between}
+  .day span{color:var(--mute2);font-weight:600}
+  .tl{position:relative;padding-left:40px}
+  .tl::before{content:"";position:absolute;left:12px;top:6px;bottom:6px;width:2px;background:linear-gradient(var(--line),var(--line2))}
+  .ev{position:relative;padding-bottom:16px}
+  .ev .av{position:absolute;left:-40px;top:0;box-shadow:0 0 0 4px #fff}
+  .evh{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+  .act{font-weight:800;font-size:13px}
+  .act small{font-weight:600;color:var(--mute);font-size:12px}
+  .time{font-size:11px;color:var(--mute2);font-weight:700;font-variant-numeric:tabular-nums}
+  .box{margin-top:8px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .row{display:grid;grid-template-columns:104px 1fr;gap:10px;padding:8px 12px;border-top:1px solid var(--line2);align-items:center}
+  .row:first-child{border-top:0}
+  .f{font-size:11px;font-weight:700;color:var(--mute)}
+  .chg{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-weight:700}
+  .was{color:var(--mute2);text-decoration:line-through;text-decoration-color:#fda4af;font-weight:600}
+  .arr{color:var(--mute2);font-weight:400}
+  .now{color:var(--ink)}
+  .p-add{background:var(--green50);color:var(--green)} .p-rm{background:var(--rose50);color:var(--rose)}
+  .delta{font-variant-numeric:tabular-nums}
+  .neg{color:var(--rose)} .pos{color:var(--green)}
+  .reason{padding:8px 12px;background:#fbfcfd;border-top:1px solid var(--line2);font-size:12px;color:var(--ink2)}
+  .reason b{color:var(--mute);font-weight:700;font-size:11px;margin-right:6px}
+  .lock{display:flex;gap:8px;align-items:center;padding:8px 12px;font-size:12px;color:var(--mute)}
+  .lock svg{width:14px;height:14px;flex:none}
+  .end{margin:4px 0 0 40px;font-size:11.5px;color:var(--mute2);font-weight:600}
+  .link{color:var(--blue);font-weight:700;text-decoration:none}
+  .link:hover{text-decoration:underline}
+
+  /* empty + skeleton */
+  .empty{text-align:center;padding:48px 20px;color:var(--mute)}
+  .empty .ic{width:48px;height:48px;margin:0 auto 12px;border-radius:16px;background:var(--line2);display:grid;place-items:center;color:var(--mute2)}
+  .empty h3{margin:0 0 4px;font-size:14px;color:var(--ink)}
+  .sk{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--line2),var(--line),var(--line2));background-size:200% 100%;animation:sh 1.2s infinite}
+  @keyframes sh{to{background-position:-200% 0}}
+
+  /* audit page */
+  .filters{display:grid;grid-template-columns:1.3fr 1fr 1fr 1.4fr auto;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+  @media(max-width:1000px){.filters{grid-template-columns:1fr 1fr}}
+  .filters label{display:block;font-size:11px;font-weight:700;color:var(--ink2);margin-bottom:5px}
+  .in{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font:inherit;font-size:12px;font-weight:600;color:var(--ink2)}
+  .in:focus{outline:none;box-shadow:0 0 0 2px var(--red);background:#fff}
+  .range{display:flex;gap:6px}
+  .scope{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line2);font-size:11.5px;color:var(--mute);font-weight:600}
+  .scope .chip{background:var(--line2);color:var(--ink2)}
+  .ent{display:flex;flex-direction:column}
+  .ent .k{font-size:11px;color:var(--mute2);font-weight:700}
+  .tchg{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-weight:700}
+  .exp td{background:#fbfcfd!important;padding:0 16px 14px}
+  .exp .box{background:#fff;margin-top:0}
+  .meta{display:flex;gap:16px;flex-wrap:wrap;padding:8px 12px;border-top:1px solid var(--line2);font-size:11px;color:var(--mute2);font-weight:600}
+  .caret{transition:transform .2s}
+  [aria-expanded="true"] .caret{transform:rotate(180deg)}
+  .pg{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--mute);font-weight:600}
+  .hide{display:none!important}
+  .ac-perm{background:var(--violet50);color:var(--violet)} .ac-in{background:var(--green50);color:var(--green)}
+  .ac-out{background:var(--amber50);color:var(--amber)} .ac-adj{background:var(--blue50);color:var(--blue)} .ac-lock{background:var(--rose50);color:var(--rose)} .ac-upd{background:var(--line2);color:var(--ink2)}
+  /* mobile list for audit table */
+  @media(max-width:720px){
+    .atable,.atable tbody{display:block;width:100%}
+    .atable thead{display:none}
+    .filters{grid-template-columns:1fr}
+    .range .in{min-width:0}
+    .acts .btn:not(.btn-ico){display:none}
+    .atable tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:12px 14px;border-bottom:1px solid var(--line2)}
+    .atable tr.exp{display:block;padding:0 14px 12px}
+    .atable td[data-c="more"]{grid-column:2;grid-row:2;text-align:right}
+    .atable td{padding:0;border:0}
+    .atable td[data-c="time"]{grid-column:2;grid-row:1;text-align:right}
+    .atable td[data-c="actor"]{grid-column:1;grid-row:1}
+    .atable td[data-c="act"]{grid-column:1;grid-row:2;align-self:center}
+    .atable td[data-c="ent"],.atable td[data-c="chg"]{grid-column:1/-1}
+    .row{grid-template-columns:76px 1fr}
+    .seg{overflow-x:auto}
+    .seg button{white-space:nowrap;flex:none;padding:6px 10px}
+    .atable .exp{display:block}
+    .main{padding:14px}
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-hist" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></symbol>
+</svg>
+
+<div class="shell">
+  <aside class="side" aria-label="Menu quản trị (mô phỏng)">
+    <div class="brand"><span class="logo">TT</span>Trường Thành</div>
+    <div class="grp">Kho & hàng hóa</div>
+    <a class="nav" href="#" data-go="B"><svg><use href="#i-box"/></svg>Tồn kho</a>
+    <div class="grp">Hệ thống</div>
+    <a class="nav on" href="#" data-go="A"><svg><use href="#i-users"/></svg>Nhân viên & phân quyền</a>
+    <a class="nav" href="#" data-go="C"><svg><use href="#i-log"/></svg>Nhật ký thao tác</a>
+  </aside>
+
+  <main class="main">
+    <div class="proto" aria-label="Chuyển màn mockup">
+      <button class="on" data-v="A">A. Nhân viên</button>
+      <button data-v="B">B. Tồn kho</button>
+      <button data-v="C">C. Nhật ký thao tác</button>
+      <button data-v="E">Trạng thái trống / đang tải</button>
+    </div>
+
+    <!-- ===== A ===== -->
+    <section id="vA">
+      <div class="phead">
+        <div><h2>Quản lý nhân viên & phân quyền</h2><p>Quản trị tài khoản nhân sự, phân bổ quyền hạn nghiệp vụ theo vai trò và kiểm soát trạng thái hoạt động.</p></div>
+        <button class="btn btn-red">+ Thêm nhân viên mới</button>
+      </div>
+      <div class="tcard">
+        <table>
+          <thead><tr><th>Nhân viên</th><th>Vai trò</th><th>Quyền</th><th>Trạng thái</th><th class="num">Thao tác</th></tr></thead>
+          <tbody>
+            <tr><td><div class="who"><span class="av a1">H</span><div><div class="nm">Lê Thu Hà</div><div class="sub">ha.le@truongthanh.vn</div></div></div></td>
+              <td><span class="chip k-staff">Nhân viên</span></td><td class="sub" style="color:var(--ink2)">Kho, Báo cáo</td><td><span class="chip k-ok">Hoạt động</span></td>
+              <td><div class="acts"><button class="btn">Sửa</button><button class="btn btn-ico" data-open="user" title="Lịch sử cập nhật" aria-label="Lịch sử cập nhật của Lê Thu Hà"><svg><use href="#i-hist"/></svg></button></div></td></tr>
+            <tr><td><div class="who"><span class="av a3">M</span><div><div class="nm">Trần Minh</div><div class="sub">minh.tran@truongthanh.vn</div></div></div></td>
+              <td><span class="chip k-staff">Nhân viên</span></td><td class="sub" style="color:var(--ink2)">Bán hàng</td><td><span class="chip k-off">Đã khoá</span></td>
+              <td><div class="acts"><button class="btn">Sửa</button><button class="btn btn-ico" data-open="user" title="Lịch sử cập nhật" aria-label="Lịch sử cập nhật của Trần Minh"><svg><use href="#i-hist"/></svg></button></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== B ===== -->
+    <section id="vB" class="hide">
+      <div class="phead">
+        <div><h2>Quản lý tồn kho</h2><p>Nhập, xuất, điều chỉnh tồn và theo dõi ngưỡng tối thiểu theo từng sản phẩm.</p></div>
+        <button class="btn btn-red">+ Tạo phiếu nhập/xuất</button>
+      </div>
+      <div class="tcard">
+        <table>
+          <thead><tr><th>Sản phẩm</th><th class="num">Tồn</th><th class="num">Tối thiểu</th><th>Kho</th><th class="num">Thao tác</th></tr></thead>
+          <tbody>
+            <tr><td><div class="nm">Vở 96 trang kẻ ngang</div><div class="sub">VO-96</div></td><td class="num nm">1.240</td><td class="num">200</td><td>Kho chính</td>
+              <td><div class="acts"><button class="btn">Nhập/Xuất</button><button class="btn btn-ico" data-open="inv" title="Lịch sử cập nhật" aria-label="Lịch sử của Vở 96 trang"><svg><use href="#i-hist"/></svg></button></div></td></tr>
+            <tr><td><div class="nm">Bút bi TL-027 xanh</div><div class="sub">BUT-TL</div></td><td class="num nm" style="color:var(--rose)">86</td><td class="num">100</td><td>Kho chính</td>
+              <td><div class="acts"><button class="btn">Nhập/Xuất</button><button class="btn btn-ico" data-open="inv" title="Lịch sử cập nhật" aria-label="Lịch sử của Bút bi TL-027"><svg><use href="#i-hist"/></svg></button></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== C ===== -->
+    <section id="vC" class="hide">
+      <div class="phead">
+        <div><h2>Nhật ký thao tác</h2><p>Ai đã thay đổi gì và khi nào. Nhật ký chỉ để xem, không ai sửa hay xoá được.</p></div>
+      </div>
+      <div class="tcard">
+        <div class="filters">
+          <div><label for="f1">Người thao tác</label><select id="f1" class="in"><option>Tất cả mọi người</option><option>Nguyễn Văn An</option><option>Lê Thu Hà</option></select></div>
+          <div><label for="f2">Đối tượng</label><select id="f2" class="in"><option>Tất cả</option><option>Tài khoản nhân viên</option><option>Khách hàng</option><option>Tồn kho</option><option>Chuyển kho</option><option>Kiểm kê</option><option>Kho</option></select></div>
+          <div><label for="f3">Hành động</label><select id="f3" class="in"><option>Tất cả</option><option>Tạo mới</option><option>Cập nhật</option><option>Nhập kho</option><option>Xuất kho</option><option>Điều chỉnh tồn</option><option>Đổi quyền</option><option>Khoá / mở khoá</option><option>Xoá</option></select></div>
+          <div><label for="f4">Khoảng ngày</label><div class="range"><input id="f4" class="in" type="date" value="2026-12-01" aria-label="Từ ngày"/><input class="in" type="date" value="2026-12-23" aria-label="Đến ngày"/></div></div>
+          <div style="align-self:end"><button class="btn btn-red">Lọc</button></div>
+        </div>
+        <div class="scope">Đang xem: <span class="chip">01/12 – 23/12/2026</span> <span class="chip">Tất cả đối tượng</span> · 128 thao tác</div>
+        <table class="atable">
+          <thead><tr><th>Thời gian</th><th>Người thao tác</th><th>Hành động</th><th>Đối tượng</th><th>Thay đổi</th><th></th></tr></thead>
+          <tbody>
+            <tr>
+              <td data-c="time"><div class="nm">09:42</div><div class="sub">23/12/2026</div></td>
+              <td data-c="actor"><div class="who"><span class="av sm a4">A</span><div><div class="nm">Nguyễn Văn An</div><div class="sub">Quản trị viên</div></div></div></td>
+              <td data-c="act"><span class="chip ac-perm">Đổi quyền</span></td>
+              <td data-c="ent"><div class="ent"><span class="k">Tài khoản nhân viên</span><span class="nm">Lê Thu Hà</span></div></td>
+              <td data-c="chg"><div class="tchg"><span class="chip p-add">+ Kho</span><span class="chip p-rm">− Tài chính</span></div></td>
+              <td data-c="more" class="num"><button class="btn btn-ico" data-exp="1" aria-expanded="true" aria-label="Xem chi tiết"><svg class="caret"><use href="#i-down"/></svg></button></td>
+            </tr>
+            <tr class="exp" id="e1"><td colspan="6">
+              <div class="box">
+                <div class="row"><span class="f">Quyền</span><div class="chg"><span class="chip p-add">+ Kho</span><span class="chip p-rm">− Tài chính</span><span class="sub">· giữ nguyên: Báo cáo</span></div></div>
+                <div class="meta"><span>Máy: 10.0.1.24</span><span>Mã yêu cầu: cid_8f2a91</span><span>Thao tác qua: Trang Nhân viên</span></div>
+              </div>
+            </td></tr>
+            <tr>
+              <td data-c="time"><div class="nm">09:15</div><div class="sub">23/12/2026</div></td>
+              <td data-c="actor"><div class="who"><span class="av sm a1">H</span><div><div class="nm">Lê Thu Hà</div><div class="sub">Nhân viên</div></div></div></td>
+              <td data-c="act"><span class="chip ac-adj">Điều chỉnh tồn</span></td>
+              <td data-c="ent"><div class="ent"><span class="k">Tồn kho · VO-96</span><span class="nm">Vở 96 trang kẻ ngang</span></div></td>
+              <td data-c="chg"><div class="tchg"><span class="was">1.250</span><span class="arr">→</span><span class="now">1.240</span><span class="delta neg">(−10)</span></div></td>
+              <td data-c="more" class="num"><button class="btn btn-ico" data-exp="2" aria-expanded="false" aria-label="Xem chi tiết"><svg class="caret"><use href="#i-down"/></svg></button></td>
+            </tr>
+            <tr class="exp hide" id="e2"><td colspan="6">
+              <div class="box">
+                <div class="row"><span class="f">Tồn</span><div class="chg"><span class="was">1.250</span><span class="arr">→</span><span class="now">1.240</span></div></div>
+                <div class="row"><span class="f">Kho</span><div class="chg">Kho chính</div></div>
+                <div class="reason"><b>Lý do</b>Hư hỏng do nước, đã lập biên bản BB-1223-02</div>
+              </div>
+            </td></tr>
+            <tr>
+              <td data-c="time"><div class="nm">16:03</div><div class="sub">22/12/2026</div></td>
+              <td data-c="actor"><div class="who"><span class="av sm a1">H</span><div><div class="nm">Lê Thu Hà</div><div class="sub">Nhân viên</div></div></div></td>
+              <td data-c="act"><span class="chip ac-in">Nhập kho</span></td>
+              <td data-c="ent"><div class="ent"><span class="k">Tồn kho · BUT-TL</span><span class="nm">Bút bi TL-027 xanh</span></div></td>
+              <td data-c="chg"><div class="tchg"><span class="delta pos">+500</span><span class="sub">phiếu NK-1222-004</span></div></td>
+              <td data-c="more" class="num"><button class="btn btn-ico" aria-expanded="false" aria-label="Xem chi tiết"><svg class="caret"><use href="#i-down"/></svg></button></td>
+            </tr>
+            <tr>
+              <td data-c="time"><div class="nm">11:20</div><div class="sub">22/12/2026</div></td>
+              <td data-c="actor"><div class="who"><span class="av sm a4">A</span><div><div class="nm">Nguyễn Văn An</div><div class="sub">Quản trị viên</div></div></div></td>
+              <td data-c="act"><span class="chip ac-upd">Cập nhật</span></td>
+              <td data-c="ent"><div class="ent"><span class="k">Khách hàng sỉ</span><span class="nm">Trường THCS Lê Lợi</span></div></td>
+              <td data-c="chg"><div class="tchg"><span class="sub">Hạn mức nợ</span><span class="was">20.000.000</span><span class="arr">→</span><span class="now">35.000.000</span></div></td>
+              <td data-c="more" class="num"><button class="btn btn-ico" aria-expanded="false" aria-label="Xem chi tiết"><svg class="caret"><use href="#i-down"/></svg></button></td>
+            </tr>
+            <tr>
+              <td data-c="time"><div class="nm">08:05</div><div class="sub">21/12/2026</div></td>
+              <td data-c="actor"><div class="who"><span class="av sm a4">A</span><div><div class="nm">Nguyễn Văn An</div><div class="sub">Quản trị viên</div></div></div></td>
+              <td data-c="act"><span class="chip ac-lock">Khoá tài khoản</span></td>
+              <td data-c="ent"><div class="ent"><span class="k">Tài khoản nhân viên</span><span class="nm">Trần Minh</span></div></td>
+              <td data-c="chg"><div class="tchg"><span class="was">Hoạt động</span><span class="arr">→</span><span class="now">Đã khoá</span></div></td>
+              <td data-c="more" class="num"><button class="btn btn-ico" aria-expanded="false" aria-label="Xem chi tiết"><svg class="caret"><use href="#i-down"/></svg></button></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="pg"><span>Hiển thị 1–5 / 128</span><span style="display:flex;gap:6px"><button class="btn">Trang trước</button><button class="btn">Trang sau</button></span></div>
+      </div>
+    </section>
+
+    <!-- ===== E: empty / loading ===== -->
+    <section id="vE" class="hide">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px">
+        <div class="tcard">
+          <div class="empty">
+            <div class="ic"><svg width="22" height="22"><use href="#i-hist"/></svg></div>
+            <h3>Chưa có thay đổi nào được ghi lại</h3>
+            <div>Mọi chỉnh sửa từ hôm nay sẽ hiện ở đây, kèm người làm và giá trị trước/sau.</div>
+          </div>
+        </div>
+        <div class="tcard">
+          <div class="empty">
+            <div class="ic"><svg width="22" height="22"><use href="#i-log"/></svg></div>
+            <h3>Không có thao tác phù hợp bộ lọc</h3>
+            <div style="margin-bottom:12px">Thử mở rộng khoảng ngày hoặc chọn "Tất cả" ở mục Đối tượng.</div>
+            <button class="btn">Xoá bộ lọc</button>
+          </div>
+        </div>
+        <div class="tcard" style="padding:20px" aria-busy="true" aria-label="Đang tải lịch sử">
+          <div class="tl">
+            <div class="ev"><span class="av sm" style="background:var(--line);left:-37px"></span><div class="sk" style="width:55%"></div><div class="sk" style="width:85%;margin-top:10px;height:36px;border-radius:12px"></div></div>
+            <div class="ev"><span class="av sm" style="background:var(--line);left:-37px"></span><div class="sk" style="width:40%"></div><div class="sk" style="width:75%;margin-top:10px;height:36px;border-radius:12px"></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ===== Drawer ===== -->
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dname" aria-hidden="true">
+  <div class="dh">
+    <div class="dtop">
+      <div>
+        <div class="dtitle">Lịch sử cập nhật</div>
+        <div class="dent" id="dentUser"><span class="av a1">H</span><div><div class="nm" id="dname">Lê Thu Hà</div><div class="sub">ha.le@truongthanh.vn · Nhân viên</div></div></div>
+        <div class="dent hide" id="dentInv"><span class="av" style="background:#0f172a">VO</span><div><div class="nm">Vở 96 trang kẻ ngang</div><div class="sub">VO-96 · tồn hiện tại 1.240</div></div></div>
+      </div>
+      <button class="x" id="close" aria-label="Đóng">×</button>
+    </div>
+    <div class="seg" role="tablist" id="segUser">
+      <button class="on">Tất cả</button><button>Quyền & vai trò</button><button>Trạng thái</button><button>Thông tin</button>
+    </div>
+    <div class="seg hide" role="tablist" id="segInv">
+      <button class="on">Tất cả</button><button>Nhập</button><button>Xuất</button><button>Điều chỉnh</button><button>Cài đặt</button>
+    </div>
+  </div>
+
+  <div class="db" id="dbUser">
+    <div class="day">Hôm nay <span>23/12/2026</span></div>
+    <div class="tl">
+      <div class="ev"><span class="av sm a4">A</span>
+        <div class="evh"><span class="act">Đổi quyền <small>· Nguyễn Văn An</small></span><span class="time">09:42</span></div>
+        <div class="box"><div class="row"><span class="f">Quyền</span><div class="chg"><span class="chip p-add">+ Kho</span><span class="chip p-rm">− Tài chính</span></div></div></div>
+      </div>
+    </div>
+    <div class="day">Thứ Năm <span>18/12/2026</span></div>
+    <div class="tl">
+      <div class="ev"><span class="av sm a4">A</span>
+        <div class="evh"><span class="act">Đặt lại mật khẩu <small>· Nguyễn Văn An</small></span><span class="time">14:10</span></div>
+        <div class="box"><div class="lock"><svg><use href="#i-lock"/></svg>Mật khẩu không được lưu hay hiển thị trong lịch sử.</div></div>
+      </div>
+      <div class="ev"><span class="av sm a4">A</span>
+        <div class="evh"><span class="act">Đổi vai trò <small>· Nguyễn Văn An</small></span><span class="time">14:02</span></div>
+        <div class="box"><div class="row"><span class="f">Vai trò</span><div class="chg"><span class="was">Khách hàng</span><span class="arr">→</span><span class="now">Nhân viên</span></div></div>
+          <div class="row"><span class="f">Quyền</span><div class="chg"><span class="chip p-add">+ Báo cáo</span><span class="chip p-add">+ Tài chính</span></div></div></div>
+      </div>
+      <div class="ev"><span class="av sm a4">A</span>
+        <div class="evh"><span class="act">Tạo tài khoản <small>· Nguyễn Văn An</small></span><span class="time">13:58</span></div>
+      </div>
+    </div>
+    <div class="end">Hết lịch sử. Thao tác trước ngày bật tính năng không có dữ liệu.</div>
+  </div>
+
+  <div class="db hide" id="dbInv">
+    <div class="day">Hôm nay <span>23/12/2026</span></div>
+    <div class="tl">
+      <div class="ev"><span class="av sm a1">H</span>
+        <div class="evh"><span class="act">Điều chỉnh tồn <small>· Lê Thu Hà</small></span><span class="time">09:15</span></div>
+        <div class="box"><div class="row"><span class="f">Tồn</span><div class="chg"><span class="was">1.250</span><span class="arr">→</span><span class="now">1.240</span><span class="delta neg">−10</span></div></div>
+          <div class="reason"><b>Lý do</b>Hư hỏng do nước, đã lập biên bản BB-1223-02</div></div>
+      </div>
+    </div>
+    <div class="day">Hôm qua <span>22/12/2026</span></div>
+    <div class="tl">
+      <div class="ev"><span class="av sm a4">A</span>
+        <div class="evh"><span class="act">Đổi tồn tối thiểu <small>· Nguyễn Văn An</small></span><span class="time">17:30</span></div>
+        <div class="box"><div class="row"><span class="f">Tối thiểu</span><div class="chg"><span class="was">150</span><span class="arr">→</span><span class="now">200</span></div></div></div>
+      </div>
+      <div class="ev"><span class="av sm a1">H</span>
+        <div class="evh"><span class="act">Xuất kho bán sỉ <small>· Lê Thu Hà</small></span><span class="time">10:02</span></div>
+        <div class="box"><div class="row"><span class="f">Số lượng</span><div class="chg"><span class="delta neg">−300</span><span class="sub">tồn 1.550 → 1.250</span></div></div>
+          <div class="row"><span class="f">Chứng từ</span><div class="chg"><a class="link" href="#">XK-1222-011</a></div></div></div>
+      </div>
+      <div class="ev"><span class="av sm a2">Q</span>
+        <div class="evh"><span class="act">Chuyển kho <small>· Phạm Quang</small></span><span class="time">08:40</span></div>
+        <div class="box"><div class="row"><span class="f">Tuyến</span><div class="chg">Kho chính <span class="arr">→</span> Cửa hàng Q.3</div></div>
+          <div class="row"><span class="f">Số lượng</span><div class="chg"><span class="delta">120</span><span class="sub">duyệt bởi Nguyễn Văn An</span></div></div></div>
+      </div>
+    </div>
+    <div class="end"><a class="link" href="#" data-go="C">Xem toàn bộ trong Nhật ký thao tác</a></div>
+  </div>
+</aside>
+
+<script>
+  const V=['A','B','C','E'];
+  function show(v){
+    V.forEach(k=>document.getElementById('v'+k).classList.toggle('hide',k!==v));
+    document.querySelectorAll('.proto button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+    document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('on',n.dataset.go===v));
+  }
+  document.querySelectorAll('.proto button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+  document.querySelectorAll('[data-go]').forEach(a=>a.onclick=e=>{e.preventDefault();close();show(a.dataset.go);});
+  const dr=document.getElementById('drawer'),sc=document.getElementById('scrim');let last=null;
+  function open(kind,btn){last=btn;const u=kind==='user';
+    ['dbUser','dentUser','segUser'].forEach(id=>document.getElementById(id).classList.toggle('hide',!u));
+    ['dbInv','dentInv','segInv'].forEach(id=>document.getElementById(id).classList.toggle('hide',u));
+    dr.classList.add('on');sc.classList.add('on');dr.setAttribute('aria-hidden','false');document.getElementById('close').focus();}
+  function close(){if(!dr.classList.contains('on'))return;dr.classList.remove('on');sc.classList.remove('on');dr.setAttribute('aria-hidden','true');last&&last.focus();}
+  document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>open(b.dataset.open,b));
+  document.getElementById('close').onclick=close;sc.onclick=close;
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
+  document.querySelectorAll('.seg').forEach(s=>s.querySelectorAll('button').forEach(b=>b.onclick=()=>s.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))));
+  document.querySelectorAll('[data-exp]').forEach(b=>b.onclick=()=>{const r=document.getElementById('e'+b.dataset.exp);const hidden=r.classList.toggle('hide');b.setAttribute('aria-expanded',String(!hidden));});
+  // Mở thẳng một màn qua hash: #C, #E, #user, #inv
+  const h=location.hash.slice(1);
+  if(V.includes(h)) show(h);
+  if(h==='user'||h==='inv'){show(h==='user'?'A':'B');open(h,null);}
+</script>
+</body>
+</html>

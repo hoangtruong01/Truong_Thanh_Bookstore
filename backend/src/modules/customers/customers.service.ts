@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { User, UserDocument } from '../users/schemas/user.schema';
@@ -18,6 +18,17 @@ import {
 import { PaginatedResult, paginate } from '../../common/dto/pagination.dto';
 import { UpdateCustomerCRMProfileDto } from './dto/customer-crm.dto';
 import { VN_TIMEZONE } from '../../common/utils/date-range.util';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { AuditAction, AuditEntityType } from '../audit-logs/audit-log.types';
+import { diffFields } from '../audit-logs/audit-log.sanitize';
+
+/** AUDIT-LOG-01: trường hồ sơ CRM được ghi giá trị trước/sau. */
+const CRM_AUDIT_FIELDS = [
+  { key: 'tier', label: 'Hạng' },
+  { key: 'customerType', label: 'Loại khách' },
+  { key: 'carePriority', label: 'Mức ưu tiên chăm sóc' },
+  { key: 'creditBlocked', label: 'Khoá tín dụng' },
+];
 
 @Injectable()
 export class CustomersService {
@@ -26,7 +37,19 @@ export class CustomersService {
     @InjectModel(Order.name) private orderModel: Model<OrderDocument>,
     @InjectModel(CustomerCRMProfile.name)
     private crmProfileModel: Model<CustomerCRMProfileDocument>,
+    @Optional()
+    private auditLogs?: AuditLogsService,
   ) {}
+
+  private crmSnapshot(profile: CustomerCRMProfileDocument) {
+    return {
+      tier: profile.tier,
+      customerType: profile.customerType,
+      carePriority: profile.carePriority,
+      creditBlocked: profile.creditBlocked,
+      notes: profile.notes,
+    };
+  }
 
   /**
    * SEC-014: Escape ký tự đặc biệt của RegExp để input người dùng không bị
@@ -79,6 +102,7 @@ export class CustomersService {
     const cId = new Types.ObjectId(customerId.toString());
     await this.assertIsCustomer(cId);
     const profile = await this.getOrCreateCRMProfile(cId);
+    const before = this.crmSnapshot(profile);
 
     if (dto.tier && dto.tier !== profile.tier) {
       profile.tierAuditLog.push({
@@ -107,7 +131,27 @@ export class CustomersService {
       profile.creditBlocked = dto.creditBlocked;
     }
 
-    return profile.save();
+    const saved = await profile.save();
+    const after = this.crmSnapshot(saved);
+    const changes = diffFields(before, after, CRM_AUDIT_FIELDS);
+    // Ghi chú nội bộ có thể chứa thông tin khách: chỉ ghi "đã sửa", không lưu nội dung.
+    const notesChanged = (before.notes || '') !== (after.notes || '');
+    if (changes.length || notesChanged) {
+      await this.auditLogs?.record({
+        entityType: AuditEntityType.CUSTOMER,
+        entityId: cId.toString(),
+        action: AuditAction.CUSTOMER_CRM_UPDATE,
+        actorId: actorId ? actorId.toString() : undefined,
+        changes,
+        meta: {
+          ...(notesChanged ? { notesChanged: true } : {}),
+          ...(dto.reason && changes.some((c) => c.field === 'tier')
+            ? { reason: dto.reason }
+            : {}),
+        },
+      });
+    }
+    return saved;
   }
 
   /**
@@ -230,6 +274,7 @@ export class CustomersService {
         ' | Bị hạ xuống BRONZE do nợ quá hạn > 30 ngày hoặc bị tạm khóa tín dụng';
     }
 
+    const previousTier = profile.tier;
     if (profile.tier !== evaluatedTier) {
       profile.tierAuditLog.push({
         previousTier: profile.tier,
@@ -241,7 +286,25 @@ export class CustomersService {
       profile.tier = evaluatedTier;
     }
 
-    return profile.save();
+    const saved = await profile.save();
+    if (previousTier !== evaluatedTier) {
+      await this.auditLogs?.record({
+        entityType: AuditEntityType.CUSTOMER,
+        entityId: cId.toString(),
+        action: AuditAction.CUSTOMER_TIER_EVALUATE,
+        actorId: actorId ? actorId.toString() : undefined,
+        changes: [
+          {
+            field: 'tier',
+            label: 'Hạng',
+            before: previousTier,
+            after: evaluatedTier,
+          },
+        ],
+        meta: { reason, spent365d },
+      });
+    }
+    return saved;
   }
 
   async findAll(

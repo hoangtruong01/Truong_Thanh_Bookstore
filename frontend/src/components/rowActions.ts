@@ -26,6 +26,7 @@ export type RowActionIcon =
   | 'order'
   | 'reverse'
   | 'book'
+  | 'history'
   | 'more'
   | 'dot'
 

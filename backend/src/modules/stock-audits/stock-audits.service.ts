@@ -4,6 +4,7 @@ import {
   BadRequestException,
   ConflictException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { vnRangeStart, vnRangeEnd } from '../../common/utils/date-range.util';
 import { InjectModel } from '@nestjs/mongoose';
@@ -33,6 +34,8 @@ import {
   rethrowIfTransactionUnsupported,
   rethrowIfWriteConflict,
 } from '../../common/utils/transaction.util';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { AuditAction, AuditEntityType } from '../audit-logs/audit-log.types';
 
 @Injectable()
 export class StockAuditsService {
@@ -46,7 +49,24 @@ export class StockAuditsService {
     @InjectModel(Inventory.name)
     private readonly inventoryModel: Model<InventoryDocument>,
     private readonly inventoryService: InventoryService,
+    @Optional()
+    private readonly auditLogs?: AuditLogsService,
   ) {}
+
+  private auditBase(audit: StockAuditDocument) {
+    return {
+      entityType: AuditEntityType.STOCK_AUDIT,
+      entityId: String(audit._id),
+      entityLabel: audit.title
+        ? `${audit.auditCode} · ${audit.title}`
+        : audit.auditCode,
+      refs: audit.items.map((i) => String(i.product)),
+    };
+  }
+
+  private statusChange(before: string | null, after: string) {
+    return [{ field: 'status', label: 'Trạng thái', before, after }];
+  }
 
   /**
    * Sinh mã kiểm kê duy nhất: AUD + YYMMDD + -XXXX
@@ -173,7 +193,15 @@ export class StockAuditsService {
       isDeleted: false,
     });
 
-    return newAudit.save();
+    const saved = await newAudit.save();
+    await this.auditLogs?.record({
+      ...this.auditBase(saved),
+      action: AuditAction.STOCK_AUDIT_CREATE,
+      actorId: userId,
+      changes: this.statusChange(null, saved.status),
+      meta: { itemCount: saved.items.length },
+    });
+    return saved;
   }
 
   /**
@@ -244,12 +272,27 @@ export class StockAuditsService {
     audit.countedItemsCount = audit.items.filter((it) => it.isCounted).length;
     audit.uncountedItemsCount = audit.totalItemsCount - audit.countedItemsCount;
     audit.requiresApproval = requiresApproval;
+    const statusBefore = audit.status;
     audit.status = StockAuditStatus.PENDING_APPROVAL;
     audit.submittedBy = new Types.ObjectId(userId);
     audit.submittedAt = new Date();
     if (dto.note) audit.note = dto.note;
 
-    return audit.save();
+    const saved = await audit.save();
+    await this.auditLogs?.record({
+      ...this.auditBase(saved),
+      action: AuditAction.STOCK_AUDIT_SUBMIT,
+      actorId: userId,
+      changes: this.statusChange(statusBefore, saved.status),
+      meta: {
+        countedItems: saved.countedItemsCount,
+        totalItems: saved.totalItemsCount,
+        totalDiscrepancyQty: saved.totalDiscrepancyQty,
+        totalDiscrepancyValue: saved.totalDiscrepancyValue,
+        requiresApproval: saved.requiresApproval,
+      },
+    });
+    return saved;
   }
 
   /**
@@ -333,6 +376,25 @@ export class StockAuditsService {
       const savedAudit = session
         ? await audit.save({ session })
         : await audit.save();
+      await this.auditLogs?.record(
+        {
+          ...this.auditBase(savedAudit),
+          action: AuditAction.STOCK_AUDIT_APPROVE,
+          actorId: userId,
+          changes: this.statusChange(
+            StockAuditStatus.PENDING_APPROVAL,
+            StockAuditStatus.APPROVED,
+          ),
+          meta: {
+            adjustedItems: savedAudit.items.filter((i) => i.discrepancy !== 0)
+              .length,
+            totalDiscrepancyQty: savedAudit.totalDiscrepancyQty,
+            totalDiscrepancyValue: savedAudit.totalDiscrepancyValue,
+            note: dto?.note,
+          },
+        },
+        session,
+      );
 
       if (isTransactionActive && session) {
         await session.commitTransaction();
@@ -374,7 +436,18 @@ export class StockAuditsService {
     audit.rejectedAt = new Date();
     audit.rejectionReason = dto.reason;
 
-    return audit.save();
+    const saved = await audit.save();
+    await this.auditLogs?.record({
+      ...this.auditBase(saved),
+      action: AuditAction.STOCK_AUDIT_REJECT,
+      actorId: userId,
+      changes: this.statusChange(
+        StockAuditStatus.PENDING_APPROVAL,
+        StockAuditStatus.REJECTED,
+      ),
+      meta: { reason: dto.reason },
+    });
+    return saved;
   }
 
   /**

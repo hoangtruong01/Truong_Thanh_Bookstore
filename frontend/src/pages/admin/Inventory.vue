@@ -151,6 +151,11 @@
                 :label="getInventoryStatusLabel(row.status, row.currentStock, row.minStock)"
               />
             </template>
+
+            <!-- Lịch sử cập nhật (AUDIT-LOG-01) -->
+            <template #cell(actions)="{ row }">
+              <RowActions :actions="stockActions(row)" />
+            </template>
           </DataTable>
         </div>
 
@@ -416,6 +421,20 @@
       @close="showOpeningStockImport = false"
       @imported="onOpeningStockImported"
     />
+
+    <!-- Lịch sử cập nhật tồn kho của một sản phẩm (AUDIT-LOG-01) -->
+    <AuditHistoryDrawer
+      v-if="historyStock && historyProductId"
+      entity-type="INVENTORY"
+      :entity-id="historyProductId"
+      :title="getProductName(historyStock)"
+      :subtitle="historySubtitle"
+      :avatar-text="historyAvatarText"
+      include-related
+      include-ledger
+      variant="inventory"
+      @close="historyStock = null"
+    />
   </div>
 </template>
 
@@ -429,6 +448,10 @@ import FilterBar from '@/components/FilterBar.vue'
 import DataTable, { type TableColumn } from '@/components/DataTable.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import ExcelImportModal from '@/components/ExcelImportModal.vue'
+import RowActions from '@/components/RowActions.vue'
+import type { RowAction } from '@/components/rowActions'
+import AuditHistoryDrawer from '@/components/admin/audit/AuditHistoryDrawer.vue'
+import { formatNumber } from '@/components/admin/audit/auditLogUi'
 
 const toast = useToast()
 const { isSingleWarehouse, defaultWarehouseInfo, fetchWarehouseMode } = useWarehouseMode()
@@ -476,7 +499,47 @@ const stockColumns: TableColumn[] = [
   { key: 'sku', label: 'SKU' },
   { key: 'stock', label: 'Kho' },
   { key: 'status', label: 'Trạng thái' },
+  { key: 'actions', label: 'Thao tác', align: 'right' },
 ]
+
+// Lịch sử cập nhật tồn kho (AUDIT-LOG-01)
+const historyStock = ref<Inventory | null>(null)
+
+function getProductId(stk: Inventory | null): string {
+  if (!stk?.product) return ''
+  return typeof stk.product === 'object' ? stk.product._id : stk.product
+}
+
+const historyProductId = computed(() => getProductId(historyStock.value))
+const historySubtitle = computed(() => {
+  const stk = historyStock.value
+  if (!stk) return ''
+  const sku = getProductSku(stk)
+  const stock = `tồn hiện tại ${formatNumber(stk.currentStock)} ${getProductUnit(stk)}`
+  return sku ? `${sku} · ${stock}` : stock
+})
+const historyAvatarText = computed(() => {
+  const stk = historyStock.value
+  if (!stk) return ''
+  return (getProductSku(stk) || getProductName(stk)).replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase()
+})
+
+function stockActions(stk: Inventory): RowAction[] {
+  return [
+    {
+      key: 'history',
+      label: 'Lịch sử cập nhật',
+      icon: 'history',
+      placement: 'inline',
+      title: `Lịch sử cập nhật của ${getProductName(stk)}`,
+      dataTest: 'stock-history',
+      disabled: !getProductId(stk),
+      onSelect: () => {
+        historyStock.value = stk
+      },
+    },
+  ]
+}
 
 const historyColumns: TableColumn[] = [
   { key: 'createdAt', label: 'Thời gian' },

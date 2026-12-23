@@ -23,6 +23,8 @@ import {
   UserQueryDto,
 } from './dto/user.dto';
 import { SecurityAuditService } from '../../common/audit/security-audit.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { AuditAction, AuditEntityType } from '../audit-logs/audit-log.types';
 
 @Injectable()
 export class UsersService {
@@ -36,6 +38,8 @@ export class UsersService {
     private cartService?: CartService,
     @Optional()
     private securityAuditService?: SecurityAuditService,
+    @Optional()
+    private auditLogs?: AuditLogsService,
   ) {}
 
   sanitizeUser<T = any>(user: T): T {
@@ -191,6 +195,22 @@ export class UsersService {
       newRole: assignedRole,
       permissions: saved.permissions ? [...saved.permissions] : [],
     });
+    await this.auditLogs?.record({
+      entityType: AuditEntityType.USER,
+      entityId: String(saved._id),
+      entityLabel: saved.fullName,
+      action: AuditAction.USER_CREATE,
+      actorId: actorId ? String(actorId) : undefined,
+      changes: [
+        { field: 'role', label: 'Vai trò', before: null, after: assignedRole },
+        {
+          field: 'permissions',
+          label: 'Quyền',
+          before: [],
+          after: saved.permissions ? [...saved.permissions] : [],
+        },
+      ],
+    });
     return this.sanitizeUser(saved);
   }
 
@@ -269,6 +289,8 @@ export class UsersService {
       }
     }
 
+    const previousRole = targetUser.role;
+    const previousRolePermissions = [...(targetUser.permissions || [])];
     targetUser.role = newRole;
     if (newRole !== UserRole.STAFF) {
       targetUser.permissions = [];
@@ -280,6 +302,31 @@ export class UsersService {
       actorRole: typeof actorRole === 'string' ? actorRole : undefined,
       targetUserId,
       newRole,
+    });
+    await this.auditLogs?.record({
+      entityType: AuditEntityType.USER,
+      entityId: targetUserId,
+      entityLabel: targetUser.fullName,
+      action: AuditAction.USER_ROLE_CHANGE,
+      actorId: actorId ? String(actorId) : undefined,
+      changes: [
+        {
+          field: 'role',
+          label: 'Vai trò',
+          before: previousRole,
+          after: newRole,
+        },
+        ...(previousRolePermissions.length && newRole !== UserRole.STAFF
+          ? [
+              {
+                field: 'permissions',
+                label: 'Quyền',
+                before: previousRolePermissions,
+                after: [],
+              },
+            ]
+          : []),
+      ],
     });
     return this.sanitizeUser(updated);
   }
@@ -338,6 +385,21 @@ export class UsersService {
       previousPermissions,
       newPermissions: [...permissions],
     });
+    await this.auditLogs?.record({
+      entityType: AuditEntityType.USER,
+      entityId: targetUserId,
+      entityLabel: targetUser.fullName,
+      action: AuditAction.USER_PERMISSIONS_CHANGE,
+      actorId: actorId ? String(actorId) : undefined,
+      changes: [
+        {
+          field: 'permissions',
+          label: 'Quyền',
+          before: previousPermissions,
+          after: [...permissions],
+        },
+      ],
+    });
     return this.sanitizeUser(updated);
   }
 
@@ -393,6 +455,7 @@ export class UsersService {
       );
     }
 
+    const previousStatus = targetUser.status;
     targetUser.status = status;
     const updated = await targetUser.save();
     this.securityAuditService?.logAccountStatusChange({
@@ -400,6 +463,21 @@ export class UsersService {
       actorRole: typeof actorRole === 'string' ? actorRole : undefined,
       targetUserId,
       status,
+    });
+    await this.auditLogs?.record({
+      entityType: AuditEntityType.USER,
+      entityId: targetUserId,
+      entityLabel: targetUser.fullName,
+      action: status ? AuditAction.USER_UNLOCK : AuditAction.USER_LOCK,
+      actorId: actorId ? String(actorId) : undefined,
+      changes: [
+        {
+          field: 'status',
+          label: 'Trạng thái',
+          before: previousStatus,
+          after: status,
+        },
+      ],
     });
     return this.sanitizeUser(updated);
   }
@@ -453,6 +531,21 @@ export class UsersService {
       targetUserId,
       email: targetUser.email,
       targetRole: targetUser.role,
+    });
+    await this.auditLogs?.record({
+      entityType: AuditEntityType.USER,
+      entityId: targetUserId,
+      entityLabel: targetUser.fullName,
+      action: AuditAction.USER_DELETE,
+      actorId: actorId ? String(actorId) : undefined,
+      changes: [
+        {
+          field: 'role',
+          label: 'Vai trò',
+          before: targetUser.role,
+          after: null,
+        },
+      ],
     });
     return { success: true, message: 'Xóa tài khoản thành công' };
   }

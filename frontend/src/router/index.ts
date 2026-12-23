@@ -52,6 +52,7 @@ const AdminWarehouses = () => import('@/pages/admin/Warehouses.vue');
 const AdminDocuments = () => import('@/pages/admin/Documents.vue');
 const AdminQuotations = () => import('@/pages/admin/SupplierQuotations.vue');
 const AdminUsers = () => import('@/pages/admin/Users.vue');
+const AdminAuditLogs = () => import('@/pages/admin/AuditLogs.vue');
 const AdminDebtReminderTemplate = () => import('@/pages/admin/DebtReminderTemplate.vue');
 // Bố cục theo vai trò (mockup docs/mockups/role-based-layouts.html, duyệt 23/12/2026)
 const AdminMyWork = () => import('@/pages/admin/MyWork.vue');
@@ -128,6 +129,7 @@ const routes = [
       // Xem: MANAGE_FINANCE; sửa/xem thử mẫu: chỉ ADMIN/SUPER_ADMIN (trang tự khóa ở chế độ chỉ đọc).
       { path: 'settings/debt-reminder-template', name: 'AdminDebtReminderTemplate', component: AdminDebtReminderTemplate, meta: { permission: 'MANAGE_FINANCE' } },
       { path: 'users', name: 'AdminUsers', component: AdminUsers, meta: { requiresSuperAdminOrAdmin: true } },
+      { path: 'audit-logs', name: 'AdminAuditLogs', component: AdminAuditLogs, meta: { requiresSuperAdminOrAdmin: true } },
       // Nhân viên: trang đầu + tự phục vụ (API /workforce/*/me, STAFF trở lên)
       { path: 'my-work', name: 'AdminMyWork', component: AdminMyWork },
       { path: 'workforce/my-attendance', name: 'AdminMyAttendance', component: AdminMyAttendance },
@@ -248,6 +250,7 @@ router.afterEach((to, from) => {
     AdminOptimization: 'Tối Ưu Hóa & Tăng Trưởng (R4) — Trường Thành Admin',
     AdminSalesChannels: 'Kênh Bán Hàng & TikTok Shop — Trường Thành Admin',
     AdminUsers: 'Quản Lý Nhân Viên & Phân Quyền — Trường Thành Admin',
+    AdminAuditLogs: 'Nhật Ký Thao Tác — Trường Thành Admin',
     AdminDebtReminderTemplate: 'Mẫu Thông Báo Nhắc Nợ — Trường Thành Admin',
     AdminMyWork: 'Việc Của Tôi — Trường Thành Admin',
     AdminMyAttendance: 'Chấm Công Của Tôi — Trường Thành Admin',

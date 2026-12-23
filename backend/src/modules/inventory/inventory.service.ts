@@ -5,6 +5,7 @@ import {
   ConflictException,
   InternalServerErrorException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { vnRangeStart, vnRangeEnd } from '../../common/utils/date-range.util';
 import { InjectModel } from '@nestjs/mongoose';
@@ -26,6 +27,26 @@ import { ProductsService } from '../products/products.service';
 import { InventoryStatus, InventoryTransactionType } from '../../common/enums';
 import { WAREHOUSE_ONLY_LEDGER_NOR } from './inventory-ledger.util';
 import { PaginatedResult, paginate } from '../../common/dto/pagination.dto';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { AuditAction, AuditEntityType } from '../audit-logs/audit-log.types';
+
+/** AUDIT-LOG-01: loại biến động kho → hành động trong nhật ký thao tác. */
+export function stockAuditAction(type: InventoryTransactionType): AuditAction {
+  switch (type) {
+    case InventoryTransactionType.IMPORT:
+      return AuditAction.STOCK_IMPORT;
+    case InventoryTransactionType.SALE:
+      return AuditAction.STOCK_EXPORT;
+    case InventoryTransactionType.RETURN:
+      return AuditAction.STOCK_RETURN;
+    case InventoryTransactionType.DAMAGE:
+      return AuditAction.STOCK_DAMAGE;
+    case InventoryTransactionType.ADJUSTMENT:
+      return AuditAction.STOCK_ADJUST;
+    default:
+      return AuditAction.STOCK_OTHER;
+  }
+}
 
 @Injectable()
 export class InventoryService {
@@ -37,6 +58,8 @@ export class InventoryService {
     @InjectModel(InventoryTransaction.name)
     private transactionModel: Model<InventoryTransactionDocument>,
     private productsService: ProductsService,
+    @Optional()
+    private auditLogs?: AuditLogsService,
   ) {}
 
   private getStatus(currentStock: number, minStock: number): InventoryStatus {
@@ -784,6 +807,35 @@ export class InventoryService {
         }
         throw createErr;
       }
+      // AUDIT-LOG-01: cùng session với dòng sổ kho → rollback cùng nhau.
+      await this.auditLogs?.record(
+        {
+          entityType: AuditEntityType.INVENTORY,
+          entityId: productId,
+          action: stockAuditAction(type),
+          actorId: userId,
+          changes: [
+            {
+              field: 'currentStock',
+              label: 'Tồn',
+              before: payload.stockBefore,
+              after: payload.stockAfter,
+            },
+          ],
+          meta: {
+            movementType: type,
+            change: delta,
+            reference: referenceKey,
+            note: dto.note,
+            ...(type === InventoryTransactionType.IMPORT &&
+            dto.costPrice !== undefined
+              ? { importCostPrice: dto.costPrice }
+              : {}),
+          },
+          refs: [productId],
+        },
+        session,
+      );
       return inventory;
     };
 

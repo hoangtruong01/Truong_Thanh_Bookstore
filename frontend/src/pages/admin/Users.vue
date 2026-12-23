@@ -112,6 +112,17 @@
       </template>
     </DataTable>
 
+    <!-- Lịch sử cập nhật tài khoản (AUDIT-LOG-01) -->
+    <AuditHistoryDrawer
+      v-if="historyUser"
+      entity-type="USER"
+      :entity-id="historyUser._id"
+      :title="historyUser.fullName || historyUser.email"
+      :subtitle="`${historyUser.email} · ${getRoleLabel(historyUser.role)}`"
+      variant="user"
+      @close="historyUser = null"
+    />
+
     <!-- Modal: Thêm Nhân Viên Mới -->
     <div v-if="showCreateModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
       <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-100 overflow-hidden">
@@ -397,8 +408,12 @@ import FilterBar, { type FilterTab } from '@/components/FilterBar.vue'
 import DataTable, { type TableColumn } from '@/components/DataTable.vue'
 import RowActions from '@/components/RowActions.vue'
 import type { RowAction } from '@/components/rowActions'
+import AuditHistoryDrawer from '@/components/admin/audit/AuditHistoryDrawer.vue'
 
 const toast = useToast()
+
+/** Tài khoản đang xem lịch sử cập nhật (null = đóng). */
+const historyUser = ref<User | null>(null)
 
 const users = ref<User[]>([])
 const loading = ref(true)
@@ -666,6 +681,17 @@ function userActions(user: User): RowAction[] {
         confirmText: 'Mở khóa',
       },
       onSelect: () => toggleUserStatus(user),
+    },
+    {
+      key: 'history',
+      label: 'Lịch sử cập nhật',
+      icon: 'history',
+      placement: 'inline',
+      title: `Lịch sử cập nhật của ${name}`,
+      dataTest: 'user-history',
+      onSelect: () => {
+        historyUser.value = user
+      },
     },
     {
       key: 'lock',

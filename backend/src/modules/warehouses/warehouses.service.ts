@@ -38,6 +38,34 @@ import {
 } from '../../common/enums';
 import { PaginatedResult, paginate } from '../../common/dto/pagination.dto';
 import { parseSingleWarehouseMode } from '../../config/configuration';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { AuditAction, AuditEntityType } from '../audit-logs/audit-log.types';
+import { diffFields } from '../audit-logs/audit-log.sanitize';
+
+/** AUDIT-LOG-01: trường thông tin kho được ghi giá trị trước/sau. */
+const WAREHOUSE_AUDIT_FIELDS = [
+  { key: 'name', label: 'Tên kho' },
+  { key: 'type', label: 'Loại kho' },
+  { key: 'address', label: 'Địa chỉ' },
+  { key: 'phone', label: 'Điện thoại' },
+  { key: 'manager', label: 'Người quản lý' },
+  { key: 'isActive', label: 'Đang hoạt động' },
+  { key: 'isDefault', label: 'Kho mặc định' },
+  { key: 'description', label: 'Mô tả' },
+];
+
+function warehouseSnapshot(w: object): Record<string, unknown> {
+  const src = w as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const { key } of WAREHOUSE_AUDIT_FIELDS) {
+    const v = src[key];
+    // manager có thể đã populate: chỉ giữ id
+    const populatedId =
+      v && typeof v === 'object' && '_id' in v ? v._id : undefined;
+    out[key] = populatedId ?? v;
+  }
+  return out;
+}
 
 @Injectable()
 export class WarehousesService {
@@ -58,7 +86,18 @@ export class WarehousesService {
     private readonly connection: Connection,
     @Optional()
     private readonly configService?: ConfigService,
+    @Optional()
+    private readonly auditLogs?: AuditLogsService,
   ) {}
+
+  private transferAuditBase(transfer: StockTransferDocument) {
+    return {
+      entityType: AuditEntityType.STOCK_TRANSFER,
+      entityId: String(transfer._id),
+      entityLabel: transfer.transferCode,
+      refs: transfer.items.map((i) => String(i.product)),
+    };
+  }
 
   /**
    * Kiểm tra hệ thống có đang cấu hình chế độ Đơn kho (TASK-016) hay không.
@@ -164,7 +203,16 @@ export class WarehousesService {
       isActive: dto.isActive !== undefined ? dto.isActive : true,
     });
 
-    return warehouse.save();
+    const saved = await warehouse.save();
+    await this.auditLogs?.record({
+      entityType: AuditEntityType.WAREHOUSE,
+      entityId: String(saved._id),
+      entityLabel: `${saved.code} · ${saved.name}`,
+      action: AuditAction.WAREHOUSE_CREATE,
+      actorId: _userId ? String(_userId) : undefined,
+      changes: diffFields({}, warehouseSnapshot(saved), WAREHOUSE_AUDIT_FIELDS),
+    });
+    return saved;
   }
 
   async findAll(
@@ -235,8 +283,24 @@ export class WarehousesService {
         .exec();
     }
 
+    const before = warehouseSnapshot(warehouse);
     Object.assign(warehouse, dto);
-    return warehouse.save();
+    const saved = await warehouse.save();
+    const changes = diffFields(
+      before,
+      warehouseSnapshot(saved),
+      WAREHOUSE_AUDIT_FIELDS,
+    );
+    if (changes.length) {
+      await this.auditLogs?.record({
+        entityType: AuditEntityType.WAREHOUSE,
+        entityId: String(saved._id),
+        entityLabel: `${saved.code} · ${saved.name}`,
+        action: AuditAction.WAREHOUSE_UPDATE,
+        changes,
+      });
+    }
+    return saved;
   }
 
   // ==================== WAREHOUSE STOCK ====================
@@ -493,7 +557,27 @@ export class WarehousesService {
       createdBy: userId,
     });
 
-    return transfer.save();
+    const saved = await transfer.save();
+    await this.auditLogs?.record({
+      ...this.transferAuditBase(saved),
+      action: AuditAction.TRANSFER_CREATE,
+      actorId: userId ? String(userId) : undefined,
+      changes: [
+        {
+          field: 'status',
+          label: 'Trạng thái',
+          before: null,
+          after: saved.status,
+        },
+      ],
+      meta: {
+        from: `${fromWh.code} · ${fromWh.name}`,
+        to: `${toWh.code} · ${toWh.name}`,
+        itemCount: transferItems.length,
+        totalQty: transferItems.reduce((s, i) => s + i.requestedQty, 0),
+      },
+    });
+    return saved;
   }
 
   async findTransfers(
@@ -583,7 +667,21 @@ export class WarehousesService {
 
     transfer.status = StockTransferStatus.APPROVED;
     transfer.approvedBy = userId;
-    return transfer.save();
+    const saved = await transfer.save();
+    await this.auditLogs?.record({
+      ...this.transferAuditBase(saved),
+      action: AuditAction.TRANSFER_APPROVE,
+      actorId: userId ? String(userId) : undefined,
+      changes: [
+        {
+          field: 'status',
+          label: 'Trạng thái',
+          before: StockTransferStatus.DRAFT,
+          after: StockTransferStatus.APPROVED,
+        },
+      ],
+    });
+    return saved;
   }
 
   /**
@@ -661,11 +759,35 @@ export class WarehousesService {
         );
       }
 
+      const statusBefore = transfer.status;
       transfer.status = StockTransferStatus.IN_TRANSIT;
       transfer.shippedAt = new Date();
       transfer.shippedBy = userId;
 
-      return transfer.save({ session });
+      const saved = await transfer.save({ session });
+      await this.auditLogs?.record(
+        {
+          ...this.transferAuditBase(saved),
+          action: AuditAction.TRANSFER_SHIP,
+          actorId: userId ? String(userId) : undefined,
+          changes: [
+            {
+              field: 'status',
+              label: 'Trạng thái',
+              before: statusBefore,
+              after: StockTransferStatus.IN_TRANSIT,
+            },
+          ],
+          meta: {
+            totalShippedQty: saved.items.reduce(
+              (s, i) => s + (i.shippedQty || 0),
+              0,
+            ),
+          },
+        },
+        session,
+      );
+      return saved;
     };
 
     if (externalSession) {
@@ -802,7 +924,35 @@ export class WarehousesService {
           : dto.note;
       }
 
-      return transfer.save({ session });
+      const saved = await transfer.save({ session });
+      await this.auditLogs?.record(
+        {
+          ...this.transferAuditBase(saved),
+          action: AuditAction.TRANSFER_RECEIVE,
+          actorId: userId ? String(userId) : undefined,
+          changes: [
+            {
+              field: 'status',
+              label: 'Trạng thái',
+              before: StockTransferStatus.IN_TRANSIT,
+              after: StockTransferStatus.COMPLETED,
+            },
+          ],
+          meta: {
+            totalReceivedQty: saved.items.reduce(
+              (s, i) => s + (i.receivedQty || 0),
+              0,
+            ),
+            totalVariance: saved.items.reduce(
+              (s, i) => s + (i.variance || 0),
+              0,
+            ),
+            note: dto.note,
+          },
+        },
+        session,
+      );
+      return saved;
     };
 
     if (externalSession) {
@@ -891,8 +1041,26 @@ export class WarehousesService {
         }
       }
 
+      const statusBefore = transfer.status;
       transfer.status = StockTransferStatus.CANCELLED;
-      return transfer.save({ session });
+      const saved = await transfer.save({ session });
+      await this.auditLogs?.record(
+        {
+          ...this.transferAuditBase(saved),
+          action: AuditAction.TRANSFER_CANCEL,
+          actorId: userId ? String(userId) : undefined,
+          changes: [
+            {
+              field: 'status',
+              label: 'Trạng thái',
+              before: statusBefore,
+              after: StockTransferStatus.CANCELLED,
+            },
+          ],
+        },
+        session,
+      );
+      return saved;
     };
 
     if (externalSession) {
